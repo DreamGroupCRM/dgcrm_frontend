@@ -68,11 +68,12 @@ const CustomerPaymentHistoryPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, isCancelled]);
 
-  // Newest first — the payment someone just made is the one they came to
-  // check. `date` can be null on older rows, so created_at is the fallback.
+  // V_30.0 — Oldest first, latest last: a newly recorded payment always
+  // lands after every previous one, even when it's entered backdated.
+  // Sorted by created_at (entry order), matching the backend's own
+  // findAllForCustomer order so this list and the backend always agree.
   const sorted = useMemo(
-    () => [...rows].sort((a, b) =>
-      new Date(b.date ?? b.created_at).getTime() - new Date(a.date ?? a.created_at).getTime()),
+    () => [...rows].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
     [rows]
   );
 

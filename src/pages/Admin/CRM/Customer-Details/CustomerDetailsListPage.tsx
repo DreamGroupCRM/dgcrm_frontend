@@ -686,9 +686,12 @@ const CustomerDetailsListPage: React.FC = () => {
   // floor/flat names only come from the per-building detail endpoint
   // (ViewBuilding), so once a specific building is selected here its real
   // detail is fetched and THAT backs the Wing/Floor/Flat option lists below
-  // — not the list row's placeholders. Floor itself isn't a customer field
-  // (customers only carry flat_no), so it's purely a narrowing step for the
-  // Flat No list, not a filter criterion applied to customers directly. ────
+  // — not the list row's placeholders. Customer itself carries no floor_id
+  // (only flat_no), but the backend resolves Floor to a real filter by
+  // joining through the customer's flat (see buildActiveFilters below and
+  // customer.repository.ts's findCustomerList) — Floor narrows the Flat No
+  // list here AND filters the customer list on its own, independently of
+  // whether a specific flat is also picked. ──────────────────────────────
   const buildingNameOptions = useMemo(() => Array.from(new Set(buildings.filter((b) => b.is_active).map((b) => b.building_name))), [buildings]);
   const selectedBuilding = useMemo(() => buildings.find((b) => b.building_name === buildingFilter), [buildings, buildingFilter]);
 
@@ -724,6 +727,12 @@ const CustomerDetailsListPage: React.FC = () => {
     customer_name: debouncedCustomerNameFilter,
     building_id: selectedBuilding?.id,
     wing_id: selectedWing?.id,
+    // V_30.0 — the Floor filter was never actually sent to the backend: it
+    // only narrowed the Flat No dropdown's own options below, so picking a
+    // floor without also picking one specific flat left the list
+    // completely unfiltered. floor_id is sent whenever a floor is chosen,
+    // independent of whether a specific flat is also picked.
+    floor_id: selectedFloor?.id,
     flat_id: selectedFloor?.flats.find((fl) => fl.flat_no === flatNoFilter)?.id,
     from_date: fromDate,
     to_date: toDate,
@@ -1652,7 +1661,9 @@ const CustomerDetailsListPage: React.FC = () => {
                   <p style={{ color: t.textSecondary, fontSize: 12 }}>No payment history found.</p>
                 ) : (
                         <PaymentHistoryTable t={t} isDark={isDark}
-                          rows={infoModal.payments!.map(toPaymentHistoryRow)}
+                          // V_30.0 — Oldest first, latest last, matching the
+                          // backend's own findAllForCustomer order.
+                          rows={[...infoModal.payments!].sort((x, y) => new Date(x.created_at ?? x.paid_on).getTime() - new Date(y.created_at ?? y.paid_on).getTime()).map(toPaymentHistoryRow)}
                           renderActions={(row) => (
                                     <div className="flex items-center gap-1.5">
                                       {/* No receipt until an admin approves the payment. */}

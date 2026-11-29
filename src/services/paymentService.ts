@@ -126,14 +126,23 @@ const mapReceiptCustomer = (c: BackendReceiptCustomer): PaymentReceiptCustomer =
 });
 
 // Readable labels for the 6 payment_for enum values — shared by the
-// Collect Payment form and the receipt view.
+// Collect Payment form, Customer History (PaymentHistoryTable) and the
+// receipt view (ReceiptSheet).
+// V_30.0 — AnnualAmount/AnnualAmount1 used to read "Annual Amount (Before/
+// After Possession)" here, while every other screen that shows the same
+// two values (Payment Received, Payment Dues/Upcoming, the change-request
+// values table) already called them "Booster Before/After Possession" —
+// the name the booster feature is actually built and sold under. Customer
+// History (and the Collect Payment dropdown, and receipts) showed "Annual"
+// for the exact same payment as a result. Renamed to match everywhere else
+// instead of adding yet another one-off label map.
 export const PAYMENT_FOR_OPTIONS: { value: PaymentFor; label: string }[] = [
   { value: 'EMIAmount', label: 'EMI Amount' },
   { value: 'BookingAmount', label: 'Booking Amount' },
   { value: 'PossessionAmount', label: 'Possession Amount' },
   { value: 'PayAfterbooking', label: 'Remaining Booking Amount' },
-  { value: 'AnnualAmount', label: 'Annual Amount (Before Possession)' },
-  { value: 'AnnualAmount1', label: 'Annual Amount (After Possession)' },
+  { value: 'AnnualAmount', label: 'Booster Before Possession' },
+  { value: 'AnnualAmount1', label: 'Booster After Possession' },
 ];
 
 export const paymentForLabel = (value: string): string =>

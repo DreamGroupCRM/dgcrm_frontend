@@ -727,6 +727,7 @@ export interface CustomerListFilters {
   building_id?      : string;
   wing_id?          : string;
   flat_id?          : string;
+  floor_id?         : string;
   assignment_status?: 'assigned' | 'unassigned';
 }
 

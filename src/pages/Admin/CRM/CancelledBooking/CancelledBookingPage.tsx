@@ -869,7 +869,9 @@ const CancelledBookingPage: React.FC = () => {
                   <p style={{ color: t.textSecondary, fontSize: 12 }}>No payment history found.</p>
                 ) : (
                   <PaymentHistoryTable t={t} isDark={isDark}
-                    rows={[...payHistory].sort((x, y) => String(y.paid_on).localeCompare(String(x.paid_on))).map(toPaymentHistoryRow)}
+                    // V_30.0 — Oldest first, latest last, matching the
+                    // backend's own findAllForCustomer order.
+                    rows={[...payHistory].sort((x, y) => new Date(x.created_at ?? x.paid_on).getTime() - new Date(y.created_at ?? y.paid_on).getTime()).map(toPaymentHistoryRow)}
                     renderActions={() => <span style={{ color: t.textSecondary }}>—</span>} />
                 )}
               </HistorySection>
