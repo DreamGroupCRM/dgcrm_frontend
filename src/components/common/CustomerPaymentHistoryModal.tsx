@@ -55,11 +55,12 @@ const CustomerPaymentHistoryModal: React.FC<{
     width: 26, height: 26, border: 'none', borderRadius: 8, cursor: 'pointer', color, background: bg,
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   });
-  // V_30.0 — Oldest first, latest last: a newly recorded payment always
-  // lands after every previous one, even when it's entered backdated.
-  // Sorted by created_at (entry order), matching the backend's own
-  // findAllForCustomer order so this list and the backend always agree.
-  const sorted = [...(rows ?? [])].sort((a, b) => new Date(a.created_at ?? a.paid_on).getTime() - new Date(b.created_at ?? b.paid_on).getTime());
+  // V_30.0 — Oldest first, latest last, by the actual Received Date
+  // (paid_on is already payment_date ?? date ?? created_at — see
+  // mapTransactionToPaymentRecord) — matching the backend's own
+  // findAllForCustomer order, so every payment type interleaves in true
+  // chronological order instead of grouping by when each was entered.
+  const sorted = [...(rows ?? [])].sort((a, b) => new Date(a.paid_on).getTime() - new Date(b.paid_on).getTime());
   const total = sorted.reduce((s, p) => s + p.amount, 0);
   // V_26.0 — Paid / Pending count approved payments only.
   const approvedPaid = sorted.filter((p) => p.is_approved).reduce((s, p) => s + p.amount, 0);
