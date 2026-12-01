@@ -1661,9 +1661,10 @@ const CustomerDetailsListPage: React.FC = () => {
                   <p style={{ color: t.textSecondary, fontSize: 12 }}>No payment history found.</p>
                 ) : (
                         <PaymentHistoryTable t={t} isDark={isDark}
-                          // V_30.0 — Oldest first, latest last, matching the
-                          // backend's own findAllForCustomer order.
-                          rows={[...infoModal.payments!].sort((x, y) => new Date(x.created_at ?? x.paid_on).getTime() - new Date(y.created_at ?? y.paid_on).getTime()).map(toPaymentHistoryRow)}
+                          // V_30.0 — Oldest first, latest last, by Received
+                          // Date (paid_on), matching the backend's own
+                          // findAllForCustomer order.
+                          rows={[...infoModal.payments!].sort((x, y) => new Date(x.paid_on).getTime() - new Date(y.paid_on).getTime()).map(toPaymentHistoryRow)}
                           renderActions={(row) => (
                                     <div className="flex items-center gap-1.5">
                                       {/* No receipt until an admin approves the payment. */}
