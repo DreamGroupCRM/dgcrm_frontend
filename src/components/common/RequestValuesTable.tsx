@@ -49,6 +49,31 @@ export const isBlank = (v: unknown) => v === null || v === undefined || v === ''
 const asBool = (v: unknown): boolean | null =>
   v === true || v === 'true' || v === 1 || v === '1' ? true : v === false || v === 'false' || v === 0 || v === '0' ? false : null;
 const isBoolLike = (v: unknown) => typeof v === 'boolean' || v === 'true' || v === 'false';
+// V_30.0 — secondary_numbers arrives as an array of {country_code, number,
+// is_whatsapp} in old_values (read from customer_phone_numbers) but as a
+// JSON string in new_values (the form's raw submission) — normalise both
+// to the same shape before formatting or comparing, so a genuinely
+// unchanged secondary number doesn't show raw JSON or a false "changed".
+type SecondaryPhoneLike = { country_code?: unknown; number?: unknown; is_whatsapp?: unknown };
+function parseSecondaryNumbers(v: unknown): { country_code: string; number: string; is_whatsapp: boolean }[] {
+  let list: unknown = v;
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list); } catch { list = []; }
+  }
+  if (!Array.isArray(list)) return [];
+  return (list as SecondaryPhoneLike[])
+    .filter((p) => p && typeof p.number === 'string' && p.number.trim() !== '')
+    .map((p) => ({
+      country_code: typeof p.country_code === 'string' && p.country_code.trim() ? p.country_code : '+91',
+      number: String(p.number).trim(),
+      is_whatsapp: p.is_whatsapp === true || p.is_whatsapp === 'true',
+    }));
+}
+function displaySecondaryNumbers(v: unknown): string {
+  const parsed = parseSecondaryNumbers(v);
+  if (parsed.length === 0) return '—';
+  return parsed.map((p) => `${p.country_code} ${p.number}${p.is_whatsapp ? ' (WhatsApp)' : ''}`).join('; ');
+}
 export function displayValue(v: unknown): string {
   if (isBlank(v)) return '—';
   if (typeof v === 'boolean' || v === 'true' || v === 'false') return v === true || v === 'true' ? 'Yes' : 'No';
@@ -68,9 +93,11 @@ const isNumeric = (v: unknown) => (typeof v === 'number' || (typeof v === 'strin
 export const sameValue = (a: unknown, b: unknown, key?: string) =>
   (isBlank(a) && isBlank(b))
   || ((isBoolLike(a) || isBoolLike(b)) && asBool(a) !== null && asBool(a) === asBool(b))
-  || (key && MONEY_KEY.test(key) && isNumeric(a) && isNumeric(b) ? Number(a) === Number(b) : displayValue(a) === displayValue(b));
+  || (key === 'secondary_numbers' ? JSON.stringify(parseSecondaryNumbers(a)) === JSON.stringify(parseSecondaryNumbers(b))
+    : key && MONEY_KEY.test(key) && isNumeric(a) && isNumeric(b) ? Number(a) === Number(b) : displayValue(a) === displayValue(b));
 
 export function displayFieldValue(key: string, v: unknown): string {
+  if (key === 'secondary_numbers') return displaySecondaryNumbers(v);
   if (isBlank(v)) return '—';
   if (MONEY_KEY.test(key) && v !== true && v !== false && v !== '' && Number.isFinite(Number(v))) {
     return `₹${Number(v).toLocaleString('en-IN')}`;
@@ -89,7 +116,12 @@ export const RequestValuesTable: React.FC<{
   // A delete request shows the record being deleted.
   const adminValues = row.admin_values ?? {};
   const source = row.action === 'delete' ? (row.old_values ?? {}) : { ...(row.new_values ?? {}), ...adminValues };
-  const old = row.old_values ?? {};
+  const rawOld = row.old_values ?? {};
+  // V_30.0 — unit_type is never stored on the Customer record itself (only
+  // wing_id/flat_id vs shop_id are), so old_values never has this key —
+  // every edit falsely showed it as "changed". Derive the customer's actual
+  // current unit type from old_values' own shop_id/flat_id for a fair compare.
+  const old = 'unit_type' in rawOld ? rawOld : { ...rawOld, unit_type: rawOld.shop_id ? 'shop' : rawOld.flat_id ? 'flat' : undefined };
   // V_26.0 — a new record: only what was filled in (no blanks, ₹0 or "No"),
   // with the unit by name instead of its ids. A payment's customer is named
   // in the popup header instead of by id.
