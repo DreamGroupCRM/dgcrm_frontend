@@ -2,23 +2,32 @@
 // DREAM GROUP CRM — SHARED PHONE NUMBER VALIDATION
 // ==========================================
 // One place every mobile/phone/WhatsApp/contact field validates against,
-// instead of each form hand-rolling its own regex. V_22.0's global
-// validation pass fixes every mobile/WhatsApp/alternate-contact number
-// app-wide at exactly 10 numeric digits (no spaces) — PhoneInput's country
-// selector stays (still shown, still saved) for display/dialing purposes,
-// but the number itself is validated the same way regardless of which
-// country is selected, rather than per-country via libphonenumber-js as
-// before.
+// instead of each form hand-rolling its own regex.
+//
+// V_22.0's global validation pass made every number validate at exactly 10
+// digits app-wide regardless of the selected country — reported live
+// (Dec 2026) as a bug: a UAE (+971) or Uganda (+256) number, both 9 digits,
+// could never be saved because the field insisted on exactly 10. Back to
+// validating per the SELECTED country's flag, via libphonenumber-js (same
+// library PhoneInput already uses for its country list) — whatever digit
+// count is valid for +971 is accepted for +971, +256 for +256, +91 for
+// +91, etc., instead of one hardcoded length for every country.
+import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
+
 export function phoneNumberError(
   countryCode: string,
   number: string,
   options: { required?: boolean; requiredMessage?: string } = {}
 ): string {
-  void countryCode; // kept for call-site compatibility; no longer used
   const trimmed = (number || '').trim();
   if (!trimmed) {
     return options.required ? (options.requiredMessage || 'Please enter the mobile number.') : '';
   }
-  if (!/^\d{10}$/.test(trimmed)) return 'Mobile number must be exactly 10 digits.';
+  if (!/^\d+$/.test(trimmed)) return 'Mobile number must contain digits only.';
+  const code = (countryCode || '+91').trim();
+  const parsed = parsePhoneNumberFromString(`${code}${trimmed}`);
+  if (!parsed || !parsed.isValid()) {
+    return `Please enter a valid mobile number for ${code}.`;
+  }
   return '';
 }
