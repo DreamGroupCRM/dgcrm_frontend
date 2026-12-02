@@ -24,6 +24,7 @@ export interface PaymentHistoryRow {
   payment_tag?: string | null;
   is_after_possession_emi?: boolean;
   mode?: string | null;
+  cheque_number?: string | null;
   amount: number;
   inst_date?: string | null;
   payment_date?: string | null;
@@ -38,7 +39,7 @@ export interface PaymentHistoryRow {
 // row, shared by every page that shows payment history.
 export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow => ({
   id: p.id, receipt_number: p.receipt_number, payment_type: p.payment_type, payment_tag: p.payment_tag,
-  is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, amount: p.amount, inst_date: p.inst_date,
+  is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
   delete_requested: p.delete_requested,
 });
@@ -66,7 +67,7 @@ export const DeleteRequestedTag: React.FC = () => (
   </span>
 );
 
-const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Received By'];
+const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Cheque No.', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Received By'];
 
 const typeLabel = (r: PaymentHistoryRow): string => {
   if (r.payment_tag === 'Extra Pay') return 'Extra Pay';
@@ -121,6 +122,7 @@ const PaymentHistoryTable: React.FC<{
                   {r.mode || '—'}
                 </span>
               </td>
+              <td style={{ ...td, color: t.textSecondary }}>{r.mode === 'Cheque' ? (r.cheque_number || '—') : '—'}</td>
               <td style={{ ...td, fontSize: 12.5, fontWeight: 700 }}>₹{(r.amount || 0).toLocaleString('en-IN')}</td>
               {/* Extra Pay is its own payment, separate from EMIs, so it
                   settles no installment — no Payment Date. */}
