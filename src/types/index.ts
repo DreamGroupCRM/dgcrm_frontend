@@ -798,6 +798,7 @@ export interface CustomerPaymentRecord {
   amount         : number;
   mode?          : string;
   reference_no?  : string;
+  cheque_number? : string | null;
   notes?         : string;
   is_approved    : boolean;
   delete_requested?: boolean; // V_26.0 — delete request waiting for Admin

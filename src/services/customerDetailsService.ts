@@ -366,6 +366,7 @@ const mapTransactionToPaymentRecord = (t: BackendAmountTransaction): CustomerPay
   amount: t.emi_amnt ?? t.booking_amount ?? t.pay_after_booking ?? t.possession_amount ?? t.annual_amount ?? t.annual_amount1 ?? 0,
   mode: t.mode_of_payment ?? undefined,
   reference_no: t.receipt_number || t.cheque_number || undefined,
+  cheque_number: t.cheque_number ?? null,
   is_approved: t.is_approved,
   delete_requested: Boolean(t.delete_requested),
   payment_type: t.payment_type,

@@ -195,8 +195,14 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
 
       <span style={{ width: 1, height: 18, background: theme.inputBorder, flexShrink: 0 }} />
       <input
-        type="tel" placeholder={placeholder} value={number} disabled={disabled} maxLength={10}
-        onChange={(e) => onNumberChange(e.target.value.replace(/[^\d]/g, '').slice(0, 10))}
+        // V_30.0 — was hardcoded to 10 digits regardless of the selected
+        // country, so a UAE/Uganda number (9 digits) couldn't even be
+        // typed in full. 15 is the longest a national number gets under
+        // ITU E.164 for any country; phoneNumberError (utils/
+        // phoneValidation.ts) does the real per-country length check
+        // against whichever flag is actually selected.
+        type="tel" placeholder={placeholder} value={number} disabled={disabled} maxLength={15}
+        onChange={(e) => onNumberChange(e.target.value.replace(/[^\d]/g, '').slice(0, 15))}
         style={{ border: 'none', outline: 'none', background: 'transparent', padding: '9px 0', width: '100%', minWidth: 50, color: theme.inputText, fontSize: 12, fontFamily: theme.fontFamily }}
       />
       {onAdd && !disabled && (
