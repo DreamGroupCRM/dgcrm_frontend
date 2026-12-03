@@ -10,7 +10,7 @@ import { toast } from '@/utils/toast';
 import {
   MdHistory, MdAdd, MdEdit, MdDelete, MdRefresh, MdVisibility, MdClose,
   MdFilterList, MdChevronLeft, MdChevronRight, MdKeyboardDoubleArrowLeft, MdKeyboardDoubleArrowRight,
-  MdMoreVert,
+  MdMoreVert, MdBuild,
 } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../hooks';
@@ -178,9 +178,24 @@ const AuditHistoryPage: React.FC = () => {
       </div>
 
       <div className="rounded-2xl mb-5 p-5" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
-        <div className="flex items-center gap-2.5 -m-5 mb-4 px-5 py-3.5 rounded-t-2xl" style={{ background: 'var(--grad-sky)' }}>
-          <MdFilterList size={18} style={{ color: '#fff', flexShrink: 0 }} />
-          <h3 style={{ fontSize: 14.5, fontWeight: 800, color: '#fff', margin: 0 }}>Filter Audit History</h3>
+        <div className="flex items-center justify-between gap-2.5 -m-5 mb-4 px-5 py-3.5 rounded-t-2xl" style={{ background: 'var(--grad-sky)' }}>
+          <div className="flex items-center gap-2.5">
+            <MdFilterList size={18} style={{ color: '#fff', flexShrink: 0 }} />
+            <h3 style={{ fontSize: 14.5, fontWeight: 800, color: '#fff', margin: 0 }}>Filter Audit History</h3>
+          </div>
+          {/* V_30.0 — a one-click shortcut to the manual data-correction
+              entries (e.g. the received_by/receipt_number fixes) a backend
+              diagnostic script makes directly, outside the normal app
+              flow. Those are the only AmountTransaction rows ever written
+              with action "update" — every normal payment only ever gets a
+              "create" entry at collection — so this combination already
+              isolates exactly them, with nothing else to filter server-side. */}
+          <button type="button" title="Entity Type = AmountTransaction, Action = Update — the only rows a manual data correction ever produces"
+            onClick={() => { setEntityTypeFilter('AmountTransaction'); setActionFilter('update'); setSearch(''); setFromDate(''); setToDate(''); }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold whitespace-nowrap"
+            style={{ background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', cursor: 'pointer' }}>
+            <MdBuild size={14} /> Data Corrections
+          </button>
         </div>
         <div className="ah-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
