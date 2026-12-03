@@ -140,12 +140,18 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                 {cancelled ? 'CANCELLED RECEIPT' : 'PAYMENT RECEIPT'}
               </span>
             </div>
-            <img src={logoSrc || logoUrl} alt="" onLoad={onLogoLoad} onError={onLogoLoad}
-              style={{ position: 'absolute', right: 8, top: 4, width: 84, height: 112, objectFit: 'contain' }} />
-            <div style={{ color: BLUE, fontFamily: TITLE_FONT, fontWeight: 400, fontSize: company.length > 18 ? 26 : 38, letterSpacing: 1.5, lineHeight: 1, marginTop: 18, paddingRight: 92, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-              {company}
+            {/* V_30.0 — client-reported: the logo sat alone in the header's
+                top-right corner, far from the company name below it. Moved
+                to sit right beside DREAM BUILDERS instead, as one lockup —
+                the usual logo+wordmark pairing — rather than floating apart. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 18 }}>
+              <img src={logoSrc || logoUrl} alt="" onLoad={onLogoLoad} onError={onLogoLoad}
+                style={{ width: 54, height: 54, objectFit: 'contain', flexShrink: 0 }} />
+              <div style={{ color: BLUE, fontFamily: TITLE_FONT, fontWeight: 400, fontSize: company.length > 18 ? 26 : 38, letterSpacing: 1.5, lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                {company}
+              </div>
             </div>
-            <div style={{ height: 3, background: '#1e293b', margin: '6px 92px 7px 0' }} />
+            <div style={{ height: 3, background: '#1e293b', margin: '6px 0 7px 0' }} />
             <div style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 12.5, lineHeight: 1.45, whiteSpace: 'nowrap' }}>
               {issuer.address_lines.slice(0, 2).map((l) => <div key={l}>{l}</div>)}
             </div>
