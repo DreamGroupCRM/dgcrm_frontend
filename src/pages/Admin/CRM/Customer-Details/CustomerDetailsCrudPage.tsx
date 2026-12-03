@@ -1441,6 +1441,17 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     { field: 'bookingDate', section: 'payment', message: 'Booking Date cannot be in the future.',
       failed: () => bookingDate !== '' && bookingDate.slice(0, 10) > serverTodayYmd() && bookingDate.slice(0, 10) !== savedBookingDate.current },
     { field: 'bookingAmount', section: 'payment', message: 'Please enter the Booking Amount.', failed: () => bookingAmount.trim() === '' },
+    // V_30.0 — client-reported bug: Remaining Booking Date had no required
+    // check, so an amount keyed in without a date silently created a
+    // schedule row with no due date at all — generateCustomerSchedule skips
+    // dating a row it has no date for, so it never shows on Payment Due,
+    // with no way to notice until the client goes looking for it. Only
+    // required once a non-zero amount is actually entered (a genuine ₹0/
+    // blank Remaining Booking Amount still needs no date, same as before).
+    {
+      field: 'remainingBookingDate', section: 'payment', message: 'Please select the Remaining Booking Date — it is required whenever a Remaining Booking Amount is entered.',
+      failed: () => Number(remainingBookingAmount) > 0 && remainingBookingDate.trim() === '',
+    },
     { field: 'possessionAmount', section: 'payment', message: 'Please enter the Possession Amount.', failed: () => possessionAmount.trim() === '' },
     { field: 'installmentDate', section: 'payment', message: 'Please select the Payment Date.', failed: () => installmentDate === '' },
     {
@@ -2381,7 +2392,8 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           <Field t={t} label="Booking Amount (₹)" required error={errorFor('bookingAmount')} fieldRef={setFieldRef('bookingAmount') as React.Ref<HTMLDivElement>}>
             <AmountField t={t} isView={isView} placeholder="Enter booking amount" value={bookingAmount} onChange={setBookingAmount} />
           </Field>
-          <Field t={t} label="Remaining Booking Amount & Date" className="lg:col-span-2">
+          <Field t={t} label="Remaining Booking Amount & Date" className="lg:col-span-2"
+            error={errorFor('remainingBookingDate')} fieldRef={setFieldRef('remainingBookingDate') as React.Ref<HTMLDivElement>}>
             {/* Amount narrowed to ~half the pair's width (was flex:1 1 auto,
                 stretching to fill everything left after the date field —
                 unnecessarily wide for what's usually a small remainder). */}
