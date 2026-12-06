@@ -49,7 +49,7 @@ const UserManagementPage: React.FC = () => {
 
   const [rows, setRows] = useState<UserManagementRow[]>([]);
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'employee' | 'customer'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled' | 'locked'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled' | 'blocked' | 'locked'>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -280,18 +280,24 @@ const UserManagementPage: React.FC = () => {
 
   // V_26.0 — filters: role, status (the top boxes) and a name / email search.
   const matchesRole = (r: UserManagementRow) => roleFilter === 'all' || (roleFilter === 'admin' ? r.base_role === 'admin' || r.base_role === 'superadmin' : r.base_role === roleFilter);
-  const matchesStatus = (r: UserManagementRow) => statusFilter === 'all' || (statusFilter === 'active' ? r.is_active && !r.is_locked : statusFilter === 'disabled' ? !r.is_active : r.is_locked);
+  // V_31.0 — Blocked (Admin stopped the login) is its own status: such a
+  // login is no longer counted or filtered as Active.
+  const isBlocked = (r: UserManagementRow) => r.is_active && r.allow_login === false;
+  const isActiveRow = (r: UserManagementRow) => r.is_active && r.allow_login !== false && !r.is_locked;
+  const matchesStatus = (r: UserManagementRow) => statusFilter === 'all'
+    || (statusFilter === 'active' ? isActiveRow(r) : statusFilter === 'disabled' ? !r.is_active : statusFilter === 'blocked' ? isBlocked(r) : r.is_locked);
   const q = search.trim().toLowerCase();
   const matchesSearch = (r: UserManagementRow) => !q || [r.first_name, r.last_name, r.email, r.linked_employee_name, r.linked_customer_name]
     .some((v) => String(v ?? '').toLowerCase().includes(q));
   const shownRows = rows.filter((r) => matchesRole(r) && matchesStatus(r) && matchesSearch(r));
-  const activeCount = rows.filter((r) => r.is_active).length;
+  const activeCount = rows.filter(isActiveRow).length;
+  const blockedCount = rows.filter(isBlocked).length;
   const disabledCount = rows.filter((r) => !r.is_active).length;
   const lockedCount = rows.filter((r) => r.is_locked).length;
 
   return (
     <div style={{ fontFamily: t.fontFamily, ...cssVars }}>
-      <div className="um-stat-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div className="um-stat-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
         <StatCard label="Total Users" value={rows.length} icon={MdPeople} color="#0000FF" bg="" loading={loading}
           compact active={statusFilter === 'all'} onClick={() => setStatusFilter('all')}
           surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
@@ -300,6 +306,9 @@ const UserManagementPage: React.FC = () => {
           surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
         <StatCard label="Disabled" value={disabledCount} icon={MdCancel} color="#dc2626" bg="" loading={loading}
           compact active={statusFilter === 'disabled'} onClick={() => setStatusFilter('disabled')}
+          surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
+        <StatCard label="Blocked" value={blockedCount} icon={MdBlock} color="#b91c1c" bg="" loading={loading}
+          compact active={statusFilter === 'blocked'} onClick={() => setStatusFilter('blocked')}
           surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
         <StatCard label="Locked" value={lockedCount} icon={MdLock} color="#d97706" bg="" loading={loading}
           compact active={statusFilter === 'locked'} onClick={() => setStatusFilter('locked')}
@@ -369,7 +378,8 @@ const UserManagementPage: React.FC = () => {
                     ? 'This account is protected'
                     : 'Not available for your own account';
                   const linkedTo = row.linked_employee_name ? `${row.linked_employee_name} (Employee)`
-                    : row.linked_customer_name ? `${row.linked_customer_name} (Customer)` : '—';
+                    : row.linked_customer_name ? `${row.linked_customer_name} (Customer${(row.linked_customer_count ?? 0) > 1 ? ` · ${row.linked_customer_count} bookings` : ''})` : '—';
+                  const blocked = isBlocked(row);
                   return (
                     <tr key={row.id} style={{ borderTop: `1px solid ${t.divider}`, opacity: row.is_active ? 1 : 0.65 }}>
                       <td style={{ padding: '12px 14px', fontSize: 12, fontWeight: 600, color: isDark ? '#fff' : '#000' }}>
@@ -380,8 +390,8 @@ const UserManagementPage: React.FC = () => {
                       <td style={{ padding: '12px 14px', fontSize: 11.5, color: t.textSecondary }}>{linkedTo}</td>
                       <td style={{ padding: '12px 14px' }}>
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold"
-                          style={{ background: row.is_active ? '#dcfce7' : '#fee2e2', color: row.is_active ? '#16a34a' : '#dc2626', fontSize: 10.5 }}>
-                          {row.is_active ? <MdCheckCircle size={12} /> : <MdCancel size={12} />} {row.is_active ? 'Active' : 'Disabled'}
+                          style={{ background: row.is_active && !blocked ? '#dcfce7' : '#fee2e2', color: !row.is_active ? '#dc2626' : blocked ? '#b91c1c' : '#16a34a', fontSize: 10.5 }}>
+                          {!row.is_active ? <><MdCancel size={12} /> Disabled</> : blocked ? <><MdBlock size={12} /> Blocked</> : <><MdCheckCircle size={12} /> Active</>}
                         </span>
                         {row.is_locked && (
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold ml-1.5" style={{ background: '#fef3c7', color: '#b45309', fontSize: 10.5 }}
@@ -389,7 +399,7 @@ const UserManagementPage: React.FC = () => {
                             <MdLock size={12} /> Locked
                           </span>
                         )}
-                        {row.allow_login === false && (
+                        {row.allow_login === false && !blocked && (
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold ml-1.5" style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 10.5 }}>
                             <MdBlock size={12} /> Login blocked
                           </span>
