@@ -879,26 +879,17 @@ const DueReportPage: React.FC = () => {
     for (const g of groups) g.items = g.items.map((it, i) => ({ it, i })).sort((a, b) => dueRank(a.it) - dueRank(b.it) || a.i - b.i).map((x) => x.it);
     return groups;
   }, [filteredDueRows]);
-  // V_31.0 — Details opens in a panel that slides in from the right, one
-  // customer at a time (was an inline row under the customer).
-  const [detailsFor, setDetailsFor] = useState<number | null>(null);
+  const [expandedCustomers, setExpandedCustomers] = useState<Set<number>>(new Set());
   // V_31.0 — EMI Schedule popup from the Follow Up actions.
   const [scheduleFor, setScheduleFor] = useState<{ id: number; name: string; code: string; unit: string } | null>(null);
   // V_26.0 — cards opened to "Show EMI-wise".
   const [emiWiseOpen, setEmiWiseOpen] = useState<Set<string>>(new Set());
   const toggleEmiWise = (key: string) => setEmiWiseOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-  const toggleExpanded = (id: number) => setDetailsFor((prev) => (prev === id ? null : id));
-  // Dark red on the black theme was 2.3:1 — overdue amounts use a light red there.
-  // Readable text for a status colour on a plain card (yellow text on white isn't).
-  const detailsChipText = (c: string) => (c === STATUS_COLORS.upcoming ? (isDark ? '#fde047' : '#a16207')
-    : isDark && c === STATUS_COLORS.overdue ? '#fca5a5' : isDark && c === STATUS_COLORS.due_today ? '#86efac' : c);
-  const detailsGroup = useMemo(() => (detailsFor === null ? null : groupedRows.find((g) => g.customer_id === detailsFor) ?? null), [detailsFor, groupedRows]);
-  useEffect(() => {
-    if (detailsFor === null) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDetailsFor(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [detailsFor]);
+  const toggleExpanded = (id: number) => setExpandedCustomers((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   // ── Stat boxes — sums across the (unfiltered) full due-item list, one
   // per payment-for category, plus a grand Total. Always reflect current
@@ -1514,7 +1505,11 @@ const DueReportPage: React.FC = () => {
                 </td></tr>
               ) : (
                 pagedGroups.map((g) => {
-                  const open = detailsFor === g.customer_id;
+                  const open = expandedCustomers.has(g.customer_id);
+                  // Dark red on the black theme was 2.3:1 — overdue amounts use a light red there.
+                  // Readable text for a status colour on a plain card (yellow text on white isn't).
+                  const chipText = (c: string) => (c === STATUS_COLORS.upcoming ? (isDark ? '#fde047' : '#a16207')
+                    : isDark && c === STATUS_COLORS.overdue ? '#fca5a5' : isDark && c === STATUS_COLORS.due_today ? '#86efac' : c);
                   // V_25.0 — red: overdue, green: due today (unpaid), yellow:
                   // upcoming (never in red).
                   const sumOf = (cats: string[]) => g.items.filter((r) => cats.includes(r.dueRow?.due_category ?? '')).reduce((n, r) => n + r.amount, 0);
@@ -1615,6 +1610,42 @@ const DueReportPage: React.FC = () => {
                           })()}
                         </td>
                       </tr>
+                      {open && (
+                        <tr style={{ background: t.insetBg }}>
+                          <td colSpan={tableCols} className="due-report-cards-cell" style={{ padding: '6px 8px' }}>
+                            {/* Inline Payment Summary: one compact line — the
+                                customer's total on the left, then one small
+                                chip per due (type, status, amount, duration). */}
+                            <div className="due-summary">
+                              <div className="due-summary-chips">
+                              {g.items.map((r) => (
+                                <DueCard key={r.key} t={t} r={r} textColor={chipText(r.statusColor)}
+                                  emiWise={emiWiseOpen.has(r.key)} onToggleEmiWise={() => toggleEmiWise(r.key)} />
+                              ))}
+                              </div>
+                              {/* V_26.0 — Extra Pay is money already paid, not a due:
+                                  only a grey note here (it never reduces the dues above). */}
+                              {g.extraBalance > 0 && (
+                                <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}
+                                  title="Paid with Payment For = Extra Pay. Kept separate from EMIs, so the dues above are unchanged.">
+                                  Already paid separately: <b>Extra Pay {rupee(g.extraBalance)}</b> (not used for these dues)
+                                </div>
+                              )}
+                              {/* V_26.0 — the latest payment reminder per channel. */}
+                              {g.reminders.length > 0 && (
+                                <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
+                                  <MdNotificationsActive size={13} /> Reminders:
+                                  {g.reminders.map((m) => (
+                                    <span key={m.channel} style={{ fontWeight: 600, color: m.status === 'failed' ? '#dc2626' : m.status === 'sent' ? (isDark ? '#86efac' : '#15803d') : t.textSecondary }}>
+                                      {m.channel === 'email' ? 'Email' : 'WhatsApp'} {m.status === 'sent' ? `sent ${formatDate(m.sent_at)}` : m.status === 'upcoming' ? 'upcoming' : `${m.status} ${formatDate(m.sent_at)}`}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                     </React.Fragment>
                   );
                 })
@@ -1634,71 +1665,6 @@ const DueReportPage: React.FC = () => {
         )}
       </div>
 
-      {/* ── V_31.0 — Details panel: slides in from the right, over the page. ── */}
-      {detailsGroup && createPortal(
-        <div className="due-details-backdrop" onClick={() => setDetailsFor(null)}>
-          <aside role="dialog" aria-modal="true" aria-label={`Payment details — ${detailsGroup.customer_name}`} className="due-details-drawer"
-            style={{ background: t.surfaceBg, borderLeft: `1px solid ${t.surfaceBorder}` }} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${t.divider}` }}>
-              <div className="flex items-center gap-2.5" style={{ minWidth: 0 }}>
-                {detailsGroup.customer_image ? (
-                  <img src={resolveThumbUrl(detailsGroup.customer_image)} alt="" className="rounded-full flex-shrink-0" style={{ width: 40, height: 40, objectFit: 'cover' }} />
-                ) : (
-                  <span className="inline-flex items-center justify-center rounded-full flex-shrink-0 text-white font-bold" style={{ width: 40, height: 40, fontSize: 15, background: 'var(--grad-purple)' }}>
-                    {(detailsGroup.customer_name || '—').slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: t.textPrimary }}>{detailsGroup.customer_name}{detailsGroup.customer_code ? ` · ${detailsGroup.customer_code}` : ''}</div>
-                  <div style={{ fontSize: 11.5, color: t.textSecondary }}>
-                    {[detailsGroup.building_name, wingLabel(detailsGroup.wing_name), detailsGroup.flat_no ? `Flat ${detailsGroup.flat_no}` : null].filter(Boolean).join(' · ') || '—'}
-                    {detailsGroup.mobile_number ? ` · ${detailsGroup.mobile_number}` : ''}
-                  </div>
-                </div>
-              </div>
-              <button type="button" onClick={() => setDetailsFor(null)} aria-label="Close details" title="Close"
-                className="flex items-center justify-center rounded-lg flex-shrink-0"
-                style={{ width: 30, height: 30, background: t.insetBg, border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary, cursor: 'pointer' }}>
-                <MdClose size={17} />
-              </button>
-            </div>
-            <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${t.divider}` }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary, textTransform: 'uppercase', letterSpacing: 0.3 }}>Total to collect</span>
-              <span style={{ fontSize: 18, fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{rupee(detailsGroup.total)}</span>
-            </div>
-            <div className="due-details-body px-5 py-4">
-              <div className="due-summary">
-                <div className="due-summary-chips due-summary-chips-stacked">
-                  {detailsGroup.items.map((r) => (
-                    <DueCard key={r.key} t={t} r={r} textColor={detailsChipText(r.statusColor)}
-                      emiWise={emiWiseOpen.has(r.key)} onToggleEmiWise={() => toggleEmiWise(r.key)} />
-                  ))}
-                </div>
-                {/* V_26.0 — Extra Pay is money already paid, not a due:
-                    only a grey note here (it never reduces the dues above). */}
-                {detailsGroup.extraBalance > 0 && (
-                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 8 }}
-                    title="Paid with Payment For = Extra Pay. Kept separate from EMIs, so the dues above are unchanged.">
-                    Already paid separately: <b>Extra Pay {rupee(detailsGroup.extraBalance)}</b> (not used for these dues)
-                  </div>
-                )}
-                {/* V_26.0 — the latest payment reminder per channel. */}
-                {detailsGroup.reminders.length > 0 && (
-                  <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 11, color: t.textSecondary, marginTop: 8 }}>
-                    <MdNotificationsActive size={13} /> Reminders:
-                    {detailsGroup.reminders.map((m) => (
-                      <span key={m.channel} style={{ fontWeight: 600, color: m.status === 'failed' ? '#dc2626' : m.status === 'sent' ? (isDark ? '#86efac' : '#15803d') : t.textSecondary }}>
-                        {m.channel === 'email' ? 'Email' : 'WhatsApp'} {m.status === 'sent' ? `sent ${formatDate(m.sent_at)}` : m.status === 'upcoming' ? 'upcoming' : `${m.status} ${formatDate(m.sent_at)}`}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </aside>
-        </div>,
-        document.body,
-      )}
       {scheduleFor && (
         <CustomerEmiScheduleModal t={t} customer={scheduleFor} onClose={() => setScheduleFor(null)} />
       )}
