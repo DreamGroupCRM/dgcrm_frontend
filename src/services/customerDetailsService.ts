@@ -91,6 +91,7 @@ interface BackendFlat { id: number | string; flat_number: string; flat_type: str
 // V_22.0 item 9 — commercial shop, sibling of BackendFlat (no floor/wing).
 interface BackendShop { id: number | string; shop_no: string; area_sqft: number | string | null; }
 export interface BackendCustomer {
+  is_incomplete?: boolean | number;
   id: number | string;
   customer_code: string;
   name: string | null;
@@ -250,6 +251,7 @@ const mapCustomerRow = (bc: BackendCustomer): Customer => ({
   booking_date: bc.booking_date ?? '',
   monthly_emi: bc.installment_amount,
   flat_total: bc.flat_amount != null ? Number(bc.flat_amount) : null,
+  is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   monthly_installment_date: nextMonthlyInstallmentDate(bc.installment_date),
   // V_26.0 — the EMI's own day of the month (the next date can be clamped to a shorter month).
   installment_day: bc.installment_date ? Number(String(bc.installment_date).slice(8, 10)) || null : null,
@@ -285,6 +287,7 @@ const mapCancellation = (bc: BackendCustomer): CustomerFullDetail['cancellation'
 
 export const mapCustomerFullDetail = (bc: BackendCustomer): CustomerFullDetail => ({
   cancellation: mapCancellation(bc),
+  is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   id: String(bc.id),
   customer_code: bc.customer_code,
   first_name: bc.name ?? '',

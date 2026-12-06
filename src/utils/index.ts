@@ -229,7 +229,7 @@ export const showAlert = {
    * department/designation being deleted). The admin can still confirm and
    * proceed — this is a warning, not a hard block.
    */
-  confirmWithList: (message: string, title: string, items: string[]) => {
+  confirmWithList: (message: string, title: string, items: string[], buttons?: { confirm?: string; cancel?: string }) => {
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const listHtml = items.length
       ? `<div style="text-align:left;max-height:180px;overflow-y:auto;margin-top:10px;padding:8px 12px;background:#fff7e6;border:1px solid #ffd591;border-radius:6px;font-size:13px;">${items
@@ -243,8 +243,8 @@ export const showAlert = {
       showCancelButton: true,
       confirmButtonColor: '#d9822b',
       cancelButtonColor: '#6c757d',
-      confirmButtonText: 'Continue Anyway',
-      cancelButtonText: 'Cancel',
+      confirmButtonText: buttons?.confirm ?? 'Continue Anyway',
+      cancelButtonText: buttons?.cancel ?? 'Cancel',
     });
   },
   /**

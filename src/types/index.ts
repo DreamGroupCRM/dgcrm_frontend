@@ -681,6 +681,8 @@ export interface Customer {
   monthly_emi                             : number | null;
   /** V_31.0 — the booking's Total Flat Cost (shown in the list grid). */
   flat_total?                             : number | null;
+  /** V_31.0 — Incomplete Customer (documents still missing). */
+  is_incomplete?                          : boolean;
   monthly_installment_date?               : string | null;
   /** V_26.0 — day of the month the EMI falls on (1–31). */
   installment_day?                        : number | null;
@@ -975,6 +977,8 @@ export interface CustomerFullDetail extends Omit<
   application_form_url: string | null;
   declaration_form_url: string | null;
   allotment_letter_url: string | null;
+  /** V_31.0 — saved before every document was provided. */
+  is_incomplete?: boolean;
   created_at : string;
   updated_at?: string;
   // Set only when the booking has been cancelled — reason and the documents

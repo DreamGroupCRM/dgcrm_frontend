@@ -1463,7 +1463,8 @@ const CustomerDetailsListPage: React.FC = () => {
                   </tr>
                 ))}
                 {pageRows.map((c) => (
-                  <tr key={c.id} className="cust-divider-top master-table-row-hover">
+                  <tr key={c.id} className={`cust-divider-top master-table-row-hover${c.is_incomplete ? ' cust-row-incomplete' : ''}`}
+                    title={c.is_incomplete ? 'Incomplete Customer — documents still missing (no portal login yet)' : undefined}>
                     {showCheckboxes && (
                     <td style={{ padding: '10px 12px' }}>
                       <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)}
@@ -1527,6 +1528,13 @@ const CustomerDetailsListPage: React.FC = () => {
                         )}
                         <span style={{ overflowWrap: 'anywhere', lineHeight: 1.35 }}>
                           {c.customer_name}
+                          {/* V_31.0 — saved before every document was in. */}
+                          {c.is_incomplete && (
+                            <span className="inline-flex items-center rounded-full px-2 ml-1.5"
+                              style={{ background: '#b45309', color: '#fff', fontSize: 9.5, fontWeight: 700, lineHeight: '16px', verticalAlign: 'middle' }}>
+                              Incomplete
+                            </span>
+                          )}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (
                             <span key={r.id} className="ml-1.5" style={{ verticalAlign: 'middle' }}><RequestTag action={r.action} onClick={() => openReview(r)} /></span>
                           ))}

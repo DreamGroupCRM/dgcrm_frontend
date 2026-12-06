@@ -1096,6 +1096,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
         if (res.success && res.data) {
           const c = res.data;
           setCustomerCode(c.customer_code || '');
+          setLoadedIncomplete(!!c.is_incomplete);
           setCancellation(c.cancellation ?? null);
           setFirstName(c.first_name || '');
           setMiddleName(c.middle_name || '');
@@ -1406,22 +1407,25 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     !loadedWithoutUnitRef.current
     || wingName.trim() !== '' || floorLabel.trim() !== '' || flatNo.trim() !== '' || shopNo.trim() !== '';
 
-  const validationChecks: { field: string; section: SectionKey; message: string; failed: () => boolean }[] = [
+  // V_31.0 — `completion` checks are the documents / details an Incomplete
+  // Customer may still be missing (the server's customerCompleteness.ts list).
+  const validationChecks: { field: string; section: SectionKey; message: string; failed: () => boolean; completion?: true }[] = [
     { field: 'firstName', section: 'personal', message: 'Please enter the First Name.', failed: () => firstName.trim() === '' },
     { field: 'middleName', section: 'personal', message: 'Please enter the Middle Name.', failed: () => middleName.trim() === '' },
     { field: 'lastName', section: 'personal', message: 'Please enter the Last Name.', failed: () => lastName.trim() === '' },
-    { field: 'customerPhoto', section: 'personal', message: 'Please upload the Customer Photo.', failed: () => !customerPhoto },
-    { field: 'email', section: 'personal', message: 'Please enter the Email.', failed: () => email.trim() === '' },
+    { field: 'customerPhoto', section: 'personal', message: 'Please upload the Customer Photo.', failed: () => !customerPhoto , completion: true },
+    { field: 'email', section: 'personal', message: 'Please enter the Email.', failed: () => email.trim() === '' , completion: true },
     { field: 'mobileNumber', section: 'personal', message: 'Please enter the Mobile Number.', failed: () => mobileNumber.trim() === '' },
     { field: 'mobileNumber', section: 'personal', message: phoneNumberError(mobileCountryCode, mobileNumber), failed: () => !!phoneNumberError(mobileCountryCode, mobileNumber) },
     { field: 'secondaryNumber', section: 'personal', message: phoneNumberError(secondaryCountryCode, secondaryNumber), failed: () => !!phoneNumberError(secondaryCountryCode, secondaryNumber) },
     { field: 'alternatePersonMobile', section: 'personal', message: phoneNumberError(alternatePersonCountryCode, alternatePersonMobile), failed: () => !!phoneNumberError(alternatePersonCountryCode, alternatePersonMobile) },
-    { field: 'aadharPhoto', section: 'personal', message: 'Please upload the Aadhar Card.', failed: () => !aadharPhoto },
-    { field: 'aadharNumber', section: 'personal', message: aadhaarError(aadharNumber, true), failed: () => !!aadhaarError(aadharNumber, true) },
-    { field: 'pancardPhoto', section: 'personal', message: 'Please upload the PAN Card.', failed: () => !pancardPhoto },
+    { field: 'aadharPhoto', section: 'personal', message: 'Please upload the Aadhar Card.', failed: () => !aadharPhoto , completion: true },
+    { field: 'aadharNumber', section: 'personal', message: 'Please enter the Aadhaar number.', failed: () => aadharNumber.trim() === '', completion: true },
+    { field: 'aadharNumber', section: 'personal', message: aadhaarError(aadharNumber), failed: () => !!aadhaarError(aadharNumber) },
+    { field: 'pancardPhoto', section: 'personal', message: 'Please upload the PAN Card.', failed: () => !pancardPhoto , completion: true },
     { field: 'pancardNumber', section: 'personal', message: panError(pancardNumber), failed: () => !!panError(pancardNumber) },
-    { field: 'address', section: 'personal', message: 'Please enter the Address.', failed: () => address.trim() === '' },
-    { field: 'dateOfBirth', section: 'personal', message: 'Please select the Date of Birth.', failed: () => dateOfBirth === '' },
+    { field: 'address', section: 'personal', message: 'Please enter the Address.', failed: () => address.trim() === '' , completion: true },
+    { field: 'dateOfBirth', section: 'personal', message: 'Please select the Date of Birth.', failed: () => dateOfBirth === '' , completion: true },
     { field: 'projectName', section: 'property', message: 'Please select the Project Name.', failed: () => projectName.trim() === '' },
     // The booked unit itself was never validated on this form — Building,
     // Wing, Floor, Flat No and Shop No could all be left blank and the
@@ -1472,9 +1476,9 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       failed: () => totalEmiTenure.trim() !== '' && Number(totalEmiTenure) > MAX_EMI_TENURE_MONTHS
         && totalEmiTenure.trim() !== loadedEmiTenureRef.current.trim(),
     },
-    { field: 'applicationForm', section: 'documents', message: 'Please upload the Application Form.', failed: () => !applicationForm },
-    { field: 'declarationForm', section: 'documents', message: 'Please upload the Declaration Form.', failed: () => !declarationForm },
-    { field: 'allotmentLetter', section: 'documents', message: 'Please upload the Allotment Letter.', failed: () => !allotmentLetter },
+    { field: 'applicationForm', section: 'documents', message: 'Please upload the Application Form.', failed: () => !applicationForm , completion: true },
+    { field: 'declarationForm', section: 'documents', message: 'Please upload the Declaration Form.', failed: () => !declarationForm , completion: true },
+    { field: 'allotmentLetter', section: 'documents', message: 'Please upload the Allotment Letter.', failed: () => !allotmentLetter , completion: true },
   ];
 
   const getFirstInvalid = () => validationChecks.find((c) => c.failed()) ?? null;
@@ -1489,6 +1493,8 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // Gated on submitAttempted so an untouched fresh form doesn't open with
   // every required field already flagged red.
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  // V_31.0 — the customer being edited is still an Incomplete Customer.
+  const [loadedIncomplete, setLoadedIncomplete] = useState(false);
   const activeErrors = submitAttempted ? validationChecks.filter((c) => c.failed()) : [];
   const errorFor = (field: string): string | undefined =>
     submitAttempted ? validationChecks.find((c) => c.field === field && c.failed())?.message : undefined;
@@ -1615,10 +1621,28 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   const handleSubmit = async () => {
     if (reviewId && !review) return;
     setSubmitAttempted(true);
-    const invalid = getFirstInvalid();
+    const invalid = validationChecks.find((c) => !c.completion && c.failed()) ?? null;
     if (invalid) {
       revealInvalidField(invalid.field, invalid.section);
       return;
+    }
+    // V_31.0 — documents / details still missing: a new customer (or one
+    // already Incomplete) may be saved as an Incomplete Customer, after
+    // confirming. A complete customer's edit still needs everything.
+    const missing = validationChecks.filter((c) => c.completion && c.failed());
+    let saveIncomplete = false;
+    if (missing.length > 0) {
+      if (!(mode === 'add' || loadedIncomplete)) { revealInvalidField(missing[0].field, missing[0].section); return; }
+      const answer = await showAlert.confirmWithList(
+        mode === 'add'
+          ? 'These documents / details are not added yet. Do you want to create this as an Incomplete Customer? Payments and receipts can be recorded; the customer gets their login once everything is added.'
+          : 'These documents / details are still missing. Save the changes and keep this an Incomplete Customer?',
+        mode === 'add' ? 'Create Incomplete Customer?' : 'Still Incomplete',
+        missing.map((m) => m.message.replace(/^Please (upload|enter|select) the /, '').replace(/\.$/, '')),
+        { confirm: mode === 'add' ? 'Yes, create Incomplete' : 'Yes, save', cancel: 'No, add them now' },
+      );
+      if (!answer.isConfirmed) { revealInvalidField(missing[0].field, missing[0].section); return; }
+      saveIncomplete = true;
     }
     // Item 1 (V_23.0): Payment Date must be strictly AFTER Booking
     // Date (not merely "not before" — same-day is now also rejected).
@@ -1760,6 +1784,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       if (allotmentLetterToSend instanceof File) formData.append('allotment_letter', allotmentLetterToSend);
 
       formData.append('is_active', String(isActive));
+      if (saveIncomplete && mode === 'add') formData.append('create_incomplete', 'true');
 
       if (reviewId) {
         // V_26.0 — this save approves the employee's request (with any changes made here).
