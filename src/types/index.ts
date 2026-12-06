@@ -870,6 +870,26 @@ export interface CustomerSchemeData {
   grandTotal : number;
   scheduleA  : CustomerScheduleRow[];
   scheduleB  : CustomerScheduleRow[];
+  /** V_31.0 — every scheme version (empty/absent = never changed). */
+  versions?  : CustomerSchemeVersion[];
+  current_version?: number;
+}
+
+/** V_31.0 — one saved version of a customer's scheme (payment plan). */
+export interface CustomerSchemeVersion {
+  id            : number;
+  version_no    : number;
+  /** Installments due on/after this day follow this version (yyyy-mm-dd). */
+  effective_from: string;
+  plan          : Record<string, string | number | null>;
+  reason        : string | null;
+  created_by_name?: string | null;
+  created_at    : string;
+  /** This version's own plan total. */
+  total         : number;
+  /** This version's own schedule, as if it had always been the plan. */
+  schedule      : Pick<CustomerSchemeData, 'summaryA' | 'summaryB' | 'totalA' | 'totalB' | 'grandTotal' | 'scheduleA' | 'scheduleB'>;
+  is_current    : boolean;
 }
 
 export interface CustomerSchemeDetailResponse {

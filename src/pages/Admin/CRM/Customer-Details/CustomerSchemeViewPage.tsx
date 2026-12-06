@@ -29,6 +29,7 @@ import { fetchCustomerScheme } from '../../../../services/customerDetailsService
 import { fetchCustomerDueGrid, DueGridRow, CustomerDueGrid } from '../../../../services/paymentService';
 import { CustomerSchemeData, CustomerSchemeSummaryRow, CustomerScheduleRow } from '../../../../types/index';
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
+import SchemeVersionsPanel from './SchemeVersionsPanel';
 
 type Theme = AppTheme;
 
@@ -370,6 +371,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
             : 'The paid / pending totals and instalment status could not be loaded. Please refresh the page.'}
         </div>
       )}
+
+      {/* V_31.0 — every version of this customer's scheme. */}
+      {(data.versions?.length ?? 0) > 0 && <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions!} />}
 
       {/* ── EMI Scheme summary — accordion, background now matches EMI
           Schedule's green (was its own blue). ──────────────────────── */}
