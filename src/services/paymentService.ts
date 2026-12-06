@@ -415,6 +415,11 @@ export interface PaymentListFilters {
   approval?: 'approved' | 'pending';
   search?: string;
   building_id?: string | number;
+  // V_31.0 — several buildings, comma-separated ids ("1,3").
+  building_ids?: string;
+  // V_31.0 — Payment Type: emi_before | emi_after | extra_pay | booking |
+  // pay_after_booking | possession | booster_before | booster_after.
+  payment_category?: string;
   wing_id?: string | number;
   flat_id?: string | number;
   mode_of_payment?: string;
@@ -432,6 +437,8 @@ export const fetchPaymentList = async (
   if (filters?.approval) params.approval = filters.approval;
   if (filters?.search?.trim()) params.search = filters.search.trim();
   if (filters?.building_id) params.building_id = filters.building_id;
+  if (filters?.building_ids) params.building_ids = filters.building_ids;
+  if (filters?.payment_category) params.payment_category = filters.payment_category;
   if (filters?.wing_id) params.wing_id = filters.wing_id;
   if (filters?.flat_id) params.flat_id = filters.flat_id;
   if (filters?.mode_of_payment) params.mode_of_payment = filters.mode_of_payment;
@@ -498,6 +505,8 @@ export const fetchPaymentCategorySummary = async (filters?: PaymentListFilters):
   if (filters?.approval) params.approval = filters.approval;
   if (filters?.search?.trim()) params.search = filters.search.trim();
   if (filters?.building_id) params.building_id = filters.building_id;
+  if (filters?.building_ids) params.building_ids = filters.building_ids;
+  if (filters?.payment_category) params.payment_category = filters.payment_category;
   if (filters?.wing_id) params.wing_id = filters.wing_id;
   if (filters?.flat_id) params.flat_id = filters.flat_id;
   if (filters?.mode_of_payment) params.mode_of_payment = filters.mode_of_payment;

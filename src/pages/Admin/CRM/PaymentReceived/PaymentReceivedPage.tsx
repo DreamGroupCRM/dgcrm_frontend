@@ -22,12 +22,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
 import { HoverTip } from '../../../../components/common/HoverTip';
+import { MultiSelectChips } from '../../../../components/common/MultiSelectChips';
+import { AccordionSection } from '../../../../components/common/Accordion';
 import { toast } from '@/utils/toast';
 import {
   MdPayments, MdRefresh, MdSearch, MdDownload, MdClose, MdKeyboardArrowDown,
   MdFilterAlt, MdVisibility, MdDelete,
   MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
-  MdHomeWork, MdPendingActions, MdHistory } from 'react-icons/md';
+  MdHomeWork, MdPendingActions, MdHistory, MdInsights } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../../hooks';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
@@ -168,6 +170,12 @@ const APPROVAL_VIEWS: { key: ApprovalView; label: string; color: string }[] = [
   { key: 'all', label: 'All', color: '#2563eb' },
   { key: 'approved', label: 'Approved', color: '#15803d' },
   { key: 'pending', label: 'UnApproved', color: '#b45309' },
+];
+// V_31.0 — Payment Type filter; same split as the totals footer row.
+const PAYMENT_CATEGORY_OPTIONS = [
+  { value: 'emi_before', label: 'EMI Before' }, { value: 'emi_after', label: 'EMI After' }, { value: 'extra_pay', label: 'Extra Pay' },
+  { value: 'booking', label: 'Booking Amount' }, { value: 'pay_after_booking', label: 'Remaining Booking' }, { value: 'possession', label: 'Possession' },
+  { value: 'booster_before', label: 'Booster Before' }, { value: 'booster_after', label: 'Booster After' },
 ];
 const approvalParam = (v: ApprovalView): 'approved' | 'pending' | undefined => (v === 'all' ? undefined : v);
 
@@ -332,7 +340,20 @@ const PaymentReceivedPage: React.FC = () => {
   // Approvals' own filter panel. ───────────────────────────────────────
   const [draftReceivedBy, setDraftReceivedBy] = useState('');
   const [draftProjectName, setDraftProjectName] = useState('');
-  const [draftBuildingName, setDraftBuildingName] = useState('');
+  // V_31.0 — several buildings at once (ids), selectable without first
+  // picking a Company/Project.
+  const [draftBuildingIds, setDraftBuildingIds] = useState<string[]>([]);
+  // V_31.0 — Summary Totals / Filters accordions, each remembered on its own.
+  const [openSections, setOpenSections] = useState<Record<'summary' | 'filters', boolean>>(() => {
+    try { return { summary: true, filters: true, ...JSON.parse(localStorage.getItem('pr.sections') || '{}') }; } catch { return { summary: true, filters: true }; }
+  });
+  const summaryOpen = openSections.summary, filtersOpen = openSections.filters;
+  const toggleSection = (k: 'summary' | 'filters') => setOpenSections((prev) => {
+    const next = { ...prev, [k]: !prev[k] };
+    try { localStorage.setItem('pr.sections', JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
+  const [draftPaymentCategory, setDraftPaymentCategory] = useState('');
   const [draftWingName, setDraftWingName] = useState('');
   const [draftFlatNo, setDraftFlatNo] = useState('');
   const [draftMode, setDraftMode] = useState('');
@@ -360,23 +381,37 @@ const PaymentReceivedPage: React.FC = () => {
     )),
     [buildings, draftCompany]
   );
+  // V_31.0 — every building is selectable; Company / Project, when picked,
+  // only narrow the list.
   const buildingOptionsForProject = useMemo(
-    () => buildings.filter((b) => b.is_active && b.project_name === draftProjectName
+    () => buildings.filter((b) => b.is_active && (!draftProjectName || b.project_name === draftProjectName)
       && (!draftCompany || b.business_company_name === draftCompany)),
     [buildings, draftProjectName, draftCompany]
   );
+  // Buildings no longer in the narrowed list drop out of the selection.
+  useEffect(() => {
+    setDraftBuildingIds((prev) => {
+      const allowed = new Set(buildingOptionsForProject.map((b) => String(b.id)));
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [buildingOptionsForProject]);
   // Changing Company clears Project/Building/Wing/Flat — a stale Project
   // from a different company would otherwise silently stay selected and
   // keep filtering by it even though it's no longer visible in the (now
   // company-scoped) dropdown.
-  const handleCompanyChange = (v: string) => { setDraftCompany(v); setDraftProjectName(''); setDraftBuildingName(''); setDraftWingName(''); setDraftFlatNo(''); };
+  const handleCompanyChange = (v: string) => { setDraftCompany(v); setDraftProjectName(''); setDraftWingName(''); setDraftFlatNo(''); };
   // Changing Project clears Building (and everything below it) — a stale
   // Building from a different project would otherwise silently stay
   // selected and keep filtering by it even though it's no longer visible
   // in the (now project-scoped) dropdown.
-  const handleProjectChange = (v: string) => { setDraftProjectName(v); setDraftBuildingName(''); setDraftWingName(''); setDraftFlatNo(''); };
+  const handleProjectChange = (v: string) => { setDraftProjectName(v); setDraftWingName(''); setDraftFlatNo(''); };
 
-  const selectedBuilding = useMemo(() => buildings.find((b) => b.building_name === draftBuildingName), [buildings, draftBuildingName]);
+  // Wing / Flat narrow ONE building — only offered when exactly one is picked.
+  const selectedBuilding = useMemo(
+    () => (draftBuildingIds.length === 1 ? buildings.find((b) => String(b.id) === draftBuildingIds[0]) : undefined),
+    [buildings, draftBuildingIds],
+  );
   const [buildingDetail, setBuildingDetail] = useState<Building | null>(null);
   useEffect(() => {
     if (!selectedBuilding) { setBuildingDetail(null); return; }
@@ -397,7 +432,7 @@ const PaymentReceivedPage: React.FC = () => {
   // Changing Building/Wing clears whatever was picked at the level(s)
   // below it — a stale Wing/Flat from a different building would
   // otherwise silently stay selected.
-  const handleBuildingChange = (v: string) => { setDraftBuildingName(v); setDraftWingName(''); setDraftFlatNo(''); };
+  const handleBuildingChange = (ids: string[]) => { setDraftBuildingIds(ids); setDraftWingName(''); setDraftFlatNo(''); };
   const handleWingChange = (v: string) => { setDraftWingName(v); setDraftFlatNo(''); };
 
   // V_23.0 — picking a Date Range preset (Today/Yesterday/Last Week/Last
@@ -417,7 +452,7 @@ const PaymentReceivedPage: React.FC = () => {
 
   // ── Applied filters — what the table actually queries by. ────────────
   interface AppliedFilters {
-    received_by?: string; building_id?: string; wing_id?: string; flat_id?: string;
+    received_by?: string; building_ids?: string; payment_category?: string; wing_id?: string; flat_id?: string;
     mode_of_payment?: string; company?: string; date_from?: string; date_to?: string; search?: string; bank_id?: string;
   }
   const [appliedFilters, setAppliedFilters] = useState<AppliedFilters>({});
@@ -545,7 +580,8 @@ const PaymentReceivedPage: React.FC = () => {
     const flat = flatsInScope.find((f) => f.flat_no === draftFlatNo);
     setAppliedFilters((prev) => ({
       received_by: draftReceivedBy || undefined,
-      building_id: selectedBuilding?.id,
+      building_ids: draftBuildingIds.length ? draftBuildingIds.join(',') : undefined,
+      payment_category: draftPaymentCategory || undefined,
       wing_id: selectedWing?.id,
       flat_id: flat?.id,
       mode_of_payment: draftMode || undefined,
@@ -558,7 +594,7 @@ const PaymentReceivedPage: React.FC = () => {
   };
 
   const handleResetFilters = () => {
-    setDraftReceivedBy(''); setDraftProjectName(''); setDraftBuildingName(''); setDraftWingName(''); setDraftFlatNo('');
+    setDraftReceivedBy(''); setDraftProjectName(''); setDraftBuildingIds([]); setDraftPaymentCategory(''); setDraftWingName(''); setDraftFlatNo('');
     setDraftMode(''); setDraftCompany(''); setDraftBank(''); setDraftDateRange(''); setDraftFromDate(''); setDraftToDate('');
     setAppliedFilters((prev) => ({ search: prev.search }));
   };
@@ -746,9 +782,12 @@ const PaymentReceivedPage: React.FC = () => {
       {/* ── Top stat boxes — Admin only (V_26.0), company-wide. They do not
           follow the filter panel (the per-category totals for the filtered
           rows live in the table's footer row instead). ─────────────────── */}
+      {/* V_31.0 — the three totals and the filter panel are two separate
+          accordions, each opening/closing on its own. */}
       {paths.isAdmin && (
-        <>
-          <div className="pr-stat-grid grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <AccordionSection theme={t} icon={<MdInsights size={17} color="#fff" />} title="Summary Totals" gradient="var(--brand-gradient)"
+          open={summaryOpen} onToggle={() => toggleSection('summary')}>
+          <div className="pr-stat-grid grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StatCard label="Total Flat Sold" value={rupee(receivedSummary?.total_flat_sold ?? 0)} icon={MdHomeWork} color="#2563eb"
               bg="" loading={!receivedSummary && !receivedSummaryError}
               surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
@@ -760,21 +799,23 @@ const PaymentReceivedPage: React.FC = () => {
               surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
           </div>
           {receivedSummaryError && (
-            <div className="flex items-center gap-2 mb-5" style={{ fontSize: 12, color: '#dc2626' }}>
+            <div className="flex items-center gap-2 mt-3" style={{ fontSize: 12, color: '#dc2626' }}>
               <span>Failed to load summary totals.</span>
               <button type="button" onClick={fetchReceivedSummary} style={{ fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', background: 'none', border: 'none', color: '#dc2626', fontSize: 12 }}>
                 Retry
               </button>
             </div>
           )}
-        </>
+        </AccordionSection>
       )}
 
       {/* ── Filter panel — Received By/Company/Project/Building/Wing/Flat in
           row 1, Mode/Date Range/From/To + action buttons in row 2 (exactly
           2 rows of 6 columns on xl, no Payment For field). ─────────────── */}
-      <div className="pr-filter-card rounded-2xl mb-5 p-4" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
-        <div className="pr-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-3.5">
+      <AccordionSection theme={t} icon={<MdFilterAlt size={17} color="#fff" />} title="Filters" gradient="var(--brand-gradient)"
+        open={filtersOpen} onToggle={() => toggleSection('filters')}>
+      <div className="pr-filter-card">
+        <div className="pr-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-3.5 mb-3.5">
           <FilterSelect t={t} label="Received By" value={draftReceivedBy} onChange={setDraftReceivedBy}
             placeholder="--All--" options={employeeNameOptions.map((n) => ({ value: n, label: n }))} />
           <FilterSelect t={t} label="Company" value={draftCompany} onChange={handleCompanyChange}
@@ -782,15 +823,19 @@ const PaymentReceivedPage: React.FC = () => {
           <FilterSelect t={t} label="Project" value={draftProjectName} onChange={handleProjectChange}
             placeholder={draftCompany ? '--Select--' : 'Select Company'} disabled={!draftCompany}
             options={projectNameOptions.map((n) => ({ value: n, label: n }))} />
-          <FilterSelect t={t} label="Building Name" value={draftBuildingName} onChange={handleBuildingChange}
-            placeholder={draftProjectName ? '--Select--' : 'Select Project'} disabled={!draftProjectName}
-            options={buildingOptionsForProject.map((b) => b.building_name).filter((v, i, arr) => arr.indexOf(v) === i).map((n) => ({ value: n, label: n }))} />
+          <div className="xl:col-span-2">
+            <MultiSelectChips t={t} label="Building Name" value={draftBuildingIds} onChange={handleBuildingChange}
+              placeholder="--All Buildings--"
+              options={buildingOptionsForProject.map((b) => ({ value: String(b.id), label: b.building_name }))} />
+          </div>
           <FilterSelect t={t} label="Wing" value={draftWingName} onChange={handleWingChange}
-            placeholder="--Select--" options={wingOptions.map((n) => ({ value: n, label: n }))} disabled={!selectedBuilding} />
+            placeholder={draftBuildingIds.length > 1 ? 'One building only' : '--Select--'} options={wingOptions.map((n) => ({ value: n, label: n }))} disabled={!selectedBuilding} />
           <FilterSelect t={t} label="Flat Number" value={draftFlatNo} onChange={setDraftFlatNo}
             placeholder="--Select--" options={flatsInScope.map((f) => ({ value: f.flat_no, label: f.flat_no }))} disabled={!selectedWing} />
         </div>
-        <div className="pr-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 items-end">
+        <div className="pr-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-3.5 items-end">
+          <FilterSelect t={t} label="Payment Type" value={draftPaymentCategory} onChange={setDraftPaymentCategory}
+            placeholder="--All--" options={PAYMENT_CATEGORY_OPTIONS} />
           <FilterSelect t={t} label="Mode of Payment" value={draftMode} onChange={setDraftMode}
             placeholder="--Select--" options={MODE_OF_PAYMENT_OPTIONS.map((m) => ({ value: m, label: m }))} />
           <FilterSelect t={t} label="Bank Account" value={draftBank} onChange={setDraftBank}
@@ -816,6 +861,7 @@ const PaymentReceivedPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </AccordionSection>
 
       {/* ── Toolbar — Search (left), All/Approved/UnApproved (center),
           Approve Selected/Payment Upcoming/Export CSV/Refresh (right). ── */}
