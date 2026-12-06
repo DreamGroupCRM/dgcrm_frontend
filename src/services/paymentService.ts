@@ -218,6 +218,8 @@ export interface DueListDetailRow {
   wing_name: string | null;
   flat_no: string | null;
   mobile_number: string | null;
+  /** V_31.0 — the customer's photo (stored path). */
+  customer_image?: string | null;
   payment_for: string;
   payment_for_key: PaymentFor;
   amount: number;

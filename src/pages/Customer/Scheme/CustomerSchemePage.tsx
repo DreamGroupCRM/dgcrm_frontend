@@ -50,7 +50,8 @@ const TotalBand: React.FC<{ label: string; value: number; tone: Tone }> = ({ lab
 const SchemeSection: React.FC<{ heading: string; rows: CustomerSchemeSummaryRow[]; total: number; totalLabel: string; tone: 'A' | 'B' }> = ({ heading, rows, total, totalLabel, tone }) => (
   <div className="cp-scheme-section">
     <div className={`cp-scheme-heading cp-tone-ink-${tone}`}>{heading}</div>
-    {rows.map((r, i) => (
+    {/* V_31.0 — a ₹0 line (e.g. no Remaining Booking) is not shown. */}
+    {rows.filter((r) => r.amount !== 0).map((r, i) => (
       <div key={i} className="cp-scheme-row">
         <span className="cp-scheme-idx">{i + 1}</span>
         <span className="cp-scheme-label">{r.label}</span>
@@ -82,12 +83,13 @@ const scheduleStatusLabels = (scheme: CustomerSchemeData, gridRows: DueGridRow[]
 
 const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[] }> = ({ scheme, gridRows }) => {
   const [expanded, setExpanded] = useState(false);
+  // V_31.0 — ₹0 rows are not shown; `gi` keeps each row's place in gridRows.
   const all = useMemo(() => [
-    ...scheme.scheduleA.map((r) => ({ ...r, phase: 'A' as const })),
-    ...scheme.scheduleB.map((r) => ({ ...r, sr: scheme.scheduleA.length + r.sr, phase: 'B' as const })),
-  ], [scheme]);
+    ...scheme.scheduleA.map((r, gi) => ({ ...r, phase: 'A' as const, gi })),
+    ...scheme.scheduleB.map((r, j) => ({ ...r, sr: scheme.scheduleA.length + r.sr, phase: 'B' as const, gi: scheme.scheduleA.length + j })),
+  ].filter((r) => r.amount !== 0), [scheme]);
   const visibleCount = expanded ? all.length : Math.min(all.length, SCHEDULE_PREVIEW_ROWS);
-  const lastA = scheme.scheduleA.length - 1;
+  const lastA = all.filter((r) => r.phase === 'A').length - 1;
 
   if (all.length === 0) return <div className="cp-empty">No installments scheduled.</div>;
   return (
@@ -98,7 +100,7 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
         </thead>
         <tbody>
           {all.slice(0, visibleCount).map((r, i) => {
-            const grid = gridRows[i];
+            const grid = gridRows[r.gi];
             const settled = !!grid?.settled_via_extra_pay;
             const status = STATUS_META[(grid?.status ?? 'upcoming') as keyof typeof STATUS_META] ?? STATUS_META.upcoming;
             const Icon = status.icon;

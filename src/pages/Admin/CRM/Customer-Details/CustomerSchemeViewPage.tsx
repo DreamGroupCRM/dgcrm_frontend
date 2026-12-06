@@ -105,7 +105,8 @@ const SummaryTable: React.FC<{ t: Theme; accent: string; heading: string; rows: 
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {/* V_31.0 — a ₹0 line (e.g. no Remaining Booking) is not shown. */}
+          {rows.filter((r) => r.amount !== 0).map((r, i) => (
             <tr key={i} style={{ borderTop: i === 0 ? 'none' : `1px solid ${t.divider}` }}>
               <td style={{ padding: '8px 12px', fontSize: 11.5, color: t.textSecondary }}>{i + 1}</td>
               <td style={{ padding: '8px 12px', fontSize: 12, color: t.textPrimary }}>{r.label}</td>
@@ -145,6 +146,8 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
           {rows.length === 0 ? (
             <tr><td colSpan={gridRows ? 5 : 4} style={{ padding: 20, textAlign: 'center', fontSize: 11.5, color: t.textSecondary }}>No installments in this phase.</td></tr>
           ) : rows.map((r, i) => {
+            // V_31.0 — ₹0 rows are not shown (index i still lines up with gridRows).
+            if (r.amount === 0) return null;
             const settled = !!gridRows?.[i]?.settled_via_extra_pay;
             const dueAmount = gridRows?.[i]?.due_amount;
             const partiallyCredited = !settled && typeof dueAmount === 'number' && dueAmount > 0 && dueAmount < r.amount;

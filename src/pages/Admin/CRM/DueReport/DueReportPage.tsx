@@ -18,7 +18,7 @@ import {
   MdPayments, MdRefresh, MdDownload, MdClose, MdKeyboardArrowDown,
   MdReceiptLong, MdSchedule, MdVpnKey, MdAccountBalanceWallet, MdNoteAdd,
   MdSearch, MdStars, MdWorkspacePremium, MdForum, MdEvent, MdPerson, MdAccessTime,
-  MdEventAvailable, MdUpcoming, MdExpandMore, MdChevronRight, MdHistory, MdErrorOutline, MdToday, MdNotificationsActive } from 'react-icons/md';
+  MdEventAvailable, MdUpcoming, MdExpandMore, MdChevronRight, MdHistory, MdErrorOutline, MdToday, MdNotificationsActive, MdCalendarMonth } from 'react-icons/md';
 
 import { useAppDispatch } from '../../../../hooks';
 import { setPageTitle } from '../../../../redux/slices/uiSlice';
@@ -40,7 +40,8 @@ import { Customer, PaymentFor, CollectPaymentPayload, Building } from '../../../
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../../constants';
-import { toLocalYmd, formatDate } from '../../../../utils';
+import { toLocalYmd, formatDate, resolveThumbUrl } from '../../../../utils';
+import CustomerEmiScheduleModal from '../../../../components/common/CustomerEmiScheduleModal';
 import { DataScope, setDataScope } from '../../../../utils/dataScope';
 import { employeeBackdateMinYmd, serverTodayYmd, serverYmdPlusDays } from '../../../../utils/serverTime';
 import { cssRect } from '../../../../utils/appZoom';
@@ -422,6 +423,7 @@ interface DisplayRow {
 interface CustomerGroup {
   customer_id: number; customer_code: string; customer_name: string;
   mobile_number: string | null;
+  customer_image: string | null;
   assigned_employee_name: string | null; assigned_employee_code: string | null;
   assigned_head: AssigneeRef | null; assigned_sub: AssigneeRef | null;
   company_name: string | null; project_name: string | null; location: string | null;
@@ -855,6 +857,7 @@ const DueReportPage: React.FC = () => {
         g = {
           customer_id: r.customer_id, customer_code: r.customer_code, customer_name: r.customer_name,
           mobile_number: r.mobile_number,
+          customer_image: r.dueRow?.customer_image ?? null,
           assigned_employee_name: r.assigned_employee_name, assigned_employee_code: r.assigned_employee_code,
           assigned_head: r.assigned_head, assigned_sub: r.assigned_sub,
           company_name: r.company_name, project_name: r.project_name, location: r.location,
@@ -876,15 +879,26 @@ const DueReportPage: React.FC = () => {
     for (const g of groups) g.items = g.items.map((it, i) => ({ it, i })).sort((a, b) => dueRank(a.it) - dueRank(b.it) || a.i - b.i).map((x) => x.it);
     return groups;
   }, [filteredDueRows]);
-  const [expandedCustomers, setExpandedCustomers] = useState<Set<number>>(new Set());
+  // V_31.0 — Details opens in a panel that slides in from the right, one
+  // customer at a time (was an inline row under the customer).
+  const [detailsFor, setDetailsFor] = useState<number | null>(null);
+  // V_31.0 — EMI Schedule popup from the Follow Up actions.
+  const [scheduleFor, setScheduleFor] = useState<{ id: number; name: string; code: string; unit: string } | null>(null);
   // V_26.0 — cards opened to "Show EMI-wise".
   const [emiWiseOpen, setEmiWiseOpen] = useState<Set<string>>(new Set());
   const toggleEmiWise = (key: string) => setEmiWiseOpen((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-  const toggleExpanded = (id: number) => setExpandedCustomers((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const toggleExpanded = (id: number) => setDetailsFor((prev) => (prev === id ? null : id));
+  // Dark red on the black theme was 2.3:1 — overdue amounts use a light red there.
+  // Readable text for a status colour on a plain card (yellow text on white isn't).
+  const detailsChipText = (c: string) => (c === STATUS_COLORS.upcoming ? (isDark ? '#fde047' : '#a16207')
+    : isDark && c === STATUS_COLORS.overdue ? '#fca5a5' : isDark && c === STATUS_COLORS.due_today ? '#86efac' : c);
+  const detailsGroup = useMemo(() => (detailsFor === null ? null : groupedRows.find((g) => g.customer_id === detailsFor) ?? null), [detailsFor, groupedRows]);
+  useEffect(() => {
+    if (detailsFor === null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDetailsFor(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [detailsFor]);
 
   // ── Stat boxes — sums across the (unfiltered) full due-item list, one
   // per payment-for category, plus a grand Total. Always reflect current
@@ -1027,60 +1041,50 @@ const DueReportPage: React.FC = () => {
     }
   };
 
-  // ── Item 12 — a payment type that is already fully paid for the selected
-  // customer is shown DISABLED with an "Already Paid" note rather than
-  // dropped from the list, so it stays visible that the type exists and has
-  // been completed. Derived from the customer's own due grid (one call, the
-  // same GET /payments/customer/:id/due-grid the Scheme page already uses)
-  // instead of six per-option fetchDefaultAmount round trips.
-  //
-  // A type counts as complete ONLY when the grid actually contains rows for
-  // it and none of them still owes anything. Zero matching rows means the
-  // grid cannot answer the question (booster rows carry payment_for: null —
-  // they are not individually collectible), so the option is left enabled:
-  // never disable a control on the strength of missing data.
-  const [apPaidPaymentFors, setApPaidPaymentFors] = useState<Set<PaymentFor>>(new Set());
+  // ── V_31.0 — Payment For only offers the types this customer still owes
+  // something on (a fully paid type, or one the scheme does not have at
+  // all, is left out). Derived from the customer's own due grid (one call,
+  // the same GET /payments/customer/:id/due-grid the Scheme page uses). The
+  // grid lists Section A (before possession, ending with the Possession
+  // row) then Section B, which is how EMI Before and EMI After — both
+  // EMIAmount — are told apart. Extra Pay is never "complete". If the grid
+  // can't be loaded, every option stays offered (the server still rejects
+  // an over-payment).
+  const [apOutstandingKeys, setApOutstandingKeys] = useState<Set<string> | null>(null);
   useEffect(() => {
-    if (!apCustomerId) { setApPaidPaymentFors(new Set()); return; }
+    if (!apCustomerId) { setApOutstandingKeys(null); return; }
     let cancelled = false;
     (async () => {
       try {
         const grid = await fetchCustomerDueGrid(apCustomerId);
         if (cancelled) return;
-        const owedBy = new Map<PaymentFor, { total: number; owed: number }>();
+        const owing = new Set<string>();
+        let afterPossession = false;
         for (const row of grid.rows) {
-          if (!row.payment_for) continue;
-          const acc = owedBy.get(row.payment_for) ?? { total: 0, owed: 0 };
-          acc.total += 1;
-          if (row.due_amount > 0) acc.owed += 1;
-          owedBy.set(row.payment_for, acc);
+          const key = row.payment_for === 'EMIAmount' ? (afterPossession ? 'emi_after' : 'emi_before')
+            : row.payment_for === 'BookingAmount' ? 'booking'
+            : row.payment_for === 'PayAfterbooking' ? 'pay_after_booking'
+            : row.payment_for === 'PossessionAmount' ? 'possession'
+            : row.payment_for === 'AnnualAmount' ? 'booster_before'
+            : row.payment_for === 'AnnualAmount1' ? 'booster_after' : null;
+          if (key && row.due_amount > 0) owing.add(key);
+          if (row.payment_for === 'PossessionAmount') afterPossession = true;
         }
-        const complete = new Set<PaymentFor>();
-        owedBy.forEach((acc, key) => { if (acc.total > 0 && acc.owed === 0) complete.add(key); });
-        setApPaidPaymentFors(complete);
-        // Switching to a different customer can make an ALREADY-selected
-        // type complete for that customer. Clear it rather than leaving a
-        // disabled option sitting selected (which submits fine in HTML and
-        // would only be caught by the server's own over-payment check).
+        setApOutstandingKeys(owing);
+        // Switching customer can make the selected type complete: clear it.
         setApPaymentForKey((current) => {
           const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === current);
-          if (opt && !opt.isAdvance && complete.has(opt.value)) { setApAmount(''); return ''; }
+          if (opt && !opt.isAdvance && !owing.has(opt.key)) { setApAmount(''); return ''; }
           return current;
         });
       } catch {
-        // A convenience only — on failure every option stays selectable,
-        // exactly as before this existed. The server still rejects a
-        // genuinely over-paid collection.
-        if (!cancelled) setApPaidPaymentFors(new Set());
+        if (!cancelled) setApOutstandingKeys(null);
       }
     })();
     return () => { cancelled = true; };
   }, [apCustomerId]);
 
-  // Extra Pay is an advance against FUTURE EMIs — it is never "completed",
-  // so it is never disabled even when every scheduled EMI is settled.
-  const isPaymentForCompleted = (opt: PaymentForUiOption): boolean =>
-    !opt.isAdvance && apPaidPaymentFors.has(opt.value);
+  const paymentForOptions = PAYMENT_FOR_UI_OPTIONS.filter((o) => o.isAdvance || !apOutstandingKeys || apOutstandingKeys.has(o.key));
 
   const handlePaymentForChange = async (key: string) => {
     setApPaymentForKey(key);
@@ -1305,10 +1309,7 @@ const DueReportPage: React.FC = () => {
               <label style={fieldLabelStyle}>Payment For</label>
               <select value={apPaymentForKey} disabled={formLocked} onChange={(e) => handlePaymentForChange(e.target.value)} style={formLocked ? readOnlyInputStyle : fieldInputStyle(!!errorFor('payment_for'))}>
                 <option value="">-- Select --</option>
-                {PAYMENT_FOR_UI_OPTIONS.map((o) => {
-                  const done = isPaymentForCompleted(o);
-                  return <option key={o.key} value={o.key} disabled={done}>{o.label}{done ? ' — Already Paid' : ''}</option>;
-                })}
+                {paymentForOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
               </select>
               {errorFor('payment_for') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('payment_for')}</p>}
             </div>
@@ -1513,11 +1514,7 @@ const DueReportPage: React.FC = () => {
                 </td></tr>
               ) : (
                 pagedGroups.map((g) => {
-                  const open = expandedCustomers.has(g.customer_id);
-                  // Dark red on the black theme was 2.3:1 — overdue amounts use a light red there.
-                  // Readable text for a status colour on a plain card (yellow text on white isn't).
-                  const chipText = (c: string) => (c === STATUS_COLORS.upcoming ? (isDark ? '#fde047' : '#a16207')
-                    : isDark && c === STATUS_COLORS.overdue ? '#fca5a5' : isDark && c === STATUS_COLORS.due_today ? '#86efac' : c);
+                  const open = detailsFor === g.customer_id;
                   // V_25.0 — red: overdue, green: due today (unpaid), yellow:
                   // upcoming (never in red).
                   const sumOf = (cats: string[]) => g.items.filter((r) => cats.includes(r.dueRow?.due_category ?? '')).reduce((n, r) => n + r.amount, 0);
@@ -1528,8 +1525,20 @@ const DueReportPage: React.FC = () => {
                         
                         {/* V_26.0 — one line per record: name · ID, unit, assignee · code. */}
                         <td style={{ padding: '4px 8px', fontSize: 12, color: t.textPrimary, whiteSpace: 'nowrap' }}>
-                          <span style={{ fontWeight: 600 }}>{g.customer_name}</span>
-                          {g.customer_code && <span style={{ fontSize: 10.5, color: t.textSecondary }}> · {g.customer_code}</span>}
+                          {/* V_31.0 — the customer's photo (initial when none). */}
+                          <span className="inline-flex items-center gap-2" style={{ verticalAlign: 'middle' }}>
+                            {g.customer_image ? (
+                              <img src={resolveThumbUrl(g.customer_image)} alt="" className="rounded-full flex-shrink-0" style={{ width: 26, height: 26, objectFit: 'cover' }} />
+                            ) : (
+                              <span className="inline-flex items-center justify-center rounded-full flex-shrink-0 text-white font-bold" style={{ width: 26, height: 26, fontSize: 11, background: 'var(--grad-purple)' }}>
+                                {(g.customer_name || '—').slice(0, 1).toUpperCase()}
+                              </span>
+                            )}
+                            <span>
+                              <span style={{ fontWeight: 600 }}>{g.customer_name}</span>
+                              {g.customer_code && <span style={{ fontSize: 10.5, color: t.textSecondary }}> · {g.customer_code}</span>}
+                            </span>
+                          </span>
                         </td>
                         <td style={{ padding: '4px 8px', fontSize: 11, color: t.textPrimary, whiteSpace: 'nowrap' }}>
                           <div className="master-cell-truncate" title={g.location || ''}>{g.location || '—'}</div>
@@ -1590,6 +1599,12 @@ const DueReportPage: React.FC = () => {
                                   className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
                                   <MdForum size={13} />
                                 </button>
+                                {/* V_31.0 — this booking's full EMI Schedule. */}
+                                <button type="button" title="EMI Schedule" aria-label={`EMI Schedule of ${g.customer_name}`}
+                                  onClick={() => setScheduleFor({ id: g.customer_id, name: g.customer_name, code: g.customer_code, unit: [g.building_name, wingLabel(g.wing_name), g.flat_no && `Flat ${g.flat_no}`].filter(Boolean).join(' · ') })}
+                                  className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
+                                  <MdCalendarMonth size={14} />
+                                </button>
                                 {scheduled?.due_date && (
                                   <span style={{ fontSize: 11, fontWeight: 700, color: isPast ? '#dc2626' : 'var(--brand-ink)', whiteSpace: 'nowrap' }}>
                                     {formatDate(scheduled.due_date)}
@@ -1600,42 +1615,6 @@ const DueReportPage: React.FC = () => {
                           })()}
                         </td>
                       </tr>
-                      {open && (
-                        <tr style={{ background: t.insetBg }}>
-                          <td colSpan={tableCols} className="due-report-cards-cell" style={{ padding: '6px 8px' }}>
-                            {/* Inline Payment Summary: one compact line — the
-                                customer's total on the left, then one small
-                                chip per due (type, status, amount, duration). */}
-                            <div className="due-summary">
-                              <div className="due-summary-chips">
-                              {g.items.map((r) => (
-                                <DueCard key={r.key} t={t} r={r} textColor={chipText(r.statusColor)}
-                                  emiWise={emiWiseOpen.has(r.key)} onToggleEmiWise={() => toggleEmiWise(r.key)} />
-                              ))}
-                              </div>
-                              {/* V_26.0 — Extra Pay is money already paid, not a due:
-                                  only a grey note here (it never reduces the dues above). */}
-                              {g.extraBalance > 0 && (
-                                <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}
-                                  title="Paid with Payment For = Extra Pay. Kept separate from EMIs, so the dues above are unchanged.">
-                                  Already paid separately: <b>Extra Pay {rupee(g.extraBalance)}</b> (not used for these dues)
-                                </div>
-                              )}
-                              {/* V_26.0 — the latest payment reminder per channel. */}
-                              {g.reminders.length > 0 && (
-                                <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
-                                  <MdNotificationsActive size={13} /> Reminders:
-                                  {g.reminders.map((m) => (
-                                    <span key={m.channel} style={{ fontWeight: 600, color: m.status === 'failed' ? '#dc2626' : m.status === 'sent' ? (isDark ? '#86efac' : '#15803d') : t.textSecondary }}>
-                                      {m.channel === 'email' ? 'Email' : 'WhatsApp'} {m.status === 'sent' ? `sent ${formatDate(m.sent_at)}` : m.status === 'upcoming' ? 'upcoming' : `${m.status} ${formatDate(m.sent_at)}`}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
                     </React.Fragment>
                   );
                 })
@@ -1654,6 +1633,75 @@ const DueReportPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* ── V_31.0 — Details panel: slides in from the right, over the page. ── */}
+      {detailsGroup && createPortal(
+        <div className="due-details-backdrop" onClick={() => setDetailsFor(null)}>
+          <aside role="dialog" aria-modal="true" aria-label={`Payment details — ${detailsGroup.customer_name}`} className="due-details-drawer"
+            style={{ background: t.surfaceBg, borderLeft: `1px solid ${t.surfaceBorder}` }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 px-5 py-4" style={{ borderBottom: `1px solid ${t.divider}` }}>
+              <div className="flex items-center gap-2.5" style={{ minWidth: 0 }}>
+                {detailsGroup.customer_image ? (
+                  <img src={resolveThumbUrl(detailsGroup.customer_image)} alt="" className="rounded-full flex-shrink-0" style={{ width: 40, height: 40, objectFit: 'cover' }} />
+                ) : (
+                  <span className="inline-flex items-center justify-center rounded-full flex-shrink-0 text-white font-bold" style={{ width: 40, height: 40, fontSize: 15, background: 'var(--grad-purple)' }}>
+                    {(detailsGroup.customer_name || '—').slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: t.textPrimary }}>{detailsGroup.customer_name}{detailsGroup.customer_code ? ` · ${detailsGroup.customer_code}` : ''}</div>
+                  <div style={{ fontSize: 11.5, color: t.textSecondary }}>
+                    {[detailsGroup.building_name, wingLabel(detailsGroup.wing_name), detailsGroup.flat_no ? `Flat ${detailsGroup.flat_no}` : null].filter(Boolean).join(' · ') || '—'}
+                    {detailsGroup.mobile_number ? ` · ${detailsGroup.mobile_number}` : ''}
+                  </div>
+                </div>
+              </div>
+              <button type="button" onClick={() => setDetailsFor(null)} aria-label="Close details" title="Close"
+                className="flex items-center justify-center rounded-lg flex-shrink-0"
+                style={{ width: 30, height: 30, background: t.insetBg, border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary, cursor: 'pointer' }}>
+                <MdClose size={17} />
+              </button>
+            </div>
+            <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${t.divider}` }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary, textTransform: 'uppercase', letterSpacing: 0.3 }}>Total to collect</span>
+              <span style={{ fontSize: 18, fontWeight: 800, color: '#b91c1c', fontVariantNumeric: 'tabular-nums' }}>{rupee(detailsGroup.total)}</span>
+            </div>
+            <div className="due-details-body px-5 py-4">
+              <div className="due-summary">
+                <div className="due-summary-chips due-summary-chips-stacked">
+                  {detailsGroup.items.map((r) => (
+                    <DueCard key={r.key} t={t} r={r} textColor={detailsChipText(r.statusColor)}
+                      emiWise={emiWiseOpen.has(r.key)} onToggleEmiWise={() => toggleEmiWise(r.key)} />
+                  ))}
+                </div>
+                {/* V_26.0 — Extra Pay is money already paid, not a due:
+                    only a grey note here (it never reduces the dues above). */}
+                {detailsGroup.extraBalance > 0 && (
+                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 8 }}
+                    title="Paid with Payment For = Extra Pay. Kept separate from EMIs, so the dues above are unchanged.">
+                    Already paid separately: <b>Extra Pay {rupee(detailsGroup.extraBalance)}</b> (not used for these dues)
+                  </div>
+                )}
+                {/* V_26.0 — the latest payment reminder per channel. */}
+                {detailsGroup.reminders.length > 0 && (
+                  <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 11, color: t.textSecondary, marginTop: 8 }}>
+                    <MdNotificationsActive size={13} /> Reminders:
+                    {detailsGroup.reminders.map((m) => (
+                      <span key={m.channel} style={{ fontWeight: 600, color: m.status === 'failed' ? '#dc2626' : m.status === 'sent' ? (isDark ? '#86efac' : '#15803d') : t.textSecondary }}>
+                        {m.channel === 'email' ? 'Email' : 'WhatsApp'} {m.status === 'sent' ? `sent ${formatDate(m.sent_at)}` : m.status === 'upcoming' ? 'upcoming' : `${m.status} ${formatDate(m.sent_at)}`}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>,
+        document.body,
+      )}
+      {scheduleFor && (
+        <CustomerEmiScheduleModal t={t} customer={scheduleFor} onClose={() => setScheduleFor(null)} />
+      )}
 
       {/* ── Follow-up modal (V_22.0) — note + follow-up date + assigned
           employee for the row's customer, backed by the Task entity. ──── */}

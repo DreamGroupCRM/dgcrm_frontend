@@ -431,7 +431,7 @@ const SummaryTable: React.FC<{ t: Theme; accent: string; heading: string; rows: 
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {rows.filter((r) => r.amount !== 0).map((r, i) => (
             <tr key={i} style={{ borderTop: i === 0 ? 'none' : `1px solid ${t.divider}` }}>
               <td style={{ padding: '6px 10px', fontSize: 10.5, color: t.textSecondary }}>{i + 1}</td>
               <td style={{ padding: '6px 10px', fontSize: 11, color: t.textPrimary }}>{r.label}</td>
@@ -463,7 +463,7 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
         <tbody>
           {rows.length === 0 ? (
             <tr><td colSpan={4} style={{ padding: 20, textAlign: 'center', fontSize: 10.5, color: t.textSecondary }}>No installments in this phase.</td></tr>
-          ) : rows.map((r) => (
+          ) : rows.filter((r) => r.amount !== 0).map((r) => (
             <tr key={r.sr} style={{ borderTop: `1px solid ${t.divider}` }}>
               <td style={{ padding: '5px 10px', fontSize: 10.5, color: t.textSecondary }}>{r.sr}</td>
               <td style={{ padding: '5px 10px', fontSize: 10.5, color: t.textPrimary, whiteSpace: 'nowrap' }}>{formatDMY(r.date)}</td>

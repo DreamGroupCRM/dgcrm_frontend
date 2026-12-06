@@ -87,7 +87,8 @@ export async function exportPaymentSchedulePdf(data: CustomerSchemeData, statuse
     autoTable(doc, {
       startY: y,
       head: [['#', 'Payment Details', 'Amount (Rs.)']],
-      body: rows.map((r, i) => [String(i + 1), pdfText(r.label), rupee(r.amount)]),
+      // V_31.0 — ₹0 lines (e.g. no Remaining Booking) are left out.
+      body: rows.filter((r) => r.amount !== 0).map((r, i) => [String(i + 1), pdfText(r.label), rupee(r.amount)]),
       foot: [[{ content: totalLabel, colSpan: 2, styles: { fontStyle: 'bold' } }, { content: rupee(total), styles: { fontStyle: 'bold' } }]],
       showHead: 'firstPage',
       showFoot: 'lastPage',
@@ -149,9 +150,10 @@ export async function exportPaymentSchedulePdf(data: CustomerSchemeData, statuse
     autoTable(doc, {
       startY: y,
       head: [withStatus ? ['Sr No', 'Inst Date', 'Mode Of Payment', 'Status', 'Amount'] : ['Sr No', 'Inst Date', 'Mode Of Payment', 'Amount']],
-      body: rows.map((r, i) => withStatus
+      // V_31.0 — ₹0 rows are left out (statuses still matched by position).
+      body: rows.map((r, i) => (r.amount === 0 ? null : withStatus
         ? [String(r.sr), formatDMY(r.date), pdfText(r.label), statuses![statusOffset + i] ?? 'Unpaid', rupee(r.amount)]
-        : [String(r.sr), formatDMY(r.date), pdfText(r.label), rupee(r.amount)]),
+        : [String(r.sr), formatDMY(r.date), pdfText(r.label), rupee(r.amount)])).filter((row): row is string[] => row !== null),
       foot: [
         [{ content: totalLabel, colSpan: span, styles: { fontStyle: 'bold', fillColor: fill, textColor: ink } }, { content: rupee(total), styles: { fontStyle: 'bold', fillColor: fill, textColor: ink } }],
         ...extraFootRows.map(([label, value]) => [

@@ -198,3 +198,26 @@
 @media (min-width: 768px) and (max-width: 1023px) {
   .due-report-filter-item { width: 150px !important; }
 }
+
+/* V_31.0 — Payment Due "Details": a panel that slides in from the right
+   (was an inline row that opened at the far left of the table). */
+.due-details-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(15, 23, 42, 0.35);
+  display: flex; justify-content: flex-end;
+  animation: due-details-fade 0.18s ease-out;
+}
+.due-details-drawer {
+  width: min(480px, 100vw); height: 100%;
+  display: flex; flex-direction: column;
+  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.18);
+  animation: due-details-slide 0.22s ease-out;
+}
+.due-details-body { flex: 1; overflow-y: auto; }
+.due-summary-chips-stacked { display: flex; flex-direction: column; gap: 10px; }
+.due-summary-chips-stacked .due-card { width: 100%; max-width: none; }
+@keyframes due-details-slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes due-details-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .due-details-backdrop, .due-details-drawer { animation: none; }
+}
