@@ -823,6 +823,9 @@ export interface CustomerPaymentRecord {
   maintenance?   : number;
   received_by?   : string | null; // who entered the payment
   is_after_possession_emi?: boolean; // EMI After (true) vs EMI Before
+  // V_31.0 — part of a Multiple Payment (one receipt for several Payment
+  // Types; deleted together). null = a single payment.
+  payment_group?: string | null;
 }
 
 export interface CustomerPaymentHistoryResponse {
@@ -1188,6 +1191,20 @@ export interface PaymentReceipt {
   emi_number : number; // only meaningful when transaction.payment_type === 'EMIAmount'
   // V_31.0 — the EMI months this one payment cleared (EMI payments only).
   emi_months?: EmiCoverageMonth[];
+  // V_31.0 — Multiple Payment: every Payment Type paid in this one entry
+  // (empty for a single payment). The receipt shows them all.
+  group_items?: PaymentGroupItem[];
+}
+
+// V_31.0 — one part of a Multiple Payment (several Payment Types paid in
+// one entry, one receipt).
+export interface PaymentGroupItem {
+  id: string | number;
+  payment_type: string;
+  payment_tag: string | null;
+  is_after_possession_emi: boolean;
+  amount: number;
+  emi_months: EmiCoverageMonth[];
 }
 
 // V_31.0 — one EMI a payment went to (GET /payments, /payments/:id/receipt).

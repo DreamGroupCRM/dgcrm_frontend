@@ -380,6 +380,7 @@ const mapTransactionToPaymentRecord = (t: BackendAmountTransaction): CustomerPay
   maintenance: t.maintanance1 ?? undefined,
   received_by: t.received_by ?? null,
   is_after_possession_emi: !!(t as { is_after_possession_emi?: boolean | number }).is_after_possession_emi,
+  payment_group: (t as { payment_group?: string | null }).payment_group ?? null,
 });
 
 // Text-field renames from this app's form-field names to the backend's

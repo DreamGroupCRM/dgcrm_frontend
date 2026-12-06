@@ -1116,7 +1116,10 @@ const CustomerDetailsListPage: React.FC = () => {
   const handleDeletePayment = async (payment: CustomerPaymentRecord, customer: Customer) => {
     const isEmi = payment.payment_type === 'EMIAmount';
     const result = await showAlert.confirm(
-      isEmi
+      // V_31.0 — one part of a Multiple Payment: the whole entry goes.
+      payment.payment_group
+        ? `This payment is part of a Multiple Payment (one receipt for several Payment Types). Deleting it permanently deletes every Payment Type in that receipt for ${customer.customer_name}, and recalculates their dues.`
+        : isEmi
         ? `This will permanently delete this ₹${payment.amount.toLocaleString('en-IN')} EMI payment and recalculate every other EMI transaction for ${customer.customer_name}.`
         : `This will permanently delete this ₹${payment.amount.toLocaleString('en-IN')} payment for ${customer.customer_name}.`,
       'Delete Payment?'

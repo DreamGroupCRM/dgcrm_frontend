@@ -38,6 +38,7 @@ import {
   DefaultAmountData,
   DefaultAmountResponse,
   EmiCoverageMonth,
+  PaymentGroupItem,
 } from '../types/index';
 
 // ── Backend response shapes (V_13.0) — only the fields this file reads.
@@ -175,6 +176,39 @@ export const collectPayment = async (payload: CollectPaymentPayload): Promise<Co
   }
 };
 
+// ── V_31.0 — Multiple Payment: several Payment Types in one entry, saved
+// all-or-nothing, one receipt. Same duplicate-warning flow as above. ──
+export type MultiPaymentType = 'booking' | 'pay_after_booking' | 'emi_before' | 'booster_before' | 'possession' | 'emi_after' | 'booster_after' | 'extra_pay';
+export interface CollectMultiPaymentPayload {
+  customer_id: number;
+  items: { type: MultiPaymentType; amount: number }[];
+  payment_date?: string;
+  mode_of_payment: string;
+  cheque_number?: string;
+  confirm_duplicate?: boolean;
+}
+export interface CollectMultiPaymentResponse { success: boolean; paymentGroup: string; transactionIds: number[]; total: number; message: string }
+export const collectMultiPayment = async (payload: CollectMultiPaymentPayload): Promise<CollectMultiPaymentResponse> => {
+  try {
+    const res = await axiosInstance.post('/payments/multi', payload);
+    return res.data;
+  } catch (err) {
+    const data = (err as { response?: { status?: number; data?: { code?: string; message?: string } } })?.response;
+    if (data?.status !== 409 || data.data?.code !== 'DUPLICATE_PAYMENT') throw err;
+    const { default: Swal } = await import('sweetalert2');
+    const go = await Swal.fire({
+      icon: 'warning', title: 'Possible duplicate payment',
+      text: data.data?.message ?? 'The same payment was entered for this customer a few minutes ago.',
+      showCancelButton: true, confirmButtonText: 'Enter it anyway', cancelButtonText: 'Cancel',
+    });
+    if (!go.isConfirmed) {
+      throw Object.assign(new Error('Payment not entered.'), { response: { status: 409, data: { message: 'Payment not entered.' } } });
+    }
+    const res = await axiosInstance.post('/payments/multi', { ...payload, confirm_duplicate: true });
+    return res.data;
+  }
+};
+
 // ── Due report — every active customer's due status for the 4 "simple"
 // payment types (EMIAmount/AnnualAmount1 are deliberately not part of
 // this report — see payment.service.ts's getDueReport comment) ──────────
@@ -304,6 +338,7 @@ export const mapPaymentReceiptData = (d: any): PaymentReceiptResponse['data'] =>
   total_emis: d.total_emis,
   emi_number: d.emi_number,
   emi_months: d.emi_months ?? [],
+  group_items: d.group_items ?? [],
   // V_29.0 — the building's company the receipt is issued by.
   issuer: d.issuer ?? null,
 });
@@ -412,6 +447,10 @@ export interface PaymentListRow {
   bank_name?: string | null;
   // V_31.0 — the EMI months this payment cleared (EMI payments only).
   emi_months?: EmiCoverageMonth[];
+  // V_31.0 — Multiple Payment: this row is one entry of several Payment
+  // Types (amount = their total); empty for a single payment.
+  payment_group?: string | null;
+  group_items?: PaymentGroupItem[];
 }
 export interface PaymentListFilters {
   approval?: 'approved' | 'pending';

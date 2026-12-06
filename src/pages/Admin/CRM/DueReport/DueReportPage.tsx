@@ -18,7 +18,7 @@ import {
   MdPayments, MdRefresh, MdDownload, MdClose, MdKeyboardArrowDown,
   MdReceiptLong, MdSchedule, MdVpnKey, MdAccountBalanceWallet, MdNoteAdd,
   MdSearch, MdStars, MdWorkspacePremium, MdForum, MdEvent, MdPerson, MdAccessTime,
-  MdEventAvailable, MdUpcoming, MdExpandMore, MdChevronRight, MdHistory, MdErrorOutline, MdToday, MdNotificationsActive, MdCalendarMonth } from 'react-icons/md';
+  MdEventAvailable, MdUpcoming, MdExpandMore, MdChevronRight, MdHistory, MdErrorOutline, MdToday, MdNotificationsActive, MdCalendarMonth, MdCreditCard, MdGridView } from 'react-icons/md';
 
 import { useAppDispatch } from '../../../../hooks';
 import { setPageTitle } from '../../../../redux/slices/uiSlice';
@@ -31,7 +31,7 @@ import { ValidationErrorSummary } from '../../../../components/common/Validation
 import StatCard from '../../../../components/masters/StatCard';
 import {
   fetchDueListDetailed, collectPayment, fetchDefaultAmount, DueListDetailRow, AssigneeRef,
-  fetchCustomerDueGrid,
+  fetchCustomerDueGrid, collectMultiPayment, MultiPaymentType,
 } from '../../../../services/paymentService';
 import { fetchAllCustomerDetails } from '../../../../services/customerDetailsService';
 import { FetchBuildingList } from '../../../../services/buildingService';
@@ -1012,6 +1012,11 @@ const DueReportPage: React.FC = () => {
   const [apChequeNumber, setApChequeNumber] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [apSuggestLoading, setApSuggestLoading] = useState(false);
+  // V_31.0 — Multiple Payment: one entry against several Payment Types
+  // (one receipt). 'single' is the form as before.
+  const [apMode, setApMode] = useState<'single' | 'multi'>('single');
+  // Ticked Payment Types (key -> amount typed, digits only), in tick order.
+  const [multiAmounts, setMultiAmounts] = useState<Record<string, string>>({});
 
   const apSelectedCustomer = useMemo(() => customers.find((c) => c.id === apCustomerId) ?? null, [customers, apCustomerId]);
   const apSelectedPaymentFor = useMemo(() => PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === apPaymentForKey) ?? null, [apPaymentForKey]);
@@ -1111,6 +1116,7 @@ const DueReportPage: React.FC = () => {
     setApAmount('');
     setApModeOfPayment('');
     setApChequeNumber('');
+    setMultiAmounts({});
     setSubmitAttempted(false);
   };
 
@@ -1123,7 +1129,7 @@ const DueReportPage: React.FC = () => {
   const handleResetAddPaymentForm = resetAddPaymentForm;
   // The X (clear) icon stays disabled until something is typed or selected.
   const hasFormInput = Boolean(apCustomerSearch.trim() || apCustomerId || apInstDate || apPaymentDate
-    || apPaymentForKey || apAmount || apModeOfPayment || apChequeNumber);
+    || apPaymentForKey || apAmount || apModeOfPayment || apChequeNumber || Object.keys(multiAmounts).length > 0);
 
   const fieldRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const setFieldRef = (key: string) => (el: HTMLDivElement | null) => { fieldRefs.current[key] = el; };
@@ -1133,13 +1139,53 @@ const DueReportPage: React.FC = () => {
     el?.querySelector<HTMLElement>('input, select, button, textarea')?.focus();
   };
 
+  const multiKeys = Object.keys(multiAmounts);
+  const multiTotal = multiKeys.reduce((sum, k) => sum + (Number(multiAmounts[k]) || 0), 0);
   const validationChecks = useMemo(() => [
     { field: 'customer', message: 'Please select a customer.', failed: () => !apCustomerId },
-    { field: 'payment_for', message: 'Payment type is required.', failed: () => !apPaymentForKey },
-    { field: 'amount', message: 'Please enter a valid amount.', failed: () => !apAmount.trim() || Number(apAmount) <= 0 },
+    ...(apMode === 'single' ? [
+      { field: 'payment_for', message: 'Payment type is required.', failed: () => !apPaymentForKey },
+      { field: 'amount', message: 'Please enter a valid amount.', failed: () => !apAmount.trim() || Number(apAmount) <= 0 },
+    ] : [
+      { field: 'multi', message: 'Select at least one Payment Type.', failed: () => Object.keys(multiAmounts).length === 0 },
+      { field: 'multi', message: 'Enter an amount for every selected Payment Type.', failed: () => Object.values(multiAmounts).some((v) => !(Number(v) > 0)) },
+    ]),
     { field: 'mode_of_payment', message: 'Payment method is required.', failed: () => !apModeOfPayment.trim() },
     { field: 'cheque_number', message: 'Cheque number is required.', failed: () => apModeOfPayment === 'Cheque' && !apChequeNumber.trim() },
-  ], [apCustomerId, apPaymentForKey, apAmount, apModeOfPayment, apChequeNumber]);
+  ], [apCustomerId, apMode, apPaymentForKey, apAmount, multiAmounts, apModeOfPayment, apChequeNumber]);
+
+  // V_31.0 — switching Single <-> Multiple keeps customer, date and mode;
+  // only the Payment Type / amount part is cleared.
+  const switchApMode = (mode: 'single' | 'multi') => {
+    if (mode === apMode) return;
+    setApMode(mode);
+    setApPaymentForKey(''); setApAmount(''); setApInstDate('');
+    setMultiAmounts({});
+    setSubmitAttempted(false);
+  };
+  // Ticking a Payment Type pre-fills what is due on it (same suggestion
+  // as Single mode); unticking drops it.
+  const toggleMultiType = async (key: string) => {
+    if (multiAmounts[key] !== undefined) {
+      setMultiAmounts((m) => { const next = { ...m }; delete next[key]; return next; });
+      return;
+    }
+    setMultiAmounts((m) => ({ ...m, [key]: '' }));
+    const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === key);
+    if (!opt || !apCustomerId || opt.isAdvance) return;
+    try {
+      const suggestion = await fetchDefaultAmount(apCustomerId, opt.value);
+      if (suggestion.amount > 0) setMultiAmounts((m) => (m[key] === '' ? { ...m, [key]: String(suggestion.amount) } : m));
+    } catch { /* a convenience prefill only */ }
+  };
+  // A customer change can make a ticked type no longer applicable.
+  useEffect(() => {
+    if (!apOutstandingKeys) return;
+    setMultiAmounts((m) => {
+      const keep = Object.keys(m).filter((k) => k === 'extra_pay' || apOutstandingKeys.has(k));
+      return keep.length === Object.keys(m).length ? m : Object.fromEntries(keep.map((k) => [k, m[k]]));
+    });
+  }, [apOutstandingKeys]);
 
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const activeErrors = submitAttempted ? validationChecks.filter((c) => c.failed()) : [];
@@ -1155,6 +1201,30 @@ const DueReportPage: React.FC = () => {
     setSubmitAttempted(true);
     const invalid = validationChecks.find((c) => c.failed());
     if (invalid) { revealInvalidField(invalid.field); return; }
+    if (apMode === 'multi') {
+      if (!apSelectedCustomer) return;
+      submitLockRef.current = true;
+      setSubmitting(true);
+      try {
+        const order = PAYMENT_FOR_UI_OPTIONS.map((o) => o.key);
+        const res = await collectMultiPayment({
+          customer_id: Number(apSelectedCustomer.id),
+          items: multiKeys.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((k) => ({ type: k as MultiPaymentType, amount: Number(multiAmounts[k]) })),
+          payment_date: apPaymentDate || undefined,
+          mode_of_payment: apModeOfPayment,
+          cheque_number: apModeOfPayment === 'Cheque' ? apChequeNumber.trim() : undefined,
+        });
+        toast.success(res.message);
+        resetAddPaymentForm();
+        fetchDueRows();
+      } catch (e: any) {
+        toast.error(e?.response?.data?.message || 'Failed to record payment.');
+      } finally {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!apSelectedCustomer || !apSelectedPaymentFor) return;
 
     submitLockRef.current = true;
@@ -1263,7 +1333,25 @@ const DueReportPage: React.FC = () => {
               Payment For, the type's own dynamic amount field, Payment Date,
               Received Date, Mode of Payment. */}
           <div className="due-report-form-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-            <div ref={setFieldRef('customer')}>
+            {/* V_31.0 — Single / Multiple: one Payment Type, or several in
+                one entry (one receipt); see the checklist under this row. */}
+            <div className="due-report-mode">
+              <label style={fieldLabelStyle}>Payment Entry</label>
+              <div role="group" aria-label="Payment entry type" className="flex" style={{ height: 38, padding: 3, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 10 }}>
+                {([['single', 'Single', MdCreditCard], ['multi', 'Multiple', MdGridView]] as const).map(([mode, label, Icon]) => {
+                  const on = apMode === mode;
+                  return (
+                    <button key={mode} type="button" aria-pressed={on} onClick={() => switchApMode(mode)}
+                      className="flex items-center gap-1.5"
+                      style={{ border: 'none', borderRadius: 7, padding: '0 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                        background: on ? t.surfaceBg : 'transparent', color: on ? '#4f46e5' : t.textSecondary, boxShadow: on ? '0 1px 2px rgba(16,32,48,0.18)' : 'none' }}>
+                      <Icon size={14} />{label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div ref={setFieldRef('customer')} className="due-report-customer">
               <label style={fieldLabelStyle}>Customer Name</label>
               {/* Selecting a customer here also filters the table below to
                   that customer's own dues (see filteredDueRows) — Reset
@@ -1296,6 +1384,7 @@ const DueReportPage: React.FC = () => {
                 );
               })()}
             </div>
+            {apMode === 'single' && (<>
             <div ref={setFieldRef('payment_for')}>
               <label style={fieldLabelStyle}>Payment For</label>
               <select value={apPaymentForKey} disabled={formLocked} onChange={(e) => handlePaymentForChange(e.target.value)} style={formLocked ? readOnlyInputStyle : fieldInputStyle(!!errorFor('payment_for'))}>
@@ -1324,6 +1413,7 @@ const DueReportPage: React.FC = () => {
                 <DateInput t={t} readOnly value={apInstDate} style={readOnlyInputStyle} />
               </div>
             )}
+            </>)}
             {/* V_25.0 — Received Date: an employee may go up to 4 days
                 back within the current month (empty = today; the server
                 enforces the same rule). Admin gets a real, unrestricted date input —
@@ -1365,8 +1455,8 @@ const DueReportPage: React.FC = () => {
             <div className="due-report-form-actions flex items-end gap-2">
               <button type="button" onClick={handleSubmitAddPayment} disabled={submitting || formLocked}
                 className="flex-1 px-6 py-2.5 rounded-xl text-sm font-semibold text-white"
-                style={{ background: (submitting || formLocked) ? '#6b7280' : 'var(--brand-gradient)', border: 'none', cursor: (submitting || formLocked) ? 'not-allowed' : 'pointer' }}>
-                {submitting ? 'Submitting...' : 'Submit'}
+                style={{ background: (submitting || formLocked) ? '#6b7280' : 'var(--brand-gradient)', border: 'none', cursor: (submitting || formLocked) ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}>
+                {submitting ? 'Submitting...' : apMode === 'multi' ? `Pay selected · ${rupee(multiTotal)}` : 'Submit'}
               </button>
               {/* Clear — round X icon (same as Cancelled Booking's clear
                   filters); clears the form and the table filters. */}
@@ -1378,6 +1468,49 @@ const DueReportPage: React.FC = () => {
               </button>
             </div>
           </div>
+          {apMode === 'multi' && (
+            <div ref={setFieldRef('multi')} className="due-report-multi" style={{ borderTop: `1px dashed ${t.divider}`, marginTop: 12, paddingTop: 10 }}>
+              <div className="flex items-center flex-wrap" style={{ gap: 12, marginBottom: 8 }}>
+                <span style={{ ...fieldLabelStyle, marginBottom: 0 }}>Payment For (multi-select)</span>
+                <span style={{ fontSize: 12, color: t.textSecondary }}>{multiKeys.length} of {paymentForOptions.length} selected</span>
+                {multiKeys.length > 0 && (
+                  <button type="button" onClick={() => setMultiAmounts({})}
+                    style={{ border: 'none', background: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#4f46e5', cursor: 'pointer' }}>
+                    Clear selection
+                  </button>
+                )}
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: t.textSecondary }}>
+                  Selected total <strong style={{ fontSize: 15, color: t.textPrimary, marginLeft: 4, fontVariantNumeric: 'tabular-nums' }}>{rupee(multiTotal)}</strong>
+                </span>
+              </div>
+              {formLocked ? (
+                <div style={{ fontSize: 12, color: t.textSecondary, padding: '6px 2px' }}>Select a customer to see the Payment Types they can pay.</div>
+              ) : paymentForOptions.length === 0 ? (
+                <div style={{ fontSize: 12, color: t.textSecondary, padding: '6px 2px' }}>Nothing is due on this customer's scheme.</div>
+              ) : (
+                <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '6px 10px' }}>
+                  {paymentForOptions.map((o) => {
+                    const checked = multiAmounts[o.key] !== undefined;
+                    const bad = submitAttempted && checked && !(Number(multiAmounts[o.key]) > 0);
+                    return (
+                      <div key={o.key} className="flex items-center" style={{ gap: 8, minHeight: 40, padding: '0 4px 0 9px', borderRadius: 9,
+                        border: `1px solid ${bad ? '#ef4444' : checked ? 'rgba(79,70,229,0.45)' : t.inputBorder}`, background: checked ? (isDark ? 'rgba(79,70,229,0.14)' : '#eef2ff') : t.inputBg }}>
+                        <label className="flex items-center" style={{ gap: 8, flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: t.textPrimary, cursor: 'pointer' }}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleMultiType(o.key)} style={{ width: 16, height: 16, accentColor: '#4f46e5', margin: 0 }} />
+                          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.label}</span>
+                        </label>
+                        <input type="text" inputMode="numeric" aria-label={`${o.label} amount`} disabled={!checked} placeholder="₹ 0"
+                          value={checked ? formatAmountDisplay(multiAmounts[o.key]) : ''}
+                          onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ''); setMultiAmounts((m) => ({ ...m, [o.key]: v })); }}
+                          style={{ ...fieldInputStyle(bad), width: 110, padding: '6px 9px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(checked ? {} : { background: t.insetBg, color: t.textSecondary, cursor: 'not-allowed' }) }} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {errorFor('multi') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 6 }}>{errorFor('multi')}</p>}
+            </div>
+          )}
         </div>
       </div>
 

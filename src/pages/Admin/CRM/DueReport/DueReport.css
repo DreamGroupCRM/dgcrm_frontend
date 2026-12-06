@@ -157,8 +157,12 @@
     flex: 1 1 0;
     min-width: 0;
   }
-  .due-report-form-grid > :first-child {
+  .due-report-form-grid > .due-report-customer {
     flex-grow: 1.4;
+  }
+  /* V_31.0 — Single / Multiple toggle: its own width. */
+  .due-report-form-grid > .due-report-mode {
+    flex: 0 0 auto;
   }
   .due-report-form-grid > .due-report-bwf {
     flex: 0 0 auto;      /* never shrinks: the full text always shows */

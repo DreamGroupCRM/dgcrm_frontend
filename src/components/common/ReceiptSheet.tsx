@@ -70,9 +70,21 @@ const monthYear = (iso: string | null | undefined): string => {
 };
 
 /** The filled-in values for the receipt's blanks, from the API data. */
+// V_31.0 — short names for a Multiple Payment's parts, so every type fits
+// the one PAYMENT TYPE cell ("Booking + EMI (2 months) + Booster"). Same
+// wording as the emailed PDF (dgcrm_backend receiptEmail.ts).
+const SHORT_LABEL: Record<string, string> = {
+  EMIAmount: 'EMI', BookingAmount: 'Booking', PayAfterbooking: 'Rem. Booking', PossessionAmount: 'Possession',
+  AnnualAmount: 'Booster', AnnualAmount1: 'Booster',
+};
+const groupItemLabel = (it: { payment_type: string; payment_tag: string | null }) =>
+  (it.payment_tag === 'Extra Pay' ? 'Extra Pay' : SHORT_LABEL[it.payment_type] ?? it.payment_type);
+
 export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'payment') {
   const { transaction: tx, customer } = data;
-  const total = tx.amount + (tx.maintenance || 0);
+  const group = variant === 'cancelled' ? [] : (data.group_items ?? []);
+  const isGroup = group.length > 1;
+  const total = (isGroup ? group.reduce((sum, it) => sum + Number(it.amount || 0), 0) : tx.amount) + (tx.maintenance || 0);
   const mode = (tx.mode_of_payment || '').trim();
   const isCheque = /cheque/i.test(mode);
   const isEmi = tx.payment_type === 'EMIAmount';
@@ -84,15 +96,20 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     wing: customer.wing_name || '',
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
-    emiMonth: (isEmi && variant !== 'cancelled' && emiMonthRange(data.emi_months)) || monthYear(tx.inst_date),
+    emiMonth: isGroup ? (emiMonthRange(group.flatMap((it) => it.emi_months ?? [])) || '')
+      : (isEmi && variant !== 'cancelled' && emiMonthRange(data.emi_months)) || monthYear(tx.inst_date),
     // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
     // with how many EMI months it cleared.
     paymentType: variant === 'cancelled' ? 'Refund'
+      // V_31.0 — a Multiple Payment: every type paid in this one entry.
+      : isGroup ? group.map((it) => (it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType('EMI', it.emi_months) : groupItemLabel(it))).join(' + ')
       : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
     receivedFrom: `${customer.customer_name || ''}${customer.customer_code ? `  (${customer.customer_code})` : ''}`.trim(),
     sum: amountText(total),
+    // V_31.0 — a Multiple Payment's split, shown after the sum.
+    breakdown: isGroup ? group.map((it) => `${groupItemLabel(it)} ${amountText(Number(it.amount))}`).join(' + ') : '',
     total: amountText(total),
     inWords: total ? numberToIndianWords(total) : '',
     cashOrCheque: isCheque ? (tx.cheque_number || 'Cheque') : (mode || ''),
@@ -112,7 +129,9 @@ const Blank: React.FC<{ value: string; flex?: number; big?: boolean }> = ({ valu
   <span style={{ flex, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
     <span style={{
       display: 'block', padding: '0 6px 2px', color: INK, fontFamily: VALUE_FONT,
-      fontWeight: 700, fontSize: big ? 18 : 16, lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      // V_31.0 — a long value (a Multiple Payment's split) gets smaller
+      // rather than cut off.
+      fontWeight: 700, fontSize: big ? 18 : value.length > 62 ? 12.5 : value.length > 50 ? 14 : 16, lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
     }}>{value || '\u00A0'}</span>
     <span style={{ display: 'block', height: 2, background: BLUE }} />
   </span>
@@ -166,7 +185,12 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                   <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 10px' }}>
-                  <span title={value} style={{ color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+                  {/* V_31.0 — a long PAYMENT TYPE (EMI months, or a Multiple
+                      Payment's types) wraps onto two smaller lines instead of
+                      being cut off. */}
+                  <span title={value} style={value.length > 22
+                    ? { color: INK, fontWeight: 700, fontSize: value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
+                    : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
                 </div>
               </div>
             ))}
@@ -188,7 +212,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
           <Row>
             {/* V_29.0 (18 Nov) — one amount, written as "1,50,000/-" like the ₹ box. */}
             <Label>THE SUM OF RUPEES</Label>
-            <Blank value={f.sum ? `${f.sum}/-` : ''} />
+            <Blank value={f.sum ? `${f.sum}/-${f.breakdown ? `   (${f.breakdown})` : ''}` : ''} />
           </Row>
           <Row>
             <Label>IN WORDS</Label>

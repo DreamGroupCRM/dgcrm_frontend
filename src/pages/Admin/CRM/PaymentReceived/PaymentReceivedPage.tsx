@@ -95,6 +95,16 @@ const paymentTypeLabel = (r: { payment_type: string; is_after_possession_emi: bo
   return PAYMENT_TYPE_LABEL[r.payment_type] || r.payment_type;
 };
 
+// V_31.0 — a Multiple Payment row: every Payment Type paid in that one
+// entry. A single payment has no parts.
+type GroupPart = { payment_type: string; payment_tag: string | null; is_after_possession_emi: boolean; amount: number; emi_months?: { date: string | null; applied: number; installment: number; completes: boolean }[] };
+const partLabel = (p: GroupPart): string => (p.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(p));
+const partsOf = (r: { group_items?: GroupPart[] }): GroupPart[] => ((r.group_items?.length ?? 0) > 1 ? r.group_items! : []);
+const rowTypeText = (r: { payment_type: string; is_after_possession_emi: boolean; payment_tag: string | null; group_items?: GroupPart[] }): string =>
+  partsOf(r).length ? partsOf(r).map((p) => `${partLabel(p)} ${p.amount}`).join(' + ') : (r.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(r));
+const rowEmiMonths = <T extends { emi_months?: GroupPart['emi_months']; group_items?: GroupPart[] }>(r: T) =>
+  (partsOf(r).length ? partsOf(r).flatMap((p) => p.emi_months ?? []) : r.emi_months ?? []);
+
 // Totals footer row background — a fixed dark shade (not the lighter
 // header gradient) so the bold white totals read clearly in every theme.
 const TOTALS_ROW_BG = '#0b3b3c';
@@ -677,7 +687,7 @@ const PaymentReceivedPage: React.FC = () => {
       const header = ['Status', 'Receipt #', 'Customer', 'Building', 'Wing', 'Flat No', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'];
       const csvRows = exportRows.map((r) => [
         r.is_approved ? 'Approved' : 'UnApproved', r.receipt_number || '', r.customer_name || '', r.building_name || '', r.wing_name || '', r.flat_no || '',
-        paymentTypeLabel(r), r.mode_of_payment || '', r.amount,
+        rowTypeText(r), r.mode_of_payment || '', r.amount,
         formatDMY(r.inst_date), formatDMY(r.payment_date || r.created_at), r.company || '', r.bank_name || 'Not recorded', r.received_by || '',
       ]);
       const csv = [header, ...csvRows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -722,7 +732,8 @@ const PaymentReceivedPage: React.FC = () => {
 
   // Admin deletes; a Head's delete is a request Admin approves (V_25.0).
   const handleDelete = async (row: PaymentListRow) => {
-    const what = `the ₹${row.amount.toLocaleString('en-IN')} payment${row.receipt_number ? ` (Receipt ${row.receipt_number})` : ''} for ${row.customer_name}`;
+    const parts = (row.group_items?.length ?? 0) > 1 ? ` — all ${row.group_items!.length} Payment Types in it` : '';
+    const what = `the ₹${row.amount.toLocaleString('en-IN')} payment${row.receipt_number ? ` (Receipt ${row.receipt_number})` : ''}${parts} for ${row.customer_name}`;
     const result = await showAlert.confirm(
       paths.isAdmin ? `This will permanently delete ${what}.` : `This sends a request to Admin to delete ${what}. It is deleted only after Admin approves.`,
       paths.isAdmin ? 'Delete Payment?' : 'Request Payment Delete?'
@@ -1086,6 +1097,27 @@ const PaymentReceivedPage: React.FC = () => {
                       )}
                     </td>
                     <td style={{ padding: '10px 12px' }}>
+                      {partsOf(r).length > 0 ? (
+                        // V_31.0 — Multiple Payment: one entry, one receipt;
+                        // each Payment Type with its own amount.
+                        <div className="flex flex-col gap-1" title="Multiple Payment — one receipt">
+                          {partsOf(r).map((p, i) => {
+                            const cleared = (p.emi_months ?? []).filter((m) => m.completes).length;
+                            return (
+                              <div key={i} className="flex items-center gap-1 flex-wrap">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                                  title={emiCoverageTooltip(p.emi_months as never) || undefined}>
+                                  {partLabel(p)}
+                                </span>
+                                <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(p.amount)}</span>
+                                {cleared > 1 && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap' }}>{cleared} months</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
                       <div className="flex items-center gap-1 flex-wrap">
                         {r.payment_tag === 'Extra Pay' ? (
                           <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
@@ -1107,6 +1139,7 @@ const PaymentReceivedPage: React.FC = () => {
                           </HoverTip>
                         )}
                       </div>
+                      )}
                     </td>
                     <td style={{ padding: '10px 12px' }}>
                       <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0, 0, 255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
@@ -1115,7 +1148,21 @@ const PaymentReceivedPage: React.FC = () => {
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
-                      {r.payment_tag === 'Extra Pay' ? '—'
+                      {partsOf(r).length > 0 ? (
+                        // V_31.0 — Multiple Payment: the EMI months its EMI part cleared.
+                        rowEmiMonths(r).length === 0 ? '—' : (
+                          <div className="flex flex-col gap-0.5">
+                            {rowEmiMonths(r).map((m, i) => (
+                              <span key={`${m.date}-${i}`} style={{ color: t.textPrimary }}>
+                                {emiDateText(m.date)}
+                                <span style={{ color: m.completes ? '#16a34a' : '#b45309', fontWeight: 600 }}>
+                                  {' · '}{rupee(m.applied)}{m.completes && m.applied === m.installment ? '' : m.completes ? ' (balance)' : ' (part)'}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )
+                      ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
                           // V_31.0 — Approval: each EMI month this payment
                           // clears on its own line, with its EMI date (as on
