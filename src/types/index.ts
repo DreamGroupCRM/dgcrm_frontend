@@ -679,6 +679,8 @@ export interface Customer {
 
   booking_date                           : string;
   monthly_emi                             : number | null;
+  /** V_31.0 — the booking's Total Flat Cost (shown in the list grid). */
+  flat_total?                             : number | null;
   monthly_installment_date?               : string | null;
   /** V_26.0 — day of the month the EMI falls on (1–31). */
   installment_day?                        : number | null;

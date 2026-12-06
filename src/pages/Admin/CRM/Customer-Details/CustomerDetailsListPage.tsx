@@ -1423,7 +1423,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     checked={activePageRows.length > 0 && activePageRows.every((c) => selectedIds.has(c.id))} onChange={toggleSelectAllOnPage} />
                 </th>
                 )}
-                {['Action', 'Customer ID', 'Customer Name', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Area', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
+                {['Action', 'Customer ID', 'Customer Name', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
                       // V_24.0 fix — this column holds 3 separate controls
@@ -1516,7 +1516,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     </td>
                     {/* V_26.0 — long names wrap inside a fixed band instead of
                         stretching the table; the badge drops below the name. */}
-                    <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 190, maxWidth: 260 }}>
+                    <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 150, maxWidth: 220 }}>
                       <div className="flex items-center gap-2">
                         {c.customer_photo_url ? (
                           <img src={resolveThumbUrl(c.customer_photo_url)} alt="" className="rounded-full flex-shrink-0" style={{ width: 30, height: 30, objectFit: 'cover' }} />
@@ -1563,13 +1563,13 @@ const CustomerDetailsListPage: React.FC = () => {
                     )}
                     <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000' }}>
                       <div className="flex items-center gap-1.5"><MdPhone size={13} /> {c.mobile_number}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5" title={c.email || undefined}><MdEmail size={13} className="flex-shrink-0" /> <span className="master-cell-truncate" style={{ ['--master-cell-truncate-width' as string]: '190px' }}>{c.email}</span></div>
+                      <div className="flex items-center gap-1.5 mt-0.5" title={c.email || undefined}><MdEmail size={13} className="flex-shrink-0" /> <span className="master-cell-truncate" style={{ ['--master-cell-truncate-width' as string]: '160px' }}>{c.email}</span></div>
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000' }}>
                       <div style={{ fontWeight: 700 }}>{c.company_name || '—'}</div>
                       <div>{c.project_name || '—'}</div>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000' }}>
+                    <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000', maxWidth: 150 }}>
                       <div style={{ fontWeight: 700 }}>{c.building_name}</div>
                       {/* A shop booking has no wing/flat (mutually exclusive
                           with a flat booking) — show its own Shop No instead
@@ -1580,9 +1580,15 @@ const CustomerDetailsListPage: React.FC = () => {
                       {c.location && <div style={{ opacity: 0.75 }}>{c.location}</div>}
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>
-                      {c.unit_type === 'shop'
-                        ? `Shop${c.shop_area != null ? ` / ${c.shop_area} Sq Mt` : ''}`
-                        : `${c.flat_type || '—'}${c.area_sqft != null ? ` / ${c.area_sqft} Sq Mt` : ''}`}
+                      <div>
+                        {c.unit_type === 'shop'
+                          ? `Shop${c.shop_area != null ? ` / ${c.shop_area} Sq Mt` : ''}`
+                          : `${c.flat_type || '—'}${c.area_sqft != null ? ` / ${c.area_sqft} Sq Mt` : ''}`}
+                      </div>
+                      {/* V_31.0 — the booking's Total Flat Cost, in blue. */}
+                      {c.flat_total != null && c.flat_total > 0 && (
+                        <div title="Total Flat Cost" style={{ fontWeight: 800, color: isDark ? '#93c5fd' : '#1d4ed8' }}>₹ {c.flat_total.toLocaleString('en-IN')}</div>
+                      )}
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>{formatDate(c.booking_date)}</td>
                     <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>

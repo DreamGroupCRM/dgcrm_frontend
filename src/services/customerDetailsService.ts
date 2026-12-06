@@ -249,6 +249,7 @@ const mapCustomerRow = (bc: BackendCustomer): Customer => ({
   shop_area: bc.shop?.area_sqft != null ? Number(bc.shop.area_sqft) : null,
   booking_date: bc.booking_date ?? '',
   monthly_emi: bc.installment_amount,
+  flat_total: bc.flat_amount != null ? Number(bc.flat_amount) : null,
   monthly_installment_date: nextMonthlyInstallmentDate(bc.installment_date),
   // V_26.0 — the EMI's own day of the month (the next date can be clamped to a shorter month).
   installment_day: bc.installment_date ? Number(String(bc.installment_date).slice(8, 10)) || null : null,
