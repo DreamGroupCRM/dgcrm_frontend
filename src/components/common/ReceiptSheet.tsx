@@ -3,7 +3,7 @@
 // ==========================================
 // A same-to-same copy of Dream Builders' printed receipt book: the header
 // (GSTIN, PAYMENT RECEIPT badge, DREAM BUILDERS, address/mobile, logo),
-// the Building / Flat No. / Wing / EMI Month / EMI No. box, and the body
+// the Building / Flat No. / Wing / EMI Month / Payment Type box, and the body
 // lines are fixed exactly as printed on the book — only the blanks are
 // filled in with the payment's data.
 //
@@ -20,6 +20,7 @@ import logoUrl from '../../assets/images/favicon_logo.png';
 import { PaymentReceipt, ReceiptIssuer } from '../../types/index';
 import { numberToIndianWords, toLocalYmd } from '../../utils';
 import { paymentForLabel } from '../../services/paymentService';
+import { emiMonthRange, emiPaymentType } from '../../utils/emiMonths';
 
 export const RECEIPT_SHEET_WIDTH = 840;
 
@@ -81,11 +82,13 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     building: customer.building_name || '',
     flatNo: customer.flat_no || '',
     wing: customer.wing_name || '',
-    emiMonth: monthYear(tx.inst_date),
-    // EMI payments show their EMI number (n / total); any other payment
-    // shows what it was for (Booking Amount, Possession Amount, …).
-    emiNo: variant === 'cancelled' ? 'Refund'
-      : isEmi && data.emi_number ? `${data.emi_number}${data.total_emis ? ` / ${data.total_emis}` : ''}` : typeLabel,
+    // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
+    // one payment covered several), else the entered installment month.
+    emiMonth: (isEmi && variant !== 'cancelled' && emiMonthRange(data.emi_months)) || monthYear(tx.inst_date),
+    // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
+    // with how many EMI months it cleared.
+    paymentType: variant === 'cancelled' ? 'Refund'
+      : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
     receivedFrom: `${customer.customer_name || ''}${customer.customer_code ? `  (${customer.customer_code})` : ''}`.trim(),
@@ -124,7 +127,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
   const infoRows: [string, string][] = [
-    ['BUILDING', f.building], ['FLAT NO.', f.flatNo], ['WING', f.wing], ['EMI MONTH', f.emiMonth], ['EMI NO.', f.emiNo],
+    ['BUILDING', f.building], ['FLAT NO.', f.flatNo], ['WING', f.wing], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType],
   ];
   return (
     <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box' }}>
@@ -163,7 +166,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                   <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 10px' }}>
-                  <span style={{ color: INK, fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+                  <span title={value} style={{ color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
                 </div>
               </div>
             ))}

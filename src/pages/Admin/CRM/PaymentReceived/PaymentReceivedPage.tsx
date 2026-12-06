@@ -20,6 +20,8 @@
 // Approvals' (checkbox + Actions first) with View Receipt/Download
 // Receipt/Delete instead of View/Approve/Delete.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
+import { HoverTip } from '../../../../components/common/HoverTip';
 import { toast } from '@/utils/toast';
 import {
   MdPayments, MdRefresh, MdSearch, MdDownload, MdClose, MdKeyboardArrowDown,
@@ -1044,9 +1046,19 @@ const PaymentReceivedPage: React.FC = () => {
                             Extra Pay
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                          <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}
+                            title={emiCoverageTooltip(r.emi_months) || undefined}>
                             {paymentTypeLabel(r)}
                           </span>
+                        )}
+                        {/* V_31.0 — how many EMI months this one payment cleared (hover for the dates). */}
+                        {(r.emi_months?.filter((m) => m.completes).length ?? 0) > 1 && (
+                          <HoverTip text={emiCoverageTooltip(r.emi_months)}>
+                            <span tabIndex={0} className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" title={emiCoverageTooltip(r.emi_months)}
+                              style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap', cursor: 'help' }}>
+                              {r.emi_months!.filter((m) => m.completes).length} months
+                            </span>
+                          </HoverTip>
                         )}
                       </div>
                     </td>
@@ -1056,7 +1068,29 @@ const PaymentReceivedPage: React.FC = () => {
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>{r.payment_tag === 'Extra Pay' ? '—' : formatDMY(r.inst_date)}</td>
+                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
+                      {r.payment_tag === 'Extra Pay' ? '—'
+                        : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
+                          // V_31.0 — Approval: each EMI month this payment
+                          // clears on its own line, with its EMI date (as on
+                          // Payment Due). Still one payment, one approval.
+                          <div className="flex flex-col gap-0.5">
+                            {r.emi_months!.map((m, i) => (
+                              <span key={`${m.date}-${i}`} style={{ color: t.textPrimary }}>
+                                {emiDateText(m.date)}
+                                <span style={{ color: m.completes ? '#16a34a' : '#b45309', fontWeight: 600 }}>
+                                  {' · '}{rupee(m.applied)}{m.completes && m.applied === m.installment ? '' : m.completes ? ' (balance)' : ' (part)'}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span title={emiCoverageTooltip(r.emi_months) || undefined}>
+                            {(r.emi_months?.length ?? 0) > 0 ? emiDateText(r.emi_months![0].date) : formatDMY(r.inst_date)}
+                            {(r.emi_months?.length ?? 0) > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{r.emi_months!.length - 1}</span>}
+                          </span>
+                        )}
+                    </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
                       <div className="flex items-center gap-1.5">
                         {formatDMY(r.payment_date || r.created_at)}

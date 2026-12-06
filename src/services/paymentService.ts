@@ -37,6 +37,7 @@ import {
   PaymentFor,
   DefaultAmountData,
   DefaultAmountResponse,
+  EmiCoverageMonth,
 } from '../types/index';
 
 // ── Backend response shapes (V_13.0) — only the fields this file reads.
@@ -300,6 +301,7 @@ export const mapPaymentReceiptData = (d: any): PaymentReceiptResponse['data'] =>
   future_emis: d.future_emis,
   total_emis: d.total_emis,
   emi_number: d.emi_number,
+  emi_months: d.emi_months ?? [],
   // V_29.0 — the building's company the receipt is issued by.
   issuer: d.issuer ?? null,
 });
@@ -406,6 +408,8 @@ export interface PaymentListRow {
   // before this was recorded).
   bank_id?: string | null;
   bank_name?: string | null;
+  // V_31.0 — the EMI months this payment cleared (EMI payments only).
+  emi_months?: EmiCoverageMonth[];
 }
 export interface PaymentListFilters {
   approval?: 'approved' | 'pending';

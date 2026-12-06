@@ -1160,6 +1160,16 @@ export interface PaymentReceipt {
   future_emis: number;
   total_emis : number;
   emi_number : number; // only meaningful when transaction.payment_type === 'EMIAmount'
+  // V_31.0 — the EMI months this one payment cleared (EMI payments only).
+  emi_months?: EmiCoverageMonth[];
+}
+
+// V_31.0 — one EMI a payment went to (GET /payments, /payments/:id/receipt).
+export interface EmiCoverageMonth {
+  date       : string | null; // EMI due date, yyyy-mm-dd
+  applied    : number;        // part of this payment that went to this EMI
+  installment: number;        // the EMI's full amount
+  completes  : boolean;       // this payment finished paying this EMI
 }
 
 export interface PaymentReceiptResponse {
