@@ -41,7 +41,7 @@ import { PhoneInput } from '../../../../components/common/PhoneInput';
 import { phoneNumberError } from '../../../../utils/phoneValidation';
 import { aadhaarError, panError, sanitizeDigits, sanitizeAlphanumericUpper } from '../../../../utils/fieldValidation';
 import { ValidationErrorSummary } from '../../../../components/common/ValidationErrorSummary';
-import { useCanChangeEmail, EMAIL_ADMIN_ONLY_MESSAGE } from '../../../../utils/emailPermission';
+import { useCanChangeEmail } from '../../../../utils/emailPermission';
 import {
   // V_29.0 — customer documents are JPG / PNG / PDF only (previewable).
   PREVIEWABLE_ACCEPT as DOCUMENT_ACCEPT, PREVIEWABLE_IMAGE_ACCEPT as IMAGE_ACCEPT,
@@ -830,8 +830,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // may change it on an existing record. Same rule (and same message) as
   // the Employee form; the server enforces it independently — see
   // utils/emailPermission.ts.
+  // V_31.0 — whoever may edit this customer (Admin, or the Head it is
+  // assigned to) may change the email too. A non-Admin's change, like the
+  // rest of their edit, waits for Admin approval before it applies.
   const canEditEmail = useCanChangeEmail();
-  const emailLocked = !isView && mode !== 'add' && !canEditEmail;
+  const emailNeedsApproval = !isView && mode !== 'add' && !canEditEmail;
 
   const [fetching, setFetching] = useState(mode !== 'add' || !!reviewId);
   const [saving, setSaving] = useState(false);
@@ -2088,12 +2091,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           </Field>
           <Field t={t} label="Email ID" required error={errorFor('email')} fieldRef={setFieldRef('email') as React.Ref<HTMLDivElement>}>
             <input type="email" placeholder="Enter email address" value={email}
-              readOnly={isView || emailLocked} disabled={isView || emailLocked}
-              title={emailLocked ? EMAIL_ADMIN_ONLY_MESSAGE : undefined}
+              readOnly={isView} disabled={isView}
               onChange={(e) => setEmail(e.target.value)}
-              className={emailLocked && !isView ? `${fieldClass} cust-field-view` : fieldClass} />
-            {emailLocked && (
-              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 4 }}>{EMAIL_ADMIN_ONLY_MESSAGE}</div>
+              className={fieldClass} />
+            {emailNeedsApproval && (
+              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 4 }}>A new email applies after Admin approval; the customer then gets their login details at it.</div>
             )}
           </Field>
           <Field t={t} label="Customer Photo" required error={errorFor('customerPhoto')} fieldRef={setFieldRef('customerPhoto') as React.Ref<HTMLDivElement>}>

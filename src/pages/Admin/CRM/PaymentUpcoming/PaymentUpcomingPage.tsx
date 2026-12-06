@@ -25,8 +25,9 @@ import { toast } from '@/utils/toast';
 import { IconType } from 'react-icons';
 import {
   MdUpcoming, MdRefresh, MdSearch, MdEvent, MdAccountBalanceWallet, MdClose,
-  MdReceiptLong, MdSchedule, MdVpnKey, MdPayments, MdStars, MdWorkspacePremium, MdArrowBack,
+  MdReceiptLong, MdSchedule, MdVpnKey, MdPayments, MdStars, MdWorkspacePremium, MdArrowBack, MdDownload,
 } from 'react-icons/md';
+import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../../constants';
 
@@ -72,6 +73,8 @@ const PAYMENT_FOR_KEY_META: Record<PaymentForKey, { label: string; color: string
 const PaymentUpcomingPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  // V_31.0 — Export CSV is Admin-only, same as Payment Due's (V_25.0).
+  const { isAdmin } = useRoleBasePath();
   const { isDark, t, cssVars } = useAppearanceTokens();
 
   useEffect(() => { dispatch(setPageTitle('Payment Upcoming')); }, [dispatch]);
@@ -115,6 +118,32 @@ const PaymentUpcomingPage: React.FC = () => {
   };
 
   const handleRefresh = () => { if (applied) handleApply(); };
+
+  // V_31.0 — who still has to pay, how much and when: every upcoming row
+  // in the applied date range (with the search fields applied), one line
+  // per installment, plus a per-customer total and the grand total.
+  const handleExportCsv = () => {
+    if (filteredRows.length === 0) { toast.error('No upcoming payments to export.'); return; }
+    const dmy = (ymd: string) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
+    const perCustomer = new Map<number, number>();
+    for (const r of filteredRows) perCustomer.set(r.customer_id, (perCustomer.get(r.customer_id) ?? 0) + r.amount);
+    const header = ['Customer ID', 'Customer Name', 'Mobile No', 'Email', 'Assigned Employee', 'Employee Code', 'Company', 'Project', 'Building', 'Wing', 'Flat No',
+      'Payment For', 'Installment', 'Due Date', 'Amount', 'Customer Total (range)'];
+    const lines = filteredRows.map((r) => [
+      r.customer_code, r.customer_name, r.mobile_number || '', r.email || '', r.assigned_employee_name || '', r.assigned_employee_code || '',
+      r.company_name || '', r.project_name || '', r.building_name || '', r.wing_name || '', r.flat_no || '',
+      PAYMENT_FOR_KEY_META[r.payment_for_key].label, r.payment_for, dmy(r.due_date), r.amount, perCustomer.get(r.customer_id) ?? r.amount,
+    ]);
+    const total = filteredRows.reduce((n, r) => n + r.amount, 0);
+    lines.push(['', `Total — ${perCustomer.size} customer${perCustomer.size === 1 ? '' : 's'}, ${dmy(fromDate)} to ${dmy(toDate)}`, '', '', '', '', '', '', '', '', '', '', '', '', total, '']);
+    const csv = [header, ...lines].map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `upcoming_payments_${fromDate}_to_${toDate}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // ── Per-category stat boxes — every "Payment For" option the Add
   // Payment Details dropdown offers, summed across the whole (unfiltered)
@@ -266,6 +295,14 @@ const PaymentUpcomingPage: React.FC = () => {
               className="payment-upcoming-refresh-btn flex items-center justify-center rounded-xl"
               style={{ width: 40, height: 40, background: 'var(--brand-gradient)', border: 'none', color: '#fff', cursor: 'pointer', flexShrink: 0 }}>
               <MdRefresh size={18} />
+            </button>
+          )}
+          {applied && isAdmin && (
+            <button type="button" onClick={handleExportCsv} disabled={loadingList || filteredRows.length === 0}
+              className="payment-upcoming-export-btn flex items-center gap-1.5 px-3 rounded-xl text-sm font-bold"
+              style={{ height: 40, background: 'var(--brand-gradient)', border: 'none', color: '#fff', whiteSpace: 'nowrap', flexShrink: 0,
+                cursor: loadingList || filteredRows.length === 0 ? 'not-allowed' : 'pointer', opacity: loadingList || filteredRows.length === 0 ? 0.6 : 1 }}>
+              <MdDownload size={16} /> Export CSV
             </button>
           )}
           {applied && amountResult && (
