@@ -1595,7 +1595,12 @@ const CustomerDetailsListPage: React.FC = () => {
                       </div>
                       {/* V_31.0 — the booking's Total Flat Cost, in blue. */}
                       {c.flat_total != null && c.flat_total > 0 && (
-                        <div title="Total Flat Cost" style={{ fontWeight: 800, color: isDark ? '#93c5fd' : '#1d4ed8' }}>₹ {c.flat_total.toLocaleString('en-IN')}</div>
+                        <div style={{ marginTop: 3 }}>
+                          <span title="Total Flat Cost" className="inline-flex items-center rounded-md"
+                            style={{ padding: '1px 7px', fontWeight: 800, fontSize: 11.5, background: isDark ? 'rgba(59,130,246,0.25)' : '#dbeafe', color: isDark ? '#bfdbfe' : '#1d4ed8', border: `1px solid ${isDark ? 'rgba(147,197,253,0.4)' : '#93c5fd'}` }}>
+                            Total ₹ {c.flat_total.toLocaleString('en-IN')}
+                          </span>
+                        </div>
                       )}
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>{formatDate(c.booking_date)}</td>
