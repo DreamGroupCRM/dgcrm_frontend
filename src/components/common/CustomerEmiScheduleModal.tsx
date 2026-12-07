@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { MdClose, MdCalendarMonth } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import { fetchCustomerDueGrid, DueGridRow } from '../../services/paymentService';
+import { combineGridRows } from '../../utils/scheduleCombine';
 
 const rupee = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const dmy = (ymd: string | null) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '—');
@@ -39,7 +40,8 @@ export const CustomerEmiScheduleModal: React.FC<{
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const shown = useMemo(() => (rows ?? []).filter((r) => r.amount !== 0), [rows]);
+  // V_31.0 — a same-date EMI + Booster (Before Possession) is one row.
+  const shown = useMemo(() => combineGridRows(rows ?? []).filter((r) => r.amount !== 0), [rows]);
   const totals = useMemo(() => shown.reduce((acc, r) => {
     acc.total += r.amount; acc.due += r.status === 'due' ? r.due_amount : 0; acc.left += r.due_amount;
     return acc;

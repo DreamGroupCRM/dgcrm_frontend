@@ -16,6 +16,7 @@ import { CustomerSchemeData, CustomerPaymentRecord, Customer, PaymentReceipt } f
 import { paymentForLabel } from '../../../../services/paymentService';
 import { toLocalYmd } from '../../../../utils';
 import { drawBrandHeader } from '../../../../utils/pdfBrand';
+import { combineEmiBooster, combineAligned, mergeStatusLabels } from '../../../../utils/scheduleCombine';
 
 const rupee = (n: number): string => `Rs. ${Math.round(n || 0).toLocaleString('en-IN')}`;
 // jsPDF's helvetica has no ₹ glyph — a label carrying one (e.g. "1st EMI's
@@ -45,6 +46,16 @@ const fullCustomerName = (c: { name?: string | null; middle_name?: string | null
 // Possession rows first and then After Possession, e.g. "Paid" / "Unpaid".
 // When given, the schedule tables get a Status column.
 export async function exportPaymentSchedulePdf(data: CustomerSchemeData, statuses?: string[]): Promise<void> {
+  // V_31.0 — Before Possession, a same-date EMI + Booster is one row (as on
+  // screen); their status labels are combined the same way.
+  {
+    const lenA = data.scheduleA.length;
+    const combinedA = combineEmiBooster(data.scheduleA, { renumber: true });
+    if (statuses && statuses.length > 0) {
+      statuses = [...combineAligned(statuses.slice(0, lenA), combinedA.map, mergeStatusLabels), ...statuses.slice(lenA)];
+    }
+    data = { ...data, scheduleA: combinedA.rows };
+  }
   const c = data.customer;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const marginX = 40;

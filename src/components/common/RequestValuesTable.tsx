@@ -107,12 +107,37 @@ export function displayFieldValue(key: string, v: unknown): string {
   return displayValue(v);
 }
 
-export const RequestValuesTable: React.FC<{
-  t: AppTheme; isDark: boolean; row: ChangeRequestRow; onPreview: (doc: { label: string; url: string }) => void;
-}> = ({ t, isDark, row, onPreview }) => {
+/**
+ * V_30.0 — unit_type is never stored on the Customer record itself (only
+ * wing_id/flat_id vs shop_id are), so old_values never has it; derive the
+ * customer's current unit type from its own ids for a fair compare.
+ * V_31.0 — shared by every view of a request (table, form view, list).
+ */
+export function withOldUnitType(rawOld: Record<string, unknown>): Record<string, unknown> {
+  return 'unit_type' in rawOld ? rawOld : { ...rawOld, unit_type: rawOld.shop_id ? 'shop' : rawOld.flat_id ? 'flat' : undefined };
+}
+
+/**
+ * V_31.0 — a customer edit that moves the booking to another unit: the
+ * unit before and as proposed, by name (null when the unit is not changed
+ * or the server did not send the names).
+ */
+export function unitChange(row: ChangeRequestRow): { from: string | null; to: string | null } | null {
+  if (row.module !== 'customer' || row.action !== 'edit' || row.old_unit === undefined) return null;
+  const sent = { ...(row.new_values ?? {}), ...(row.admin_values ?? {}) };
+  if (!['building_id', 'wing_id', 'flat_id', 'shop_id'].some((k) => k in sent)) return null;
+  const from = row.old_unit ?? null; const to = row.new_unit ?? null;
+  return from === to ? null : { from, to };
+}
+
+/**
+ * The rows a request shows (and which of them change on approval). Shared
+ * by the table below and the review banner's "N fields changed", so the
+ * two can never disagree.
+ */
+export function requestEntries(row: ChangeRequestRow) {
   // A reassignment reads like an edit: Assigned To, current vs proposed.
   const isEdit = row.action === 'edit' || row.action === 'reassign';
-  const [showAll, setShowAll] = useState(false);
   // A delete request shows the record being deleted.
   const adminValues = row.admin_values ?? {};
   const source = row.action === 'delete' ? (row.old_values ?? {}) : { ...(row.new_values ?? {}), ...adminValues };
@@ -121,12 +146,22 @@ export const RequestValuesTable: React.FC<{
   // wing_id/flat_id vs shop_id are), so old_values never has this key —
   // every edit falsely showed it as "changed". Derive the customer's actual
   // current unit type from old_values' own shop_id/flat_id for a fair compare.
-  const old = 'unit_type' in rawOld ? rawOld : { ...rawOld, unit_type: rawOld.shop_id ? 'shop' : rawOld.flat_id ? 'flat' : undefined };
+  const oldBase: Record<string, unknown> = withOldUnitType(rawOld);
+  // V_31.0 — a customer edit that moves the booking (another flat / wing /
+  // building / shop) used to show NOTHING: the unit's ids are internal
+  // (HIDDEN_KEYS) and the unit by name was only shown for a new customer,
+  // so the banner said "3 fields changed" over "Nothing changes on
+  // approval". The unit is now one row, by name, current vs proposed.
+  const unitKeys = ['building_id', 'wing_id', 'flat_id', 'shop_id'];
+  const showUnit = row.module === 'customer' && row.action === 'edit' && row.old_unit !== undefined
+    && unitKeys.some((k) => k in source);
+  const old: Record<string, unknown> = showUnit ? { ...oldBase, unit: row.old_unit ?? null } : oldBase;
   // V_26.0 — a new record: only what was filled in (no blanks, ₹0 or "No"),
   // with the unit by name instead of its ids. A payment's customer is named
   // in the popup header instead of by id.
   const isCreate = row.action === 'create';
-  const unitEntry: [string, unknown][] = isCreate && row.record_unit ? [['unit', row.record_unit]] : [];
+  const unitEntry: [string, unknown][] = isCreate && row.record_unit ? [['unit', row.record_unit]]
+    : showUnit ? [['unit', row.new_unit ?? null]] : [];
   const all = [...unitEntry, ...Object.entries(source).filter(([k, v]) => !HIDDEN_KEYS.has(k)
     && (isEdit || !isBlank(v) || k in old)
     && !(isCreate && (v === false || v === 'false' || (isNumeric(v) && Number(v) === 0)))
@@ -134,9 +169,20 @@ export const RequestValuesTable: React.FC<{
   // An edit: what changes comes first; the rest only on "Show all fields".
   const isChanged = ([k, v]: [string, unknown]) => isEdit && !sameValue(old[k], v, k);
   const changedEntries = all.filter(isChanged);
+  return { isEdit, isCreate, source, old, all, adminValues, isChanged, changedEntries };
+}
+
+export const RequestValuesTable: React.FC<{
+  t: AppTheme; isDark: boolean; row: ChangeRequestRow; onPreview: (doc: { label: string; url: string }) => void;
+}> = ({ t, isDark, row, onPreview }) => {
+  const [showAll, setShowAll] = useState(false);
+  const { isEdit, old, all, adminValues, isChanged, changedEntries } = requestEntries(row);
   const unchangedCount = isEdit ? all.length - changedEntries.length : 0;
   const entries = isEdit ? (showAll ? [...changedEntries, ...all.filter((e) => !isChanged(e))] : changedEntries) : all;
   const cellStyle: React.CSSProperties = { padding: '7px 8px', fontSize: 12, borderTop: `1px solid ${t.divider}`, verticalAlign: 'top', wordBreak: 'break-word' };
+  // V_31.0 — the booked unit reads like the form's own fields.
+  const rowLabel = (key: string, value: unknown) => (key === 'unit'
+    ? (/\bShop\b/.test(`${value ?? ''} ${old.unit ?? ''}`) ? 'Building / Shop' : 'Building / Wing / Flat') : fieldLabel(key));
   const valueCell = (v: unknown, label: string, key: string) => isFileValue(v)
     ? <button type="button" onClick={() => onPreview({ label, url: v })} className="master-icon-btn" style={{ fontSize: 12, padding: '2px 8px', width: 'auto' }}>View document</button>
     : <span>{displayFieldValue(key, v)}</span>;
@@ -156,7 +202,7 @@ export const RequestValuesTable: React.FC<{
             const cleared = changed && isBlank(value) && !isBlank(old[key]);
             return (
               <tr key={key} style={{ background: changed ? (isDark ? 'rgba(234,179,8,0.12)' : '#fefce8') : undefined, color: t.textPrimary }}>
-                <td style={{ ...cellStyle, color: t.textSecondary, fontWeight: 600, whiteSpace: 'nowrap' }}>{fieldLabel(key)}</td>
+                <td style={{ ...cellStyle, color: t.textSecondary, fontWeight: 600, whiteSpace: 'nowrap' }}>{rowLabel(key, value)}</td>
                 {isEdit && <td style={cellStyle}>{valueCell(old[key], fieldLabel(key), key)}</td>}
                 <td style={{ ...cellStyle, fontWeight: changed ? 700 : 400 }}>
                   {cleared ? <span style={{ color: '#dc2626' }}>(cleared)</span> : valueCell(value, fieldLabel(key), key)}

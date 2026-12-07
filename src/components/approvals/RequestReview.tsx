@@ -22,7 +22,7 @@ import {
   ADMIN_EDITABLE_EMPLOYEE_FIELDS, EMPLOYEE_DOC_FIELDS,
 } from '../../services/changeRequestsService';
 import { AppTheme } from '../../styles/theme';
-import { RequestValuesTable, fieldLabel, displayFieldValue, isBlank, isFileValue, sameValue } from '../common/RequestValuesTable';
+import { RequestValuesTable, fieldLabel, displayFieldValue, isBlank, isFileValue, sameValue, unitChange, withOldUnitType } from '../common/RequestValuesTable';
 import {
   PENDING_APPROVALS_CHANGED, fetchPendingApprovals, approvePendingDelete, rejectPendingDelete,
   PendingApprovalRow, PendingApprovalEntityType,
@@ -197,9 +197,12 @@ const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v);
 
 export const RequestFormView: React.FC<{ t: AppTheme; isDark: boolean; row: ChangeRequestRow; onPreview: (d: { label: string; url: string }) => void }> = ({ t, isDark, row, onPreview }) => {
   const isEdit = row.action === 'edit';
-  const old = isEdit ? (row.old_values ?? {}) : {};
-  const proposed = { ...(row.new_values ?? {}), ...(row.admin_values ?? {}) };
-  const values: Record<string, unknown> = { ...old, ...proposed, ...(row.record_unit ? { unit: row.record_unit } : {}) };
+  // V_31.0 — a move to another unit shows as Unit: new, "was: old" (the
+  // unit's ids are internal; record_unit is the customer's unit right now).
+  const moved = unitChange(row);
+  const old: Record<string, unknown> = isEdit ? { ...withOldUnitType(row.old_values ?? {}), ...(moved ? { unit: moved.from } : {}) } : {};
+  const proposed: Record<string, unknown> = { ...(row.new_values ?? {}), ...(row.admin_values ?? {}), ...(moved ? { unit: moved.to } : {}) };
+  const values: Record<string, unknown> = { ...old, ...proposed, ...(!moved && row.record_unit ? { unit: row.record_unit } : {}) };
   const changed = (k: string) => isEdit && k in proposed && !sameValue(old[k], proposed[k], k);
   const sections = row.module === 'employee' ? EMPLOYEE_SECTIONS : CUSTOMER_SECTIONS;
   const listed = new Set(sections.flatMap(([, ks]) => ks));
@@ -444,8 +447,10 @@ export const RequestTag: React.FC<{ action: ChangeRequestRow['action']; onClick?
 /** What the request asks, in a few words ("Edit · 2 fields"). */
 export function requestWhat(row: ChangeRequestRow): { title: string; sub: string } {
   if (row.action === 'edit') {
-    const old = row.old_values ?? {}; const p = { ...row.new_values, ...(row.admin_values ?? {}) };
+    const old = row.module === 'customer' ? withOldUnitType(row.old_values ?? {}) : (row.old_values ?? {}); const p = { ...row.new_values, ...(row.admin_values ?? {}) };
     const keys = Object.keys(p).filter((k) => !SKIP.test(k) && typeof p[k] !== 'object' && !sameValue(old[k], p[k], k));
+    // V_31.0 — a move to another unit counts (its ids are skipped above).
+    if (unitChange(row)) keys.unshift('unit');
     return { title: `Edit · ${keys.length} field${keys.length === 1 ? '' : 's'}`, sub: keys.slice(0, 3).map(label).join(', ') + (keys.length > 3 ? '…' : '') };
   }
   if (row.action === 'cancel_booking') return { title: 'Cancel booking', sub: row.reason ? String(row.reason) : '' };

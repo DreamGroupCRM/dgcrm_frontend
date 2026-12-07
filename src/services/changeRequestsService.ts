@@ -42,6 +42,9 @@ export interface ChangeRequestRow {
   record_customer_name?: string | null;
   record_customer_code?: string | null;
   record_unit?: string | null;
+  // V_31.0 — a customer edit: the booked unit before / as proposed, by name.
+  old_unit?: string | null;
+  new_unit?: string | null;
 }
 
 /** V_26.0 — what an Admin may correct on a customer request before approving

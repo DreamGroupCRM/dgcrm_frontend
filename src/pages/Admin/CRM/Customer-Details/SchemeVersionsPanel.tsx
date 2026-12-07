@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { MdClose, MdHistory, MdVisibility } from 'react-icons/md';
 import { AppTheme } from '../../../../styles/theme';
 import { CustomerSchemeVersion } from '../../../../types/index';
+import { combineEmiBooster } from '../../../../utils/scheduleCombine';
 
 const inr = (v: unknown) => `₹${Math.round(Number(v ?? 0)).toLocaleString('en-IN')}`;
 const dmy = (ymd: string | null | undefined) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '—');
@@ -102,7 +103,7 @@ export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versi
                   </tr>
                 </thead>
                 <tbody>
-                  {[...viewing.schedule.scheduleA, ...viewing.schedule.scheduleB].filter((r) => r.amount !== 0).map((r, i) => (
+                  {[...combineEmiBooster(viewing.schedule.scheduleA).rows, ...viewing.schedule.scheduleB].filter((r) => r.amount !== 0).map((r, i) => (
                     <tr key={i} style={{ borderTop: `1px solid ${t.divider}`, opacity: r.date && r.date < viewing.effective_from ? 0.55 : 1 }}>
                       <td style={{ ...td, color: t.textSecondary }}>{i + 1}</td>
                       <td style={td}>{dmy(r.date)}</td>

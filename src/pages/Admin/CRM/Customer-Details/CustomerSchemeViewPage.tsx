@@ -10,6 +10,7 @@
 // from what was entered on that customer's Create/Edit form, alongside the
 // customer's own info at the top. Nothing here is editable — it's a report.
 import React, { useEffect, useState } from 'react';
+import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../../utils/scheduleCombine';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -406,7 +407,12 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
         />
         {scheduleExpanded && (
           <div className="p-5 sm:p-6">
-            <ScheduleTable t={t} accent={accent} section="A" rows={data.scheduleA} total={data.totalA} totalLabel="(A) Total Before Possession" gridRows={gridRows?.slice(0, data.scheduleA.length)} />
+            {/* V_31.0 — same-date EMI + Booster shown as one row (display only). */}
+            {(() => {
+              const combinedA = combineEmiBooster(data.scheduleA, { renumber: true });
+              return <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession"
+                gridRows={gridRows ? combineAligned(gridRows.slice(0, data.scheduleA.length), combinedA.map, mergeGridRows) : undefined} />;
+            })()}
             <ScheduleTable t={t} accent={accent} section="B" rows={data.scheduleB} total={data.totalB} totalLabel="(B) Total After Possession" gridRows={gridRows?.slice(data.scheduleA.length)} />
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total (A + B)</span>

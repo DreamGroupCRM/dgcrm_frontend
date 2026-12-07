@@ -28,6 +28,7 @@ import { DueGridRow } from '../../../services/paymentService';
 import { CustomerSchemeData, CustomerSchemeSummaryRow } from '../../../types/index';
 import { exportPaymentSchedulePdf } from '../../Admin/CRM/Customer-Details/paymentPdfExport.lazy';
 import { useCustomerPortal } from '../CustomerPortalContext';
+import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../utils/scheduleCombine';
 import { PageHead, Stat, STAT_GRADIENTS, STATUS_META, AwaitingNote, rupee, totalsFromDueGrid, BookingTotals } from '../CustomerPortalUi';
 
 
@@ -182,8 +183,12 @@ const CustomerSchemePage: React.FC = () => {
           fetchMyBookingDueGrid(selectedId),
         ]);
         if (cancelled) return;
-        setScheme(schemeData);
-        setGridRows(grid.rows);
+        // V_31.0 — Before Possession, a same-date EMI + Booster is shown as
+        // one row (display only; totals come from the untouched grid).
+        const lenA = schemeData.scheduleA.length;
+        const combinedA = combineEmiBooster(schemeData.scheduleA, { renumber: true });
+        setScheme({ ...schemeData, scheduleA: combinedA.rows });
+        setGridRows([...combineAligned(grid.rows.slice(0, lenA), combinedA.map, mergeGridRows), ...grid.rows.slice(lenA)]);
         setTotals(totalsFromDueGrid(grid, selected?.flat_amount));
       } catch {
         if (!cancelled) setError(true);

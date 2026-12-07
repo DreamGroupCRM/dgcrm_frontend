@@ -21,6 +21,7 @@ import { AccordionSection } from './Accordion';
 import {
   computeEmiScheme, formatINR, formatDMY, EmiSchemeInputs, EmiSummaryRow, EmiScheduleRow,
 } from '../../utils/emiSchemeCalculator';
+import { combineEmiBooster } from '../../utils/scheduleCombine';
 
 type Theme = AppTheme;
 
@@ -154,7 +155,8 @@ export const EmiSchemePreviewModal: React.FC<EmiSchemePreviewModalProps> = ({ t,
             theme={t} icon={<MdListAlt size={16} />} title={`EMI Schedule (${computed.tenure} + ${computed.afterCount} months)`} gradient="var(--grad-teal)"
             open={showSchedule} onToggle={() => setShowSchedule((v) => !v)}
           >
-            <ScheduleTable t={t} section="A" rows={computed.beforeRows} total={computed.totalA} totalLabel="(A) Total Before Possession" />
+            {/* V_31.0 — same-date EMI + Booster shown as one row, like After Possession. */}
+            <ScheduleTable t={t} section="A" rows={combineEmiBooster(computed.beforeRows, { renumber: true }).rows} total={computed.totalA} totalLabel="(A) Total Before Possession" />
             <ScheduleTable t={t} section="B" rows={computed.afterRows} total={computed.totalB} totalLabel="(B) Total After Possession" />
             <div className="flex items-center justify-between rounded-xl px-3 py-2" style={{ background: t.insetBg }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>Total (A + B)</span>

@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { MdExpandMore, MdPendingActions } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import { RequestRecord } from '../../services/changeRequestsService';
-import { RequestValuesTable } from '../common/RequestValuesTable';
+import { RequestValuesTable, requestEntries } from '../common/RequestValuesTable';
 import DocumentViewerModal from '../common/DocumentViewerModal';
 import { formatLastLogin } from '../../utils';
 
@@ -19,6 +19,9 @@ export const ReviewBanner: React.FC<{ t: AppTheme; isDark: boolean; review: Requ
   const [preview, setPreview] = useState<{ label: string; url: string } | null>(null);
   const r = review.request;
   const isCreate = r.action === 'create';
+  // V_31.0 — the same count the table below highlights (it used to count
+  // the unit's internal ids, which the table does not show).
+  const changedCount = requestEntries(r).changedEntries.length;
   return (
     <div className="rounded-2xl mb-5" style={{ background: isDark ? 'rgba(180,83,9,0.12)' : '#fffbeb', border: `1px solid ${isDark ? 'rgba(245,158,11,0.4)' : '#fcd34d'}`, fontFamily: t.fontFamily }}>
       <div className="flex items-start gap-3 flex-wrap" style={{ padding: '12px 16px' }}>
@@ -30,7 +33,7 @@ export const ReviewBanner: React.FC<{ t: AppTheme; isDark: boolean; review: Requ
           <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 2 }}>
             Sent by <b style={{ color: t.textPrimary }}>{r.requested_by_name || r.requested_by_email || '—'}</b>
             {r.requested_by_designations ? ` (${r.requested_by_designations})` : ''} on {formatLastLogin(r.requested_at)}
-            {!isCreate && <> · <b style={{ color: isDark ? '#fcd34d' : '#92400e' }}>{review.changed.length} field{review.changed.length === 1 ? '' : 's'} changed</b></>}
+            {!isCreate && <> · <b style={{ color: isDark ? '#fcd34d' : '#92400e' }}>{changedCount} field{changedCount === 1 ? '' : 's'} changed</b></>}
           </div>
           <div style={{ fontSize: 12, color: t.textPrimary, marginTop: 6 }}>
             {readOnly

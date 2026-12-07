@@ -37,6 +37,7 @@ import { AppTheme } from '../../../styles/theme';
 import { useAppearanceTokens } from '../../../styles/appearanceTokens';
 import StatCard from '../../../components/masters/StatCard';
 import { exportSchemePdf } from './schemePdfExport.lazy';
+import { combineEmiBooster } from '../../../utils/scheduleCombine';
 import { LOAN_TENURE_YEARS, LOAN_INTEREST_RATE } from './bankLoanConstants';
 import { serverTodayYmd } from '../../../utils/serverTime';
 import DateInput from '../../../components/common/DateInput';
@@ -875,7 +876,8 @@ const CustomizeSchemePage: React.FC = () => {
         </button>
         {showSchedule && (
           <div className="p-4">
-            <ScheduleTable t={t} accent={accent} section="A" rows={computed.beforeRows} total={computed.totalA} totalLabel="(A) Total Before Possession" />
+            {/* V_31.0 — same-date EMI + Booster shown as one row, like After Possession. */}
+            <ScheduleTable t={t} accent={accent} section="A" rows={combineEmiBooster(computed.beforeRows, { renumber: true }).rows} total={computed.totalA} totalLabel="(A) Total Before Possession" />
             <ScheduleTable t={t} accent={accent} section="B" rows={computed.afterRows} total={computed.totalB} totalLabel="(B) Total After Possession" />
             <div className="flex items-center justify-between rounded-xl px-3 py-2" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>Total (A + B)</span>
