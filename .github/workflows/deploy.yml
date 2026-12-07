@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# Security H-04 — this workflow only needs to read the repository.
+permissions:
+  contents: read
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -19,10 +23,26 @@ jobs:
           node-version: 20
 
       - name: Install Dependencies
-        run: npm install
+        # Security H-04 — exactly the versions in package-lock.json.
+        run: npm ci
 
       - name: Build Production Bundle
         run: npm run build
+
+      - name: Pin the server's SSH host key (if configured)
+        # Security H-04 — see the backend repo's SECURITY_RUNBOOK.md.
+        env:
+          KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+            echo "HOSTKEY_OPTS=-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" >> "$GITHUB_ENV"
+          else
+            echo "::warning::SERVER_KNOWN_HOSTS secret is not set — the server's identity is NOT verified."
+            echo "HOSTKEY_OPTS=-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" >> "$GITHUB_ENV"
+          fi
 
       - name: Deploy to Server via SSH
         env:
@@ -33,11 +53,12 @@ jobs:
           # Package dist into /tmp to avoid file change collision
           tar -C dist -czf /tmp/frontend_dist.tar.gz .
           # Upload archive to server
-          sshpass -e scp -o StrictHostKeyChecking=no /tmp/frontend_dist.tar.gz ${SERVER_USER}@${SERVER_HOST}:C:/inetpub/vhosts/Dreamgroup.co.in/frontend_dist.tar.gz
+          sshpass -e scp $HOSTKEY_OPTS /tmp/frontend_dist.tar.gz ${SERVER_USER}@${SERVER_HOST}:C:/inetpub/vhosts/Dreamgroup.co.in/frontend_dist.tar.gz
           # Extract on Windows Server and clean up
-          sshpass -e ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "powershell -ExecutionPolicy Bypass -Command \"tar -xzf C:\inetpub\vhosts\Dreamgroup.co.in\frontend_dist.tar.gz -C C:\inetpub\vhosts\Dreamgroup.co.in\httpdocs; Remove-Item C:\inetpub\vhosts\Dreamgroup.co.in\frontend_dist.tar.gz -Force\""
+          sshpass -e ssh $HOSTKEY_OPTS ${SERVER_USER}@${SERVER_HOST} "powershell -ExecutionPolicy Bypass -Command \"tar -xzf C:\inetpub\vhosts\Dreamgroup.co.in\frontend_dist.tar.gz -C C:\inetpub\vhosts\Dreamgroup.co.in\httpdocs; Remove-Item C:\inetpub\vhosts\Dreamgroup.co.in\frontend_dist.tar.gz -Force\""
 
       - name: Verify Live Deployment
         run: |
-          curl -k -f -s -o /dev/null https://Dreamgroup.co.in || exit 1
+          # Security H-04 — verify TLS; -k only as a fallback, with a warning.
+          curl -f -s -o /dev/null https://Dreamgroup.co.in || { curl -k -f -s -o /dev/null https://Dreamgroup.co.in && echo "::warning::TLS certificate of Dreamgroup.co.in did not verify"; } || exit 1
           echo "Frontend successfully deployed and accessible at https://Dreamgroup.co.in"
