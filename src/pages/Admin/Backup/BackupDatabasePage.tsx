@@ -170,11 +170,16 @@ const BackupDatabasePage: React.FC = () => {
             into a new, empty MySQL database with MySQL Workbench or the mysql command. Uploaded documents are not included.
             The file contains every customer's and employee's data — store it safely.
           </p>
+          {/* Security (M-09) — the whole database leaves the server: Super Admin only. */}
+          {isSuperAdmin ? (
           <button type="button" onClick={handleDownloadSql} disabled={downloading}
             className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap"
             style={{ background: downloading ? t.insetBg : 'var(--brand-gradient)', color: downloading ? t.textSecondary : '#fff', border: 'none', cursor: downloading ? 'not-allowed' : 'pointer' }}>
             <MdDownload size={17} /> {downloading ? 'Preparing download…' : 'Download SQL Backup'}
           </button>
+          ) : (
+            <span style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap' }}>Only Super Admin can download</span>
+          )}
         </div>
       </div>
 
