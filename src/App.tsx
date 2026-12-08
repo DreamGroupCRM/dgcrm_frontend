@@ -7,6 +7,7 @@ import { useAppSelector } from './hooks';
 import { createAppTheme } from './theme';
 import AppRoutes from './routes/AppRoutes';
 import AppErrorBoundary from './components/common/AppErrorBoundary';
+import UatBanner from './components/common/UatBanner';
 
 const App: React.FC = () => {
   const { mode } = useAppSelector((s) => s.theme);
@@ -24,6 +25,8 @@ const App: React.FC = () => {
       <AppErrorBoundary>
         <AppRoutes />
       </AppErrorBoundary>
+      {/* UAT — marks the client-testing copy; renders nothing on live. */}
+      <UatBanner />
       {/* Toast notifications — top-right, 5 second auto-close by default.
           This default is what success/info/warn toasts actually use.
           Error toasts do NOT use this default any more: every call site

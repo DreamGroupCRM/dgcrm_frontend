@@ -1,0 +1,96 @@
+name: Deploy Frontend to UAT (uat branch)
+
+# UAT — the client-testing copy. Runs ONLY for the `uat` branch and only
+# writes into the UAT site's folder; the live site (httpdocs) is never
+# touched here. The built web.config is pointed at the UAT API port and
+# tells search engines not to index the test site. See the backend repo's
+# UAT_SETUP.md.
+on:
+  push:
+    branches: [ uat ]
+  workflow_dispatch:
+
+# Security H-04 — this workflow only needs to read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-uat-frontend
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-uat:
+    runs-on: ubuntu-latest
+    env:
+      # Repository variables (Settings → Secrets and variables → Actions →
+      # Variables) override these defaults.
+      UAT_SITE_DIR: ${{ vars.UAT_SITE_DIR || 'C:\inetpub\vhosts\Dreamgroup.co.in\uat.dreamgroup.co.in' }}
+      UAT_API_PORT: ${{ vars.UAT_API_PORT || '5001' }}
+      UAT_URL: ${{ vars.UAT_URL || 'https://uat.dreamgroup.co.in' }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: "Safety Guard: never the live site folder"
+        run: |
+          set -e
+          dir_lc=$(echo "$UAT_SITE_DIR" | tr 'A-Z/' 'a-z\\')
+          case "$dir_lc" in
+            *\\httpdocs|*\\httpdocs\\) echo "::error::UAT_SITE_DIR points at the live site ($UAT_SITE_DIR). Refusing."; exit 1 ;;
+          esac
+          if ! echo "$dir_lc" | grep -q uat; then echo "::error::UAT_SITE_DIR must be the UAT site's folder (got '$UAT_SITE_DIR'). Refusing."; exit 1; fi
+          if ! echo "$UAT_API_PORT" | grep -Eq '^[0-9]+$' || [ "$UAT_API_PORT" = "5000" ]; then echo "::error::UAT_API_PORT must be the UAT API port, not the live 5000 (got '$UAT_API_PORT')."; exit 1; fi
+          echo "✓ Deploying to $UAT_SITE_DIR (API on port $UAT_API_PORT)"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Build Production Bundle
+        run: npm run build
+
+      - name: Point the build at the UAT API and keep it out of search engines
+        run: |
+          set -e
+          test -f dist/web.config
+          sed -i "s#http://127.0.0.1:5000/api/#http://127.0.0.1:${UAT_API_PORT}/api/#" dist/web.config
+          grep -q "127.0.0.1:${UAT_API_PORT}/api/" dist/web.config
+          if grep -q "127.0.0.1:5000" dist/web.config; then echo "::error::web.config still points at the live API"; exit 1; fi
+          sed -i '0,/<\/system.webServer>/s##    <httpProtocol><customHeaders><add name="X-Robots-Tag" value="noindex, nofollow" /></customHeaders></httpProtocol>\n  </system.webServer>#' dist/web.config
+          grep -q 'X-Robots-Tag' dist/web.config
+          echo "✓ web.config → API port ${UAT_API_PORT}, noindex"
+
+      - name: Pin the server's SSH host key (if configured)
+        # Security H-04 — see the backend repo's SECURITY_RUNBOOK.md.
+        env:
+          KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+            echo "HOSTKEY_OPTS=-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" >> "$GITHUB_ENV"
+          else
+            echo "::warning::SERVER_KNOWN_HOSTS secret is not set — the server's identity is NOT verified."
+            echo "HOSTKEY_OPTS=-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" >> "$GITHUB_ENV"
+          fi
+
+      - name: Deploy to UAT site via SSH
+        env:
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          tar -C dist -czf /tmp/frontend_uat_dist.tar.gz .
+          sshpass -e scp $HOSTKEY_OPTS /tmp/frontend_uat_dist.tar.gz ${SERVER_USER}@${SERVER_HOST}:C:/apps/frontend_uat_dist.tar.gz
+          sshpass -e ssh $HOSTKEY_OPTS ${SERVER_USER}@${SERVER_HOST} "powershell -ExecutionPolicy Bypass -Command \"New-Item -ItemType Directory -Force -Path ${UAT_SITE_DIR} | Out-Null; tar -xzf C:\apps\frontend_uat_dist.tar.gz -C ${UAT_SITE_DIR}; Remove-Item C:\apps\frontend_uat_dist.tar.gz -Force\""
+
+      - name: Verify UAT site
+        run: |
+          curl -f -s -o /dev/null "$UAT_URL" || { curl -k -f -s -o /dev/null "$UAT_URL" && echo "::warning::TLS certificate of the UAT site did not verify"; } || exit 1
+          echo "UAT frontend deployed and reachable at $UAT_URL"
