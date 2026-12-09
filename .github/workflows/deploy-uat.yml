@@ -1,0 +1,46 @@
+name: Deploy Frontend to uat.dreamgroup.co.in
+
+on:
+  push:
+    branches: [ uat ]
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Build Production Bundle
+        run: npm run build
+
+      - name: Configure UAT Reverse Proxy Port
+        run: |
+          if [ -f dist/web.config ]; then
+            sed -i 's/127\.0\.0\.1:5000/127.0.0.1:5001/g' dist/web.config
+          fi
+
+      - name: Deploy to Server via SSH
+        env:
+          SSHPASS: ${{ secrets.SERVER_PASSWORD }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          tar -C dist -czf /tmp/frontend_dist_uat.tar.gz .
+          sshpass -e scp -o StrictHostKeyChecking=no /tmp/frontend_dist_uat.tar.gz ${SERVER_USER}@${SERVER_HOST}:C:/inetpub/vhosts/uat.dreamgroup.co.in/frontend_dist_uat.tar.gz
+          sshpass -e ssh -o StrictHostKeyChecking=no ${SERVER_USER}@${SERVER_HOST} "powershell -ExecutionPolicy Bypass -Command \"tar -xzf C:\inetpub\vhosts\uat.dreamgroup.co.in\frontend_dist_uat.tar.gz -C C:\inetpub\vhosts\uat.dreamgroup.co.in\httpdocs; Remove-Item C:\inetpub\vhosts\uat.dreamgroup.co.in\frontend_dist_uat.tar.gz -Force\""
+
+      - name: Verify UAT Deployment
+        run: |
+          curl -k -f -s -o /dev/null https://uat.dreamgroup.co.in || exit 1
+          echo "Frontend successfully deployed and accessible at https://uat.dreamgroup.co.in"
