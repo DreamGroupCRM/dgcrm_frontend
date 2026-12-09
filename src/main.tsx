@@ -13,6 +13,7 @@ import { store } from './app/store';
 import App from './App';
 import { startServerTimeSync } from './utils/serverTime';
 import { installOpenDatePickerOnClick } from './utils/openDatePickerOnClick';
+import { installBrokenImageFallback } from './utils/brokenImageFallback';
 // master.css must load BEFORE Responsive.css: Responsive.css's job is to
 // override master.css's rules inside @media blocks, but @media alone
 // doesn't add specificity — for two same-specificity selectors the one
@@ -38,6 +39,8 @@ import './styles/styleB.css';
 // API never holds the app back.
 // Date/time fields open their calendar on a click anywhere in the field.
 installOpenDatePickerOnClick();
+// Missing uploaded photos show a neutral placeholder, not a broken image.
+installBrokenImageFallback();
 
 void startServerTimeSync().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
