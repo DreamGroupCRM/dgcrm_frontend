@@ -24,7 +24,7 @@ jobs:
     env:
       # Repository variables (Settings → Secrets and variables → Actions →
       # Variables) override these defaults.
-      UAT_SITE_DIR: ${{ vars.UAT_SITE_DIR || 'C:\inetpub\vhosts\Dreamgroup.co.in\uat.dreamgroup.co.in' }}
+      UAT_SITE_DIR: ${{ vars.UAT_SITE_DIR || 'C:\inetpub\vhosts\uat.dreamgroup.co.in\httpdocs' }}
       UAT_API_PORT: ${{ vars.UAT_API_PORT || '5001' }}
       UAT_URL: ${{ vars.UAT_URL || 'https://uat.dreamgroup.co.in' }}
 
@@ -36,8 +36,10 @@ jobs:
         run: |
           set -e
           dir_lc=$(echo "$UAT_SITE_DIR" | tr 'A-Z/' 'a-z\\')
+          # The live site is C:\inetpub\vhosts\Dreamgroup.co.in\httpdocs; UAT is the
+          # separate vhost C:\inetpub\vhosts\uat.dreamgroup.co.in\httpdocs.
           case "$dir_lc" in
-            *\\httpdocs|*\\httpdocs\\) echo "::error::UAT_SITE_DIR points at the live site ($UAT_SITE_DIR). Refusing."; exit 1 ;;
+            *\\vhosts\\dreamgroup.co.in|*\\vhosts\\dreamgroup.co.in\\*) echo "::error::UAT_SITE_DIR points at the live site ($UAT_SITE_DIR). Refusing."; exit 1 ;;
           esac
           if ! echo "$dir_lc" | grep -q uat; then echo "::error::UAT_SITE_DIR must be the UAT site's folder (got '$UAT_SITE_DIR'). Refusing."; exit 1; fi
           if ! echo "$UAT_API_PORT" | grep -Eq '^[0-9]+$' || [ "$UAT_API_PORT" = "5000" ]; then echo "::error::UAT_API_PORT must be the UAT API port, not the live 5000 (got '$UAT_API_PORT')."; exit 1; fi
