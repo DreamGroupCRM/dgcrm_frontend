@@ -779,3 +779,26 @@ th .master-th-sort {
 /* V_25.0 — red outline buttons (e.g. "Cancel a Booking") were 3:1 on the
    black theme; a lighter red reads clearly there. */
 html.dark .danger-outline-btn { color: #fca5a5 !important; border-color: #fca5a5 !important; }
+
+/* ── Fit-to-screen tables (V_31.0) ─────────────────────────────────────────
+   Customer Details, Payment Due and Payment Received show every column on
+   screen without a horizontal scrollbar: header labels and cell text may
+   wrap onto a second line instead of widening the table. (Overrides the
+   one-line-header rule above for these tables only; more specific selector,
+   so it wins over the bare `th` rule.) Long unbroken words still break
+   rather than push the table wider. */
+.master-table.fit-table {
+  width: 100%;
+  table-layout: auto;
+}
+.master-table.fit-table > thead > tr > th,
+.master-table.fit-table > thead > tr > th .master-th-sort {
+  white-space: normal !important;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+.master-table.fit-table > tbody > tr > td {
+  white-space: normal !important;
+  overflow-wrap: break-word;
+  word-break: normal;
+}

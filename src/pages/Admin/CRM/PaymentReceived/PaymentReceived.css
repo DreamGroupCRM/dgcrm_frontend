@@ -135,3 +135,13 @@
   text-overflow: clip !important;
   line-height: 1.2;
 }
+
+/* V_31.0 — the totals bar (EMI Before … Total) sticks to the bottom of the
+   screen while the list scrolls, so it is visible as soon as the page loads
+   instead of only after scrolling past the last row. */
+.pr-totals-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.12);
+}

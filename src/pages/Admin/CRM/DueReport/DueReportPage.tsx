@@ -1620,7 +1620,7 @@ const DueReportPage: React.FC = () => {
           Follow Up. ────────────────────────────────────────────────────── */}
       <div className="due-report-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
         <div className="due-report-table-scroll" style={{ overflowX: 'auto' }}>
-          <table className="due-report-table master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
+          <table className="due-report-table master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {['Customer Name', 'Location', 'Building Details', 'Phone Number',

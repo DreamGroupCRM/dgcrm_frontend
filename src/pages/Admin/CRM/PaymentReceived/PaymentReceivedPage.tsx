@@ -986,7 +986,7 @@ const PaymentReceivedPage: React.FC = () => {
       )}
       <div className="pr-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: showRequests && paths.isAdmin ? 'none' : undefined }}>
         <div className="master-table-scroll">
-          <table className="pr-table master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200 }}>
+          <table className="pr-table master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {/* V_26.0 — the tick box is only for Admin's "Approve
@@ -1209,8 +1209,11 @@ const PaymentReceivedPage: React.FC = () => {
             current filters (all rows, not just the loaded ones), same query
             as the table. Outside the table's horizontal scroll area, full
             card width, always one line (see TotalsBar). ── */}
+        {/* V_31.0 — the totals stay in view at the bottom of the screen
+            while the list scrolls (sticky), not only after the last row. */}
         {!loading && rows.length > 0 && (
-          categorySummaryError ? (
+          <div className="pr-totals-sticky">
+          {categorySummaryError ? (
             <div style={{ padding: '10px 12px', background: TOTALS_ROW_BG, color: '#fff', fontSize: 13, fontWeight: 800 }}>
               Failed to load totals.{' '}
               <button type="button" onClick={fetchCategorySummary} style={{ fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', background: 'none', border: 'none', color: '#fff', fontSize: 12, padding: 0 }}>
@@ -1219,7 +1222,8 @@ const PaymentReceivedPage: React.FC = () => {
             </div>
           ) : (
             <TotalsBar items={totalsFooterCells.map((c) => ({ key: c.key, label: c.label, value: categorySummary ? rupee(categorySummary[c.key] ?? 0) : '…', grand: c.key === 'total' }))} />
-          )
+          )}
+          </div>
         )}
 
         {total > 0 && (

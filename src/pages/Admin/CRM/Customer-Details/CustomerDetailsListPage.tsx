@@ -1417,7 +1417,7 @@ const CustomerDetailsListPage: React.FC = () => {
           </div>
         ) : (
         <div className="master-table-scroll cust-list-table-scroll">
-          <table className="cust-list-table master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1150 }}>
+          <table className="cust-list-table master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1150 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {showCheckboxes && (
@@ -1520,7 +1520,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     </td>
                     {/* V_26.0 — long names wrap inside a fixed band instead of
                         stretching the table; the badge drops below the name. */}
-                    <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 150, maxWidth: 220 }}>
+                    <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 120, maxWidth: 220 }}>
                       <div className="flex items-center gap-2">
                         {c.customer_photo_url ? (
                           <img src={resolveThumbUrl(c.customer_photo_url)} alt="" className="rounded-full flex-shrink-0" style={{ width: 30, height: 30, objectFit: 'cover' }} />
@@ -1552,7 +1552,7 @@ const CustomerDetailsListPage: React.FC = () => {
                       </div>
                     </td>
                     {showSplitAssign ? [c.assigned_head, c.assigned_sub].map((a, idx) => (
-                      <td key={idx} style={{ padding: '10px 12px', fontSize: 12, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 130, maxWidth: 180 }}>
+                      <td key={idx} style={{ padding: '10px 12px', fontSize: 12, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 96, maxWidth: 180 }}>
                         <div style={{ fontWeight: 600, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{a?.name || '—'}</div>
                         {a?.code && <div style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 1 }}>{a.code}{idx === 0 && <span title="Assigned by Admin" style={{ marginLeft: 6, padding: '0 6px', borderRadius: 999, fontSize: 9.5, fontWeight: 800, lineHeight: 1.6, color: isDark ? '#bfdbfe' : '#1d4ed8', background: isDark ? 'rgba(59,130,246,0.25)' : '#dbeafe', whiteSpace: 'nowrap' }}>by Admin</span>}</div>}
                         {/* V_26.0 — who made the assignment, at a glance. */}
@@ -1574,7 +1574,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     )}
                     <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000' }}>
                       <div className="flex items-center gap-1.5"><MdPhone size={13} /> {c.mobile_number}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5" title={c.email || undefined}><MdEmail size={13} className="flex-shrink-0" /> <span className="master-cell-truncate" style={{ ['--master-cell-truncate-width' as string]: '160px' }}>{c.email}</span></div>
+                      <div className="flex items-center gap-1.5 mt-0.5" title={c.email || undefined}><MdEmail size={13} className="flex-shrink-0" /> <span className="master-cell-truncate" style={{ ['--master-cell-truncate-width' as string]: '128px' }}>{c.email}</span></div>
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000' }}>
                       <div style={{ fontWeight: 700 }}>{c.company_name || '—'}</div>
