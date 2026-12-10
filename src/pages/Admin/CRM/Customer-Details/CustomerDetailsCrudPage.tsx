@@ -937,6 +937,10 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // ALL still empty: the moment the user starts choosing one, the normal
   // checks come back, so a half-selected unit can never be saved.
   const loadedWithoutUnitRef = useRef(false);
+  // The property values the record was loaded with (Edit). A value still
+  // equal to it is not re-checked against the dropdown lists below, so an
+  // old record whose building/flat can no longer be resolved still saves.
+  const loadedPropertyRef = useRef<Record<string, string> | null>(null);
   const [boosterAmountBeforePossession, setBoosterAmountBeforePossession] = useState('');
   const [boosterAmountAfterPossession, setBoosterAmountAfterPossession] = useState('');
   const [boosterIntervalBeforePossession, setBoosterIntervalBeforePossession] = useState('');
@@ -1130,6 +1134,10 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           setUnitType(c.unit_type || 'flat');
           setShopNo(c.shop_no || '');
           loadedWithoutUnitRef.current = !c.wing_name && !c.floor_label && !c.flat_no && !c.shop_no;
+          loadedPropertyRef.current = {
+            projectName: c.project_name || '', buildingName: c.building_name || '', wingName: c.wing_name || '',
+            floorLabel: c.floor_label || '', flatNo: c.flat_no || '', shopNo: c.shop_no || '',
+          };
           setWantsParking(c.wants_parking || 'yes');
           setParkingNo(c.parking_no || '');
 
@@ -1403,6 +1411,10 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // with no unit at all and still has none. See loadedWithoutUnitRef. As
   // soon as any one of the four is filled in, the unit is being chosen and
   // every check applies again, so a half-selected unit still cannot save.
+  const pickedValueInvalid = (key: string, value: string, resolved: boolean): boolean => {
+    if (value.trim() === '' || resolved) return false;
+    return !(mode !== 'add' && loadedPropertyRef.current && loadedPropertyRef.current[key] === value);
+  };
   const unitRequired = (): boolean =>
     !loadedWithoutUnitRef.current
     || wingName.trim() !== '' || floorLabel.trim() !== '' || flatNo.trim() !== '' || shopNo.trim() !== '';
@@ -1438,6 +1450,17 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     { field: 'floorLabel', section: 'property', message: 'Please select the Floor.', failed: () => unitRequired() && unitType === 'flat' && floorLabel.trim() === '' },
     { field: 'flatNo', section: 'property', message: 'Please select the Flat No.', failed: () => unitRequired() && unitType === 'flat' && flatNo.trim() === '' },
     { field: 'shopNo', section: 'property', message: 'Please select the Shop No.', failed: () => unitRequired() && unitType === 'shop' && shopNo.trim() === '' },
+    // Typing in a property dropdown sets its text without picking an
+    // option; the save then sent no building / flat id and the customer was
+    // created with no property at all. Each value must now be one from its
+    // list (unless it is the record's own unchanged saved value).
+    { field: 'companyFilter', section: 'property', message: 'Please select the Company from the list.', failed: () => companyFilter.trim() !== '' && !companyFilterOptions.includes(companyFilter) },
+    { field: 'projectName', section: 'property', message: 'Please select the Project Name from the list.', failed: () => pickedValueInvalid('projectName', projectName, projectNameOptions.includes(projectName)) },
+    { field: 'buildingName', section: 'property', message: 'Please select the Building Name from the list.', failed: () => pickedValueInvalid('buildingName', buildingName, !!selectedBuilding) },
+    { field: 'wingName', section: 'property', message: 'Please select the Wing from the list.', failed: () => unitType === 'flat' && pickedValueInvalid('wingName', wingName, !!selectedWing) },
+    { field: 'floorLabel', section: 'property', message: 'Please select the Floor from the list.', failed: () => unitType === 'flat' && pickedValueInvalid('floorLabel', floorLabel, !!selectedFloor) },
+    { field: 'flatNo', section: 'property', message: 'Please select the Flat No from the list.', failed: () => unitType === 'flat' && pickedValueInvalid('flatNo', flatNo, !!selectedFlat) },
+    { field: 'shopNo', section: 'property', message: 'Please select the Shop No from the list.', failed: () => unitType === 'shop' && pickedValueInvalid('shopNo', shopNo, !!selectedShop) },
     { field: 'parkingNo', section: 'property', message: 'Please enter the Parking No.', failed: () => wantsParking === 'yes' && parkingNo.trim() === '' },
     { field: 'totalCost', section: 'payment', message: 'Please enter the Total Cost.', failed: () => totalCost.trim() === '' },
     {
