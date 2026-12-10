@@ -49,6 +49,21 @@ export const fetchLeadStatusCounts = async (): Promise<LeadStatusCountsResponse>
   return res.data as LeadStatusCountsResponse;
 };
 
+// V_31.0 (client review) — Leads page summary: cards, lead journey,
+// leads by source and needs-attention counts. GET /api/leads/summary
+export interface LeadSummary {
+  total: number; created_month: number; created_last_month: number;
+  site_visits: number; site_visits_month: number; booked: number; booked_month: number;
+  calls: { month: number; last_month: number } | null;
+  journey: { new_leads: number; assigned: number; called: number | null; follow_up: number; site_visit: number; booked: number };
+  sources: { source: string; count: number }[];
+  no_recent_call: number; duplicates: number;
+}
+export const fetchLeadSummary = async (employee_id?: string): Promise<LeadSummary | null> => {
+  const res = await axiosInstance.get('/leads/summary', { params: employee_id ? { employee_id } : {} });
+  return res.data?.success ? (res.data.data as LeadSummary) : null;
+};
+
 // ── Fetch single lead by ID ──────────────────────────────────────────────
 /** GET /api/leads/:id */
 export const fetchLeadById = async (id: string): Promise<LeadSingleResponse> => {

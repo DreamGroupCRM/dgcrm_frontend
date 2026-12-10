@@ -1326,7 +1326,7 @@ export interface LeadListFilters {
   search?: string;
   category?: string;
   source?: string;
-  status?: LeadStatus | '';
+  status?: LeadStatus | '' | string; // V_31.0 — or a comma-separated stage
   project_id?: string;
   employee_id?: string;
   is_duplicate?: boolean;
