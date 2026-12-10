@@ -2,6 +2,7 @@
 // DREAM GROUP CRM - CUSTOMER DETAILS LIST PAGE
 // ==========================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
@@ -520,8 +521,8 @@ const CustomerDetailsListPage: React.FC = () => {
   const [summary, setSummary] = useState<CustomerListSummary>({ total_customers: 0, active_customers: 0, inactive_customers: 0, new_this_month: 0, assigned_customers: 0, unassigned_customers: 0 });
   const [loading, setLoading] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 10);
   const [view, setView] = useState<'grid' | 'list'>('list');
 
   const [buildings, setBuildings] = useState<Building[]>([]);
@@ -839,7 +840,7 @@ const CustomerDetailsListPage: React.FC = () => {
   // do here. Resetting to page 1 on filter change still matters — a
   // filter narrowing the result set out from under an already-deep page
   // number would otherwise land on an empty or out-of-range page.
-  useEffect(() => { setPage(1); }, [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter]);
+  useOnChange(() => setPage(1), [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter]);
 
   const pageRows = allCustomers;
   const totalPages = Math.max(1, Math.ceil(total / limit));

@@ -1,6 +1,7 @@
 // src/pages/Admin/Masters/BankAccount/BankAccountListPage.tsx
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -33,8 +34,8 @@ const BankAccountListPage: React.FC = () => {
   const [filtered, setFiltered]       = useState<BankAccount[]>([]);
   const [search, setSearch]           = useState('');
   const [loading, setLoading]         = useState(false);
-  const [page, setPage]               = useState(1);
-  const [limit, setLimit]             = useState(5);
+  const [page, setPage]               = useListPageState('page', 1);
+  const [limit, setLimit]             = useListPageState('limit', 5);
 
   useEffect(() => { dispatch(setPageTitle('Bank A/C')); }, [dispatch]);
 
@@ -71,8 +72,8 @@ const BankAccountListPage: React.FC = () => {
           )
         : allBanks
     );
-    setPage(1);
   }, [search, allBanks]);
+  useOnChange(() => setPage(1), [search]);
 
   // Default sort: newest first (item 5) — a newly-added bank account
   // appears at the top of the table until the user picks a different column.

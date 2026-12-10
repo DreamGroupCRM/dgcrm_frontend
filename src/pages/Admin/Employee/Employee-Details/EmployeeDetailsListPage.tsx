@@ -2,6 +2,7 @@
 // DREAM GROUP CRM - EMPLOYEE LIST PAGE
 // ==========================================
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate, NavigateFunction } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -305,8 +306,8 @@ const EmployeeDetailsListPage: React.FC = () => {
   const [view, setView] = useState<'grid' | 'list'>('list');
   const [loading, setLoading] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 10);
   // Total/Active/Inactive summary boxes double as a status filter — click
   // one to apply it to the table below (same click-to-filter convention as
   // Customer List's All/Assigned/Un Assigned boxes).
@@ -357,7 +358,7 @@ const EmployeeDetailsListPage: React.FC = () => {
   // A search (or status filter) narrowing the result set out from under an
   // already-deep page number would otherwise land on an empty or
   // out-of-range page.
-  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter]);
+  useOnChange(() => setPage(1), [debouncedSearch, statusFilter]);
 
   const pageRows = allEmployees;
   const totalPages = Math.max(1, Math.ceil(total / limit));

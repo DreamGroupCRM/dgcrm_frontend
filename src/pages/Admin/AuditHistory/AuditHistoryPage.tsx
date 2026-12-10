@@ -6,6 +6,7 @@
 // already writes here via recordAudit() (see shared/audit.ts); this page
 // is the first place any of it gets shown back (item 11).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../hooks/useListPageState';
 import { toast } from '@/utils/toast';
 import {
   MdHistory, MdAdd, MdEdit, MdDelete, MdRefresh, MdVisibility, MdClose,
@@ -91,8 +92,8 @@ const AuditHistoryPage: React.FC = () => {
   const [rows, setRows] = useState<AuditLogEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 20);
 
   const [entityTypes, setEntityTypes] = useState<string[]>([]);
   const [entityTypeFilter, setEntityTypeFilter] = useState('');
@@ -147,7 +148,7 @@ const AuditHistoryPage: React.FC = () => {
 
   useEffect(() => { fetchCounts(); }, [fetchCounts]);
   useEffect(() => { fetchRows(); }, [fetchRows]);
-  useEffect(() => { setPage(1); }, [entityTypeFilter, actionFilter, fromDate, toDate, debouncedSearch]);
+  useOnChange(() => setPage(1), [entityTypeFilter, actionFilter, fromDate, toDate, debouncedSearch]);
 
   const clearFilters = () => { setEntityTypeFilter(''); setActionFilter(''); setFromDate(''); setToDate(''); setSearch(''); };
 

@@ -3,6 +3,7 @@
 // filter, CSV import) and Employee (auto-scoped to own assigned leads by
 // the backend, see leads.service.ts's resolveEmployeeScope) portals.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useListPageState, useOnChange } from '../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -81,8 +82,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     setSearch(''); setCategoryFilter(''); setEmployeeFilter(''); setStatusFilter('all');
   };
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 20);
   const [sortKey, setSortKey] = useState<SortKey>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [importing, setImporting] = useState(false);
@@ -122,7 +123,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   }, [page, limit, debouncedSearch, categoryFilter, employeeFilter, statusFilter, sortKey, sortDir, isAdmin]);
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, categoryFilter, employeeFilter, statusFilter]);
+  useOnChange(() => setPage(1), [debouncedSearch, categoryFilter, employeeFilter, statusFilter]);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {

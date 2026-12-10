@@ -1,6 +1,7 @@
 // src/pages/Admin/Masters/Building/BuildingListPage.tsx
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -101,8 +102,8 @@ const BuildingListPage: React.FC = () => {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [loading, setLoading]           = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [page, setPage]                 = useState(1);
-  const [limit, setLimit]               = useState(5);
+  const [page, setPage]                 = useListPageState('page', 1);
+  const [limit, setLimit]               = useListPageState('limit', 5);
   // Row's "View 2D Structure" icon opens the 2D view as a popup (see
   // Building2DViewModal) instead of navigating to a new page — this just
   // holds which building it's preselected to, empty string means closed.
@@ -142,7 +143,7 @@ const BuildingListPage: React.FC = () => {
   // A search (or toggling which buildings are even in the result set)
   // narrowing things out from under an already-deep page number would
   // otherwise land on an empty or out-of-range page.
-  useEffect(() => { setPage(1); }, [debouncedSearch, statusFilter]);
+  useOnChange(() => setPage(1), [debouncedSearch, statusFilter]);
 
   const toggleSort = (key: BuildingSortKey) => {
     if (key === sortKey) {

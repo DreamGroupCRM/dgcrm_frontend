@@ -21,6 +21,7 @@
 // the fetched list — Customer ID/Name/Email/Mobile, Employee Name/Code,
 // Building Name.
 import React, { useEffect, useMemo, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { toast } from '@/utils/toast';
 import { IconType } from 'react-icons';
 import {
@@ -213,9 +214,10 @@ const PaymentUpcomingPage: React.FC = () => {
   }, [listRows, categoryFilter, searchCustomer, searchEmployee, searchBuilding]);
 
   // ── Client-side pagination over the filtered list. ───────────────────────
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
-  useEffect(() => { setPage(1); }, [categoryFilter, searchCustomer, searchEmployee, searchBuilding, listRows]);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 50);
+  // Back to page 1 when a filter changes (not when the rows reload).
+  useOnChange(() => setPage(1), [categoryFilter, searchCustomer, searchEmployee, searchBuilding]);
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / limit));
   const safePage = Math.min(page, totalPages);
   const from = filteredRows.length === 0 ? 0 : (safePage - 1) * limit + 1;

@@ -1,6 +1,7 @@
 // src/pages/masters/RoleListPage.tsx
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import { MdAdd, MdDownload, MdRefresh, MdSearch, MdSecurity } from 'react-icons/md';
@@ -42,8 +43,8 @@ const RoleListPage: React.FC = () => {
   const [filtered, setFiltered]     = useState<Role[]>([]);
   const [search, setSearch]         = useState('');
   const [loading, setLoading]       = useState(false);
-  const [page, setPage]             = useState(1);
-  const [limit, setLimit]           = useState(5);
+  const [page, setPage]             = useListPageState('page', 1);
+  const [limit, setLimit]           = useListPageState('limit', 5);
 
   useEffect(() => { dispatch(setPageTitle('Roles')); }, [dispatch]);
 
@@ -75,8 +76,8 @@ const RoleListPage: React.FC = () => {
           || (r.base_role || '').toLowerCase().includes(q)
           || (r.description || '').toLowerCase().includes(q))
       : allRoles);
-    setPage(1);
   }, [search, allRoles]);
+  useOnChange(() => setPage(1), [search]);
 
   // Default sort: newest first — a newly-added role appears at the top of
   // the table until the user picks a different column (same convention as

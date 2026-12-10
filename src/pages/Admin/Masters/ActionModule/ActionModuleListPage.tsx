@@ -2,6 +2,7 @@
 // Contains: Action Master accordion + Module Master accordion
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -47,8 +48,8 @@ const ActionModuleListPage: React.FC = () => {
   const [actionFiltered, setActionFiltered] = useState<ActionMaster[]>([]);
   const [actionSearch, setActionSearch] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
-  const [actionPage, setActionPage] = useState(1);
-  const [actionLimit, setActionLimit] = useState(5);
+  const [actionPage, setActionPage] = useListPageState('actionPage', 1);
+  const [actionLimit, setActionLimit] = useListPageState('actionLimit', 5);
 
   const fetchActions = useCallback(async () => {
     setActionLoading(true);
@@ -68,8 +69,8 @@ const ActionModuleListPage: React.FC = () => {
   useEffect(() => {
     const q = actionSearch.trim().toLowerCase();
     setActionFiltered(q ? allActions.filter((a) => a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)) : allActions);
-    setActionPage(1);
   }, [actionSearch, allActions]);
+  useOnChange(() => setActionPage(1), [actionSearch]);
 
   const getActionSortValue = useCallback((a: ActionMaster, key: ActionSortKey): string | number => {
     switch (key) {
@@ -125,8 +126,8 @@ const ActionModuleListPage: React.FC = () => {
   const [moduleFiltered, setModuleFiltered] = useState<ModuleMaster[]>([]);
   const [moduleSearch, setModuleSearch] = useState('');
   const [moduleLoading, setModuleLoading] = useState(false);
-  const [modulePage, setModulePage] = useState(1);
-  const [moduleLimit, setModuleLimit] = useState(5);
+  const [modulePage, setModulePage] = useListPageState('modulePage', 1);
+  const [moduleLimit, setModuleLimit] = useListPageState('moduleLimit', 5);
 
   const fetchModules = useCallback(async () => {
     setModuleLoading(true);
@@ -146,8 +147,8 @@ const ActionModuleListPage: React.FC = () => {
   useEffect(() => {
     const q = moduleSearch.trim().toLowerCase();
     setModuleFiltered(q ? allModules.filter((m) => m.m_name.toLowerCase().includes(q) || m.m_slug.toLowerCase().includes(q)) : allModules);
-    setModulePage(1);
   }, [moduleSearch, allModules]);
+  useOnChange(() => setModulePage(1), [moduleSearch]);
 
   const getModuleSortValue = useCallback((m: ModuleMaster, key: ModuleSortKey): string | number => {
     switch (key) {

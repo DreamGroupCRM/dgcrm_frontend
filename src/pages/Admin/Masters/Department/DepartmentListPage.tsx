@@ -2,6 +2,7 @@
 // DREAM GROUP CRM - DEPARTMENT LIST PAGE
 // ==========================================
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -46,8 +47,8 @@ const DepartmentListPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(5);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 5);
 
   useEffect(() => { dispatch(setPageTitle('Department')); }, [dispatch]);
 
@@ -78,8 +79,8 @@ const DepartmentListPage: React.FC = () => {
       rows = rows.filter((d) => (statusFilter === 'active' ? d.is_active : !d.is_active));
     }
     setFiltered(rows);
-    setPage(1);
   }, [search, statusFilter, allDepartments]);
+  useOnChange(() => setPage(1), [search, statusFilter]);
 
   // Default sort: newest first (item 5) — a newly-added department appears
   // at the top of the table until the user picks a different column.

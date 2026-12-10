@@ -13,6 +13,7 @@
 // enforced by the API, not just hidden here.
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useListPageState } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -290,8 +291,8 @@ const CancelledBookingPage: React.FC = () => {
   const [rows, setRows] = useState<CancelledCustomerRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [page, setPage] = useListPageState('page', 1);
+  const [limit, setLimit] = useListPageState('limit', 10);
 
   const fetchRows = useCallback(async () => {
     setLoading(true);

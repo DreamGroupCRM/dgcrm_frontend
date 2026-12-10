@@ -2,6 +2,7 @@
 // DREAM GROUP CRM - COMPANY LIST PAGE
 // ==========================================
 import React, { useCallback, useEffect, useState } from 'react';
+import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -36,8 +37,8 @@ const CompanyListPage: React.FC = () => {
   const [filtered, setFiltered]   = useState<Company[]>([]);
   const [search, setSearch]       = useState('');
   const [loading, setLoading]     = useState(false);
-  const [page, setPage]           = useState(1);
-  const [limit, setLimit]         = useState(5);
+  const [page, setPage]           = useListPageState('page', 1);
+  const [limit, setLimit]         = useListPageState('limit', 5);
 
   useEffect(() => { dispatch(setPageTitle('Company')); }, [dispatch]);
 
@@ -66,8 +67,8 @@ const CompanyListPage: React.FC = () => {
   useEffect(() => {
     const q = search.trim().toLowerCase();
     setFiltered(q ? companies.filter((c) => c.name.toLowerCase().includes(q)) : companies);
-    setPage(1);
   }, [search, companies]);
+  useOnChange(() => setPage(1), [search]);
 
   // Default sort: newest first (item 5) — a newly-added company appears at
   // the top of the table until the user picks a different column.
