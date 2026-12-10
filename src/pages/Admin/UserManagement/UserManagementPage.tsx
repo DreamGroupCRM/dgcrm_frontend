@@ -28,8 +28,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 interface FieldCheck { field: string; message: string; failed: () => boolean; }
 import {
   fetchUsers, setUserActiveStatus, deleteUser, adminSetPassword, createAdmin, updateUser,
-  unlockUser, setAllowLogin, endUserSession,
-  UserManagementRow, CreateAdminResult,
+  unlockUser, setAllowLogin, endUserSession, setBookingPortalAccess,
+  UserManagementRow, UserBooking, CreateAdminResult,
 } from '../../../services/userManagementService';
 
 interface ErrLike { response?: { data?: { message?: string } } }
@@ -44,7 +44,7 @@ const UserManagementPage: React.FC = () => {
   // allow / block login, sign out, set password); Admin accounts, creating,
   // editing, enabling and deleting stay Super Admin's. Same rule as the API.
   const viewerIsSuper = viewerRole === 'superadmin';
-  const ADMIN_HELP_ACTIONS = ['unlock', 'login', 'signout', 'password'];
+  const ADMIN_HELP_ACTIONS = ['unlock', 'login', 'property', 'signout', 'password'];
   const { isDark, t, cssVars } = useAppearanceTokens();
 
   const [rows, setRows] = useState<UserManagementRow[]>([]);
@@ -57,7 +57,7 @@ const UserManagementPage: React.FC = () => {
   const [flatSearch, setFlatSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const rowMenu = useRowActionMenu<number>();
+  const rowMenu = useRowActionMenu<string>();
 
   const [pwTarget, setPwTarget] = useState<UserManagementRow | null>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -158,6 +158,15 @@ const UserManagementPage: React.FC = () => {
       if (!r.isConfirmed) return;
     }
     return runRowAction(row, () => setAllowLogin(row.id, !row.allow_login), row.allow_login ? 'Login blocked.' : 'Login allowed.', 'Failed to change login access.');
+  };
+  // V_31.0 (client review) — one property of a customer login.
+  const handleBookingAccess = async (row: UserManagementRow, b: UserBooking) => {
+    if (!b.portal_blocked) {
+      const r = await showAlert.confirm(`${b.customer_name} will no longer see ${b.unit || 'this property'} on the customer portal. Their other properties stay as they are.`, 'Block this property?');
+      if (!r.isConfirmed) return;
+    }
+    return runRowAction(row, () => setBookingPortalAccess(row.id, b.customer_id, !b.portal_blocked),
+      b.portal_blocked ? 'Property unblocked.' : 'Property blocked.', 'Failed to change access to this property.');
   };
   const handleEndSession = (row: UserManagementRow) =>
     runRowAction(row, () => endUserSession(row.id), `${row.first_name} has been signed out.`, 'Failed to sign the user out.');
@@ -302,6 +311,16 @@ const UserManagementPage: React.FC = () => {
   const projectOptions = Array.from(new Set(rows.flatMap((r) => r.linked_projects ?? []))).sort();
   const buildingOptions = Array.from(new Set(rows.filter((r) => !projectFilter || (r.linked_projects ?? []).includes(projectFilter)).flatMap((r) => r.linked_buildings ?? []))).sort();
   const shownRows = rows.filter((r) => matchesRole(r) && matchesStatus(r) && matchesSearch(r) && matchesProperty(r));
+  // V_31.0 (client review) — a customer login is listed once per property
+  // (booking); every other login once. Property filters pick the bookings.
+  const bookingMatches = (b: UserBooking) =>
+    (!projectFilter || b.project === projectFilter) && (!buildingFilter || b.building === buildingFilter)
+    && (!fq || (b.unit ?? '').toLowerCase().includes(fq));
+  type DisplayRow = { key: string; row: UserManagementRow; booking: UserBooking | null };
+  const displayRows: DisplayRow[] = shownRows.flatMap((row): DisplayRow[] => {
+    const bs = (row.bookings ?? []).filter(bookingMatches);
+    return bs.length > 0 ? bs.map((b) => ({ key: `${row.id}-${b.customer_id}`, row, booking: b })) : [{ key: String(row.id), row, booking: null }];
+  });
   const activeCount = rows.filter(isActiveRow).length;
   const blockedCount = rows.filter(isBlocked).length;
   const disabledCount = rows.filter((r) => !r.is_active).length;
@@ -384,10 +403,10 @@ const UserManagementPage: React.FC = () => {
             <tbody>
               {loading ? (
                 <tr><td colSpan={7} style={{ padding: 28, textAlign: 'center', color: t.textSecondary, fontSize: 12 }}>Loading users...</td></tr>
-              ) : shownRows.length === 0 ? (
+              ) : displayRows.length === 0 ? (
                 <tr><td colSpan={7} style={{ padding: 28, textAlign: 'center', color: t.textSecondary, fontSize: 12 }}>No users found.</td></tr>
               ) : (
-                shownRows.map((row) => {
+                displayRows.map(({ key: rowKey, row, booking }) => {
                   const isSelf = currentUser?.id === row.id;
                   // The Super Admin account is protected: it is created by
                   // the backend and the whole authorization model leans on
@@ -406,11 +425,12 @@ const UserManagementPage: React.FC = () => {
                   const lockReason = isProtectedSuperAdmin
                     ? 'This account is protected'
                     : 'Not available for your own account';
-                  const linkedTo = row.linked_employee_name ? `${row.linked_employee_name} (Employee)`
+                  const linkedTo = booking ? `${booking.customer_name} (Customer${booking.customer_code ? ` · ${booking.customer_code}` : ''})`
+                    : row.linked_employee_name ? `${row.linked_employee_name} (Employee)`
                     : row.linked_customer_name ? `${row.linked_customer_name} (Customer${(row.linked_customer_count ?? 0) > 1 ? ` · ${row.linked_customer_count} bookings` : ''})` : '—';
                   const blocked = isBlocked(row);
                   return (
-                    <tr key={row.id} style={{ borderTop: `1px solid ${t.divider}`, opacity: row.is_active ? 1 : 0.65 }}>
+                    <tr key={rowKey} style={{ borderTop: `1px solid ${t.divider}`, opacity: row.is_active ? 1 : 0.65 }}>
                       <td style={{ padding: '12px 14px', fontSize: 12, fontWeight: 600, color: isDark ? '#fff' : '#000' }}>
                         {row.first_name} {row.last_name || ''} {isSelf && <span style={{ fontSize: 10, color: t.textSecondary, fontWeight: 500 }}> (you)</span>}
                       </td>
@@ -418,7 +438,11 @@ const UserManagementPage: React.FC = () => {
                       <td style={{ padding: '12px 14px', fontSize: 11.5, color: isDark ? '#fff' : '#000' }}>{ROLE_LABEL[row.base_role] || row.base_role}</td>
                       <td style={{ padding: '12px 14px', fontSize: 11.5, color: t.textSecondary }}>
                         {linkedTo}
-                        {(() => {
+                        {booking ? (
+                          <div style={{ fontSize: 10.5, color: t.textSecondary, opacity: 0.85 }}>
+                            {booking.unit || 'No property'}{booking.cancelled ? ' · Cancelled' : ''}
+                          </div>
+                        ) : (() => {
                           // Matching flats only while filtering; otherwise the first two and a count.
                           const all = row.linked_units ?? [];
                           const units = propertyFiltering ? all.filter((u) => (!buildingFilter || u.startsWith(`${buildingFilter} ·`)) && (!fq || u.toLowerCase().includes(fq))) : all.slice(0, 2);
@@ -438,6 +462,12 @@ const UserManagementPage: React.FC = () => {
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold ml-1.5" style={{ background: '#fef3c7', color: '#b45309', fontSize: 10.5 }}
                             title={row.locked_at ? `Locked on ${formatLastLogin(row.locked_at)}` : 'Locked after too many failed attempts'}>
                             <MdLock size={12} /> Locked
+                          </span>
+                        )}
+                        {booking?.portal_blocked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold ml-1.5" style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 10.5 }}
+                            title="Admin blocked this property: the customer does not see it on the portal">
+                            <MdBlock size={12} /> Property blocked
                           </span>
                         )}
                         {row.allow_login === false && !blocked && (
@@ -461,11 +491,11 @@ const UserManagementPage: React.FC = () => {
                       <td style={{ padding: '12px 14px' }}>
                         <div className="um-row-actions flex items-center justify-center">
                           <button type="button" title="Actions" className="master-icon-btn"
-                            ref={rowMenu.openId === row.id ? rowMenu.buttonRef : undefined}
-                            onClick={rowMenu.toggle(row.id, 4)}>
+                            ref={rowMenu.openId === rowKey ? rowMenu.buttonRef : undefined}
+                            onClick={rowMenu.toggle(rowKey, 4)}>
                             <MdMoreVert size={15} />
                           </button>
-                          {rowMenu.openId === row.id && rowMenu.pos && (
+                          {rowMenu.openId === rowKey && rowMenu.pos && (
                             <RowActionMenu t={t} pos={rowMenu.pos} actions={superOnlyRow ? [{
                                 key: 'super-only', label: 'No actions available', icon: <MdLock size={14} />, disabled: true,
                                 title: 'You cannot change an Admin account', onClick: () => rowMenu.close(),
@@ -486,8 +516,15 @@ const UserManagementPage: React.FC = () => {
                                 disabled: isSelf || busyId === row.id, title: isSelf ? lockReason : 'Clear the lock and failed attempts',
                                 onClick: () => { rowMenu.close(); if (!isSelf) handleUnlock(row); },
                               }] : []),
+                              ...(booking ? [{
+                                key: 'property', label: booking.portal_blocked ? 'Unblock this property' : 'Block this property',
+                                icon: booking.portal_blocked ? <MdCheckCircle size={14} color="#16a34a" /> : <MdBlock size={14} color="#dc2626" />,
+                                disabled: busyId === row.id,
+                                title: booking.portal_blocked ? 'Show this property on the customer portal again' : 'Hide only this property from the customer portal',
+                                onClick: () => { rowMenu.close(); handleBookingAccess(row, booking); },
+                              }] : []),
                               {
-                                key: 'login', label: row.allow_login ? 'Block login' : 'Allow login',
+                                key: 'login', label: row.allow_login ? (booking ? 'Block login (all properties)' : 'Block login') : 'Allow login',
                                 icon: row.allow_login ? <MdBlock size={14} color="#dc2626" /> : <MdCheckCircle size={14} color="#16a34a" />,
                                 disabled: locked || busyId === row.id, title: locked ? lockReason : row.allow_login ? 'Stop this user from logging in' : 'Let this user log in again',
                                 onClick: () => { rowMenu.close(); if (!locked) handleAllowLogin(row); },

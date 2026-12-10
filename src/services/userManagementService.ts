@@ -38,6 +38,20 @@ export interface UserManagementRow {
   linked_projects?: string[];
   linked_buildings?: string[];
   linked_units?: string[];
+  // V_31.0 (client review) — each property on a customer login; the page
+  // lists one row per property, each with its own Block / Unblock.
+  bookings?: UserBooking[];
+}
+
+export interface UserBooking {
+  customer_id: number;
+  customer_code: string | null;
+  customer_name: string;
+  project: string | null;
+  building: string | null;
+  unit: string | null;
+  cancelled: boolean;
+  portal_blocked: boolean;
 }
 
 /** GET /api/user-management/users */
@@ -59,6 +73,11 @@ export const deleteUser = async (id: number, releaseCustomers = false): Promise<
 /** PATCH /api/user-management/users/:id/unlock — clears the lockout and failed attempts. */
 export const unlockUser = async (id: number): Promise<void> => {
   await axiosInstance.patch(`/user-management/users/${id}/unlock`);
+};
+
+/** PATCH /api/user-management/users/:id/bookings/:customerId/portal-access */
+export const setBookingPortalAccess = async (id: number, customerId: number, blocked: boolean): Promise<void> => {
+  await axiosInstance.patch(`/user-management/users/${id}/bookings/${customerId}/portal-access`, { blocked });
 };
 
 /** PATCH /api/user-management/users/:id/allow-login */
