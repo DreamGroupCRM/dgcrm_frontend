@@ -120,6 +120,8 @@ export interface PortalPaymentRow {
   clearance_date: string | null;
   is_approved: boolean;
   created_at: string;
+  payment_group?: string | null;
+  cheque_number?: string | null;
 }
 
 export interface PortalDueGrid {

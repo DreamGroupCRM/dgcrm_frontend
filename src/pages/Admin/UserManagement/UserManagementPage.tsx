@@ -51,6 +51,10 @@ const UserManagementPage: React.FC = () => {
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'employee' | 'customer'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled' | 'blocked' | 'locked'>('all');
   const [search, setSearch] = useState('');
+  // V_31.0 (client review) — find a customer login by its property.
+  const [projectFilter, setProjectFilter] = useState('');
+  const [buildingFilter, setBuildingFilter] = useState('');
+  const [flatSearch, setFlatSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const rowMenu = useRowActionMenu<number>();
@@ -289,7 +293,15 @@ const UserManagementPage: React.FC = () => {
   const q = search.trim().toLowerCase();
   const matchesSearch = (r: UserManagementRow) => !q || [r.first_name, r.last_name, r.email, r.linked_employee_name, r.linked_customer_name]
     .some((v) => String(v ?? '').toLowerCase().includes(q));
-  const shownRows = rows.filter((r) => matchesRole(r) && matchesStatus(r) && matchesSearch(r));
+  const fq = flatSearch.trim().toLowerCase();
+  const matchesProperty = (r: UserManagementRow) =>
+    (!projectFilter || (r.linked_projects ?? []).includes(projectFilter))
+    && (!buildingFilter || (r.linked_buildings ?? []).includes(buildingFilter))
+    && (!fq || (r.linked_units ?? []).some((u) => u.toLowerCase().includes(fq)));
+  const propertyFiltering = Boolean(projectFilter || buildingFilter || fq);
+  const projectOptions = Array.from(new Set(rows.flatMap((r) => r.linked_projects ?? []))).sort();
+  const buildingOptions = Array.from(new Set(rows.filter((r) => !projectFilter || (r.linked_projects ?? []).includes(projectFilter)).flatMap((r) => r.linked_buildings ?? []))).sort();
+  const shownRows = rows.filter((r) => matchesRole(r) && matchesStatus(r) && matchesSearch(r) && matchesProperty(r));
   const activeCount = rows.filter(isActiveRow).length;
   const blockedCount = rows.filter(isBlocked).length;
   const disabledCount = rows.filter((r) => !r.is_active).length;
@@ -329,6 +341,23 @@ const UserManagementPage: React.FC = () => {
             ))}
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search users"
               style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.textPrimary, width: 200 }} />
+            {/* V_31.0 (client review) — customer logins by property. */}
+            <select value={projectFilter} onChange={(e) => { setProjectFilter(e.target.value); setBuildingFilter(''); }} aria-label="Filter by project"
+              style={{ padding: '6px 8px', fontSize: 12, borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.textPrimary, maxWidth: 170 }}>
+              <option value="">All Projects</option>
+              {projectOptions.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <select value={buildingFilter} onChange={(e) => setBuildingFilter(e.target.value)} aria-label="Filter by building"
+              style={{ padding: '6px 8px', fontSize: 12, borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.textPrimary, maxWidth: 170 }}>
+              <option value="">All Buildings</option>
+              {buildingOptions.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+            <input value={flatSearch} onChange={(e) => setFlatSearch(e.target.value)} placeholder="Flat / Shop no." aria-label="Filter by flat or shop number"
+              style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.textPrimary, width: 120 }} />
+            {propertyFiltering && (
+              <button type="button" onClick={() => { setProjectFilter(''); setBuildingFilter(''); setFlatSearch(''); }}
+                style={{ border: 'none', background: 'none', padding: 0, fontSize: 12, fontWeight: 700, color: '#4f46e5', cursor: 'pointer' }}>Clear</button>
+            )}
           </div>
           <div className="um-toolbar-actions flex items-center gap-2">
             {viewerIsSuper && <button type="button" onClick={() => setShowCreate(true)}
@@ -387,7 +416,19 @@ const UserManagementPage: React.FC = () => {
                       </td>
                       <td style={{ padding: '12px 14px', fontSize: 11.5, color: t.textSecondary }}>{row.email}</td>
                       <td style={{ padding: '12px 14px', fontSize: 11.5, color: isDark ? '#fff' : '#000' }}>{ROLE_LABEL[row.base_role] || row.base_role}</td>
-                      <td style={{ padding: '12px 14px', fontSize: 11.5, color: t.textSecondary }}>{linkedTo}</td>
+                      <td style={{ padding: '12px 14px', fontSize: 11.5, color: t.textSecondary }}>
+                        {linkedTo}
+                        {(() => {
+                          // Matching flats only while filtering; otherwise the first two and a count.
+                          const all = row.linked_units ?? [];
+                          const units = propertyFiltering ? all.filter((u) => (!buildingFilter || u.startsWith(`${buildingFilter} ·`)) && (!fq || u.toLowerCase().includes(fq))) : all.slice(0, 2);
+                          const more = propertyFiltering ? 0 : all.length - units.length;
+                          return (<>
+                            {units.map((u) => <div key={u} style={{ fontSize: 10.5, color: t.textSecondary, opacity: 0.85 }}>{u}</div>)}
+                            {more > 0 && <div title={all.slice(2).join('\n')} style={{ fontSize: 10.5, color: '#4f46e5', fontWeight: 700 }}>+{more} more</div>}
+                          </>);
+                        })()}
+                      </td>
                       <td style={{ padding: '12px 14px' }}>
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full font-semibold"
                           style={{ background: row.is_active && !blocked ? '#dcfce7' : '#fee2e2', color: !row.is_active ? '#dc2626' : blocked ? '#b91c1c' : '#16a34a', fontSize: 10.5 }}>

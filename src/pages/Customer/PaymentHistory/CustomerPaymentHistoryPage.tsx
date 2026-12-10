@@ -186,6 +186,7 @@ const CustomerPaymentHistoryPage: React.FC = () => {
                 is_after_possession_emi: r.is_after_possession_emi, mode: r.mode_of_payment, amount: r.amount,
                 inst_date: r.inst_date, payment_date: r.payment_date ?? r.date, created_at: r.created_at,
                 company: r.company, received_by: r.received_by, is_approved: r.is_approved,
+                payment_group: r.payment_group ?? null, cheque_number: r.cheque_number ?? null,
               }))}
               // View / Download stay disabled until an admin approves the
               // payment (only then is there a receipt).

@@ -34,6 +34,10 @@ export interface UserManagementRow {
   linked_customer_name: string | null;
   // V_31.0 — bookings on this login (one row per login).
   linked_customer_count?: number;
+  // V_31.0 — property on this login's bookings (filters).
+  linked_projects?: string[];
+  linked_buildings?: string[];
+  linked_units?: string[];
 }
 
 /** GET /api/user-management/users */

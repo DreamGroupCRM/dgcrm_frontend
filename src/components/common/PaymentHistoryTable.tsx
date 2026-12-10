@@ -33,6 +33,8 @@ export interface PaymentHistoryRow {
   received_by?: string | null;
   is_approved: boolean;
   delete_requested?: boolean;
+  /** V_31.0 — set on each part of a Multiple Payment (one receipt). */
+  payment_group?: string | null;
 }
 
 // V_25.0 — the one mapping from a customer's payment record to a history
@@ -41,7 +43,7 @@ export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow
   id: p.id, receipt_number: p.receipt_number, payment_type: p.payment_type, payment_tag: p.payment_tag,
   is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
-  delete_requested: p.delete_requested,
+  delete_requested: p.delete_requested, payment_group: p.payment_group ?? null,
 });
 
 /**
@@ -67,7 +69,31 @@ export const DeleteRequestedTag: React.FC = () => (
   </span>
 );
 
-const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Cheque No.', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Received By'];
+// V_31.0 — no separate Cheque No. column: a cheque's number is shown with
+// its Payment Method ("Cheque · 543438").
+const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Received By'];
+
+/**
+ * V_31.0 — the parts of one Multiple Payment (same payment_group, one
+ * receipt) are listed as ONE row, as on Payment Received; any other payment
+ * is its own row. Order is kept (a group sits where its first part was).
+ */
+const groupRows = (rows: PaymentHistoryRow[]): { head: PaymentHistoryRow; parts: PaymentHistoryRow[] }[] => {
+  const out: { head: PaymentHistoryRow; parts: PaymentHistoryRow[] }[] = [];
+  const byGroup = new Map<string, { head: PaymentHistoryRow; parts: PaymentHistoryRow[] }>();
+  for (const r of rows) {
+    if (r.payment_group) {
+      const g = byGroup.get(r.payment_group);
+      if (g) { g.parts.push(r); continue; }
+      const ng = { head: r, parts: [r] };
+      byGroup.set(r.payment_group, ng);
+      out.push(ng);
+    } else {
+      out.push({ head: r, parts: [r] });
+    }
+  }
+  return out;
+};
 
 const typeLabel = (r: PaymentHistoryRow): string => {
   if (r.payment_tag === 'Extra Pay') return 'Extra Pay';
@@ -96,7 +122,11 @@ const PaymentHistoryTable: React.FC<{
         <tbody>
           {rows.length === 0 ? (
             <tr><td colSpan={HEADERS.length} style={{ padding: 18, textAlign: 'center', color: t.textSecondary, fontSize: 12 }}>{emptyText}</td></tr>
-          ) : rows.map((r) => (
+          ) : groupRows(rows).map(({ head: r, parts }) => {
+            const multi = parts.length > 1;
+            const total = parts.reduce((s, p) => s + (p.amount || 0), 0);
+            const instDates = parts.filter((p) => p.payment_tag !== 'Extra Pay' && p.inst_date).map((p) => p.inst_date as string).sort();
+            return (
             <tr key={r.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
               <td style={{ padding: '8px 12px' }}>{renderActions(r)}</td>
               <td style={{ padding: '8px 12px' }}>
@@ -113,20 +143,29 @@ const PaymentHistoryTable: React.FC<{
               </td>
               <td style={{ ...td, fontWeight: 600 }}>{r.receipt_number || '—'}</td>
               <td style={{ padding: '8px 12px' }}>
-                <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                  {typeLabel(r)}
-                </span>
+                <div className="flex flex-col gap-1">
+                  {parts.map((p) => (
+                    <span key={p.id} className="inline-flex items-center gap-1.5" style={{ whiteSpace: 'nowrap' }}>
+                      <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5 }}>
+                        {typeLabel(p)}
+                      </span>
+                      {multi && <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>₹{(p.amount || 0).toLocaleString('en-IN')}</span>}
+                    </span>
+                  ))}
+                </div>
               </td>
               <td style={{ padding: '8px 12px' }}>
                 <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0,0,255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                  {r.mode || '—'}
+                  {r.mode || '—'}{r.mode === 'Cheque' && r.cheque_number ? ` · ${r.cheque_number}` : ''}
                 </span>
               </td>
-              <td style={{ ...td, color: t.textSecondary }}>{r.mode === 'Cheque' ? (r.cheque_number || '—') : '—'}</td>
-              <td style={{ ...td, fontSize: 12.5, fontWeight: 700 }}>₹{(r.amount || 0).toLocaleString('en-IN')}</td>
+              <td style={{ ...td, fontSize: 12.5, fontWeight: 700 }}>₹{total.toLocaleString('en-IN')}</td>
               {/* Extra Pay is its own payment, separate from EMIs, so it
                   settles no installment — no Payment Date. */}
-              <td style={{ ...td, color: t.textSecondary }}>{r.payment_tag === 'Extra Pay' || !r.inst_date ? '—' : formatDate(r.inst_date)}</td>
+              <td style={{ ...td, color: t.textSecondary }}>
+                {instDates.length === 0 ? '—' : formatDate(instDates[0])}
+                {instDates.length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }} title={instDates.map((d) => formatDate(d)).join(', ')}> +{instDates.length - 1}</span>}
+              </td>
               <td style={{ ...td, color: t.textSecondary }}>
                 <div className="flex items-center gap-1.5">
                   {formatDate(r.payment_date || r.created_at || '')}
@@ -136,7 +175,8 @@ const PaymentHistoryTable: React.FC<{
               <td style={td}>{r.company || '—'}</td>
               <td style={td}>{r.received_by || '—'}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

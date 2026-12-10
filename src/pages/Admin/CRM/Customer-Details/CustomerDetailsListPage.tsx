@@ -1521,7 +1521,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     </td>
                     {/* V_26.0 — long names wrap inside a fixed band instead of
                         stretching the table; the badge drops below the name. */}
-                    <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', minWidth: 120, maxWidth: 220 }}>
+                    <td className="cust-name-cell" style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', maxWidth: 240 }}>
                       <div className="flex items-center gap-2">
                         {c.customer_photo_url ? (
                           <img src={resolveThumbUrl(c.customer_photo_url)} alt="" className="rounded-full flex-shrink-0" style={{ width: 30, height: 30, objectFit: 'cover' }} />

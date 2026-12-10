@@ -1100,20 +1100,26 @@ const PaymentReceivedPage: React.FC = () => {
                       {partsOf(r).length > 0 ? (
                         // V_31.0 — Multiple Payment: one entry, one receipt;
                         // each Payment Type with its own amount.
-                        <div className="flex flex-col gap-1" title="Multiple Payment — one receipt">
+                        // V_31.0 (client review) — each type with its amount
+                        // beside it on ONE line, same size as a single
+                        // payment's badge; amounts line up in a column.
+                        <div title="Multiple Payment — one receipt"
+                          style={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 8, rowGap: 4, alignItems: 'center', width: 'max-content' }}>
                           {partsOf(r).map((p, i) => {
                             const cleared = (p.emi_months ?? []).filter((m) => m.completes).length;
                             return (
-                              <div key={i} className="flex items-center gap-1 flex-wrap">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}
-                                  title={emiCoverageTooltip(p.emi_months as never) || undefined}>
-                                  {partLabel(p)}
+                              <React.Fragment key={i}>
+                                <span className="inline-flex items-center gap-1" style={{ whiteSpace: 'nowrap' }}>
+                                  <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                                    title={emiCoverageTooltip(p.emi_months as never) || undefined}>
+                                    {partLabel(p)}
+                                  </span>
+                                  {cleared > 1 && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap' }}>{cleared} months</span>
+                                  )}
                                 </span>
-                                <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(p.amount)}</span>
-                                {cleared > 1 && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap' }}>{cleared} months</span>
-                                )}
-                              </div>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</span>
+                              </React.Fragment>
                             );
                           })}
                         </div>

@@ -450,3 +450,11 @@
 /* V_31.0 — Incomplete Customer (documents still missing): amber row. */
 .cust-row-incomplete > td { background: rgba(245, 158, 11, 0.12); }
 .cust-row-incomplete > td:first-child { box-shadow: inset 4px 0 0 #d97706; }
+
+/* V_31.0 (client review) — a long customer name takes at most two lines
+   (it was wrapping onto three). Narrower on small laptops so the table
+   still fits without a horizontal scrollbar. */
+.cust-list-table td.cust-name-cell { min-width: 185px; }
+@media (max-width: 1300px) {
+  .cust-list-table td.cust-name-cell { min-width: 120px; }
+}
