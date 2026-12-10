@@ -664,14 +664,21 @@ const DueReportPage: React.FC = () => {
       // The customer's previous open follow-up(s) are marked Replaced so
       // only the date just set shows as open; they stay in the history.
       const stale = pendingFollowUps.filter((tk) => String(tk.customer_id) === String(followUpRow.customer_id) && String(tk.id) !== String(keptId));
-      await Promise.all(stale.map((tk) => tasksService.updateTask(tk.id, {
+      // The new follow-up is already saved at this point — a problem marking
+      // an older one as Replaced must not report the save as failed (that
+      // made people click again and create the same follow-up repeatedly).
+      const replaced = await Promise.allSettled(stale.map((tk) => tasksService.updateTask(tk.id, {
         title: tk.title, description: tk.description, due_date: tk.due_date, status: 'superseded',
       })));
+      if (replaced.some((r) => r.status === 'rejected')) console.warn('Follow-up saved; an older open follow-up could not be marked Replaced.');
       toast.success(followUpEditing ? 'Follow-up updated.' : 'Follow-up scheduled.');
       closeFollowUp();
       fetchFollowUpCounts();
-    } catch {
-      toast.error('Failed to save the follow-up.');
+    } catch (err) {
+      // Show the server's reason (e.g. a past date, or a customer outside
+      // your team) instead of a bare "failed".
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg ? `Failed to save the follow-up: ${msg}` : 'Failed to save the follow-up.');
     } finally {
       setFollowUpSubmitting(false);
     }
