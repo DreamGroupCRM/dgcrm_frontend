@@ -197,9 +197,13 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
 );
 
 // ─────────────────────────────────────────────────────────────────────────
-/** from='cancelled': opened from Cancelled Booking, so Go Back returns there. */
-const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
-  const { id } = useParams<{ id: string }>();
+/** from='cancelled': opened from Cancelled Booking, so Go Back returns there.
+ *  embeddedId: shown inside a popup (Payment Due) — only the totals, EMI
+ *  Scheme and EMI Schedule, exactly as on this page. */
+const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string }> = ({ from, embeddedId }) => {
+  const params = useParams<{ id: string }>();
+  const id = embeddedId ?? params.id;
+  const embedded = embeddedId != null;
   const navigate = useNavigate();
   const { isDark, t, accent } = useAppearanceTokens();
   const paths = useRoleBasePath();
@@ -262,6 +266,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
     );
   }
 
+  if ((error || !data) && embedded) {
+    return <div style={{ fontFamily: t.fontFamily, color: '#dc2626', fontSize: 12.5, padding: 16, textAlign: 'center' }}>{error || 'Customer not found.'}</div>;
+  }
   if (error || !data) {
     return (
       <div style={{ fontFamily: t.fontFamily, paddingBottom: FOOTER_HEIGHT + 16 }}>
@@ -291,7 +298,8 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
   const paymentsCompleteBy = finalScheduleRow?.date ?? null;
 
   return (
-    <div style={{ fontFamily: t.fontFamily, paddingBottom: FOOTER_HEIGHT + 16 }}>
+    <div style={{ fontFamily: t.fontFamily, paddingBottom: embedded ? 0 : FOOTER_HEIGHT + 16 }}>
+      {!embedded && <>
 
       {/* ── Page header ─────────────────────────────────────────────── */}
       <div className="flex items-center gap-3 mb-6">
@@ -344,6 +352,8 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
         </div>
       </SectionCard>
 
+      </>}
+
       {/* V_26.0 — the same summary tiles the customer sees on their portal,
           from the same due grid and the same calculation (totalsFromDueGrid),
           so Admin, employee and customer always see identical figures. Due
@@ -377,7 +387,7 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
       {/* Shown even before any change, so users can find it; Admin gets a
           Change Scheme button (opens Edit customer — a scheme change there
           saves a new version). */}
-      {(from !== 'cancelled' || (data.versions?.length ?? 0) > 0) && (
+      {!embedded && (from !== 'cancelled' || (data.versions?.length ?? 0) > 0) && (
         <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions ?? []}
           onChangeScheme={paths.isAdmin && from !== 'cancelled' ? () => navigate(`${paths.customerDetails}/edit/${id}`) : undefined} />
       )}
@@ -435,13 +445,13 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
           Single centered "Go Back" button (unlike the CRUD pages'
           right-aligned Cancel/Save pair — this page is a read-only
           report, not a form) — same Go Back behavior as before. ──────── */}
-      <div className="master-crud-footer flex items-center justify-center" style={{ background: t.surfaceBg, borderColor: t.surfaceBorder }}>
+      {!embedded && <div className="master-crud-footer flex items-center justify-center" style={{ background: t.surfaceBg, borderColor: t.surfaceBorder }}>
         <button type="button" onClick={goBack}
           className="flex items-center gap-1.5 px-8 py-2.5 rounded-xl text-sm font-semibold"
           style={{ background: t.surfaceBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, cursor: 'pointer' }}>
           <MdArrowBack size={16} /> Go Back
         </button>
-      </div>
+      </div>}
     </div>
   );
 };
