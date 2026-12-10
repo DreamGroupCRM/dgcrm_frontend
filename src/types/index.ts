@@ -711,12 +711,16 @@ export interface CustomerListSummary {
   new_this_month       : number;
   assigned_customers   : number;
   unassigned_customers : number;
+  /** V_31.0 — saved without all documents (no portal login yet). */
+  incomplete_customers?: number;
   /** V_25.0 — employee view only: customers Admin vs a Head assigned. */
   assigned_by_admin?   : number;
   assigned_by_head?    : number;
 }
 
 export interface CustomerListFilters {
+  /** V_31.0 — 'true' = Incomplete Customers only. */
+  incomplete?: string;
   /** V_25.0 — employee view: 'by_admin' | 'by_head'. */
   assigned_kind?: string;
   customer_name?: string;

@@ -374,7 +374,13 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled' }> = ({ from }) => {
       )}
 
       {/* V_31.0 — every version of this customer's scheme. */}
-      {(data.versions?.length ?? 0) > 0 && <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions!} />}
+      {/* Shown even before any change, so users can find it; Admin gets a
+          Change Scheme button (opens Edit customer — a scheme change there
+          saves a new version). */}
+      {(from !== 'cancelled' || (data.versions?.length ?? 0) > 0) && (
+        <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions ?? []}
+          onChangeScheme={paths.isAdmin && from !== 'cancelled' ? () => navigate(`${paths.customerDetails}/edit/${id}`) : undefined} />
+      )}
 
       {/* ── EMI Scheme summary — accordion, background now matches EMI
           Schedule's green (was its own blue). ──────────────────────── */}

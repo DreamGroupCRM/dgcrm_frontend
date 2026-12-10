@@ -11,7 +11,7 @@ import {
   MdGroups, MdPersonAddAlt1, MdPersonOff, MdClose,
   MdKeyboardArrowDown, MdMoreVert, MdHistory, MdCalendarMonth, MdPhone, MdEmail,
   MdPayments, MdPrint, MdDescription,
-  MdGridView, MdViewList, MdLocationOn, MdBadge, MdEventBusy, MdPendingActions,
+  MdGridView, MdViewList, MdLocationOn, MdBadge, MdEventBusy, MdPendingActions, MdInfoOutline,
 } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../../hooks';
@@ -543,6 +543,8 @@ const CustomerDetailsListPage: React.FC = () => {
   // Item 13: the assign/unassign area doubles as an Assigned/Unassigned
   // filter on the table below it.
   const [assignmentStatusFilter, setAssignmentStatusFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
+  // V_31.0 (client review) — the Incomplete Customers box filters to them.
+  const [incompleteOnly, setIncompleteOnly] = useState(false);
   const [assignedKindFilter, setAssignedKindFilter] = useState<'all' | 'by_head' | 'by_admin'>('all');
 
   // ── selection + assignment ──────────────────────────────────────────
@@ -739,6 +741,7 @@ const CustomerDetailsListPage: React.FC = () => {
     to_date: toDate,
     assignment_status: assignmentStatusFilter === 'all' ? undefined : assignmentStatusFilter,
     assigned_kind: assignedKindFilter === 'all' ? undefined : assignedKindFilter,
+    incomplete: incompleteOnly ? 'true' : undefined,
   });
 
   // Real server pagination + filtering (see customer.repository.ts's
@@ -758,7 +761,7 @@ const CustomerDetailsListPage: React.FC = () => {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, limit, debouncedCustomerNameFilter, selectedBuilding?.id, selectedWing?.id, flatNoFilter, selectedFloor, fromDate, toDate, assignmentStatusFilter, assignedKindFilter]);
+  }, [page, limit, debouncedCustomerNameFilter, selectedBuilding?.id, selectedWing?.id, flatNoFilter, selectedFloor, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
@@ -817,11 +820,11 @@ const CustomerDetailsListPage: React.FC = () => {
 
   const clearAllFilters = () => {
     setCustomerNameFilter(''); setBuildingFilter(''); setWingFilter(''); setFloorFilter(''); setFlatNoFilter('');
-    setFromDate(''); setToDate(''); setAssignmentStatusFilter('all');
+    setFromDate(''); setToDate(''); setAssignmentStatusFilter('all'); setIncompleteOnly(false);
   };
   const anyFilterApplied =
     !!customerNameFilter || !!buildingFilter || !!wingFilter || !!floorFilter || !!flatNoFilter || !!fromDate || !!toDate
-    || assignmentStatusFilter !== 'all';
+    || assignmentStatusFilter !== 'all' || incompleteOnly;
 
   // Every filter is fully independent — setting/typing into Customer Name
   // touches ONLY customerNameFilter. An earlier version of this handler
@@ -840,7 +843,7 @@ const CustomerDetailsListPage: React.FC = () => {
   // do here. Resetting to page 1 on filter change still matters — a
   // filter narrowing the result set out from under an already-deep page
   // number would otherwise land on an empty or out-of-range page.
-  useOnChange(() => setPage(1), [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter]);
+  useOnChange(() => setPage(1), [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly]);
 
   const pageRows = allCustomers;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -1206,15 +1209,15 @@ const CustomerDetailsListPage: React.FC = () => {
           "inactive customer" concept anyway (see getCustomerListSummary's
           comment) and duplicated the separate Assigned/Unassigned toggle
           that used to sit further down this page. ─────────────────────── */}
-      <div className={`cust-stat-grid grid grid-cols-1 gap-3 mb-5 ${paths.isAdmin ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+      <div className={`cust-stat-grid grid grid-cols-1 gap-3 mb-5 ${paths.isAdmin ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
         {setUpEmployee ? ([
           { filterKey: 'all', label: 'All Customers', value: summary.total_customers, icon: MdGroups, color: '#7c3aed' },
           { filterKey: 'by_head', label: 'Assigned by Head', value: summary.assigned_by_head ?? 0, icon: MdPersonAddAlt1, color: '#16a34a' },
           { filterKey: 'by_admin', label: 'Assigned by Admin', value: summary.assigned_by_admin ?? 0, icon: MdPersonAddAlt1, color: '#0369a1' },
         ] as const).map(({ filterKey, ...card }) => (
           <StatCard key={filterKey} {...card} bg="" loading={loading} compact
-            active={assignedKindFilter === filterKey}
-            onClick={() => setAssignedKindFilter(filterKey)}
+            active={!incompleteOnly && assignedKindFilter === filterKey}
+            onClick={() => { setIncompleteOnly(false); setAssignedKindFilter(filterKey); }}
             surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
         )) : ([
           { filterKey: 'all', label: 'All Customers', value: summary.total_customers, icon: MdGroups, color: '#7c3aed' },
@@ -1222,10 +1225,15 @@ const CustomerDetailsListPage: React.FC = () => {
           { filterKey: 'unassigned', label: 'Un Assigned Customers', value: summary.unassigned_customers, icon: MdPersonOff, color: '#ea580c' },
         ] as const).map(({ filterKey, ...card }) => (
           <StatCard key={filterKey} {...card} bg="" loading={loading} compact
-            active={!showRequests && assignmentStatusFilter === filterKey}
-            onClick={() => { setShowRequests(false); setAssignmentStatusFilter(filterKey); }}
+            active={!showRequests && !incompleteOnly && assignmentStatusFilter === filterKey}
+            onClick={() => { setShowRequests(false); setIncompleteOnly(false); setAssignmentStatusFilter(filterKey); }}
             surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
         ))}
+        {/* V_31.0 (client review) — customers saved without all documents. */}
+        <StatCard label="Incomplete Customers" value={summary.incomplete_customers ?? 0} icon={MdInfoOutline} color="#b45309" bg="" loading={loading} compact
+          active={!showRequests && incompleteOnly}
+          onClick={() => { setShowRequests(false); setIncompleteOnly((v) => !v); }}
+          surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
         {paths.isAdmin && (
           <StatCard label="Waiting for your approval" value={pending.rows.length} icon={MdPendingActions} color="#b45309" bg="" fill={pending.rows.length ? "linear-gradient(135deg, #d97706, #b45309)" : undefined} loading={pending.loading && pending.rows.length === 0} compact
             active={showRequests} onClick={() => setShowRequests((v) => !v)}
@@ -1537,6 +1545,13 @@ const CustomerDetailsListPage: React.FC = () => {
                             <span className="inline-flex items-center rounded-full px-2 ml-1.5"
                               style={{ background: '#b45309', color: '#fff', fontSize: 9.5, fontWeight: 700, lineHeight: '16px', verticalAlign: 'middle' }}>
                               Incomplete
+                            </span>
+                          )}
+                          {c.is_incomplete && (
+                            <span title="Incomplete Customer: saved before every document was uploaded. No customer portal login yet — it is created and e-mailed automatically once all documents are in."
+                              aria-label="About Incomplete Customer" tabIndex={0}
+                              style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color: '#b45309', cursor: 'help' }}>
+                              <MdInfoOutline size={15} />
                             </span>
                           )}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (

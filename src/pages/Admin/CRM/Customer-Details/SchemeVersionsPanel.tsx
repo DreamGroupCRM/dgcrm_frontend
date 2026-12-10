@@ -5,7 +5,7 @@
 // any one of them in full, exactly as it was saved.
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MdClose, MdHistory, MdVisibility } from 'react-icons/md';
+import { MdClose, MdEdit, MdHistory, MdVisibility } from 'react-icons/md';
 import { AppTheme } from '../../../../styles/theme';
 import { CustomerSchemeVersion } from '../../../../types/index';
 import { combineEmiBooster } from '../../../../utils/scheduleCombine';
@@ -25,19 +25,41 @@ const PLAN_LINES: [string, (p: CustomerSchemeVersion['plan']) => string][] = [
   ['Booster After Possession', (p) => (Number(p.annual_amount1 ?? 0) > 0 ? `${inr(p.annual_amount1)} every ${Number(p.annual_amount2_every_months ?? 0)} EMIs` : '—')],
 ];
 
-export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versions: CustomerSchemeVersion[] }> = ({ t, isDark, versions }) => {
+export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versions: CustomerSchemeVersion[]; onChangeScheme?: () => void }> = ({ t, isDark, versions, onChangeScheme }) => {
   const [viewing, setViewing] = useState<CustomerSchemeVersion | null>(null);
-  if (versions.length === 0) return null;
+  const changeBtn = onChangeScheme ? (
+    <button type="button" onClick={onChangeScheme} className="inline-flex items-center gap-1.5 rounded-lg"
+      style={{ marginLeft: 'auto', padding: '6px 12px', fontSize: 12, fontWeight: 700, border: 'none', background: 'var(--brand-gradient)', color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+      <MdEdit size={15} /> Change Scheme
+    </button>
+  ) : null;
+  // No change yet: still show the section, so it is clear where versions
+  // will appear and how to make one.
+  if (versions.length === 0) {
+    return (
+      <div className="rounded-2xl mb-5" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
+        <div className="flex items-center gap-2.5 px-5 py-3.5 flex-wrap">
+          <span className="flex items-center justify-center rounded-lg" style={{ width: 30, height: 30, background: 'var(--brand-gradient)', color: '#fff' }}><MdHistory size={17} /></span>
+          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+            <div style={{ fontSize: 14.5, fontWeight: 800, color: t.textPrimary }}>Scheme Versions</div>
+            <div style={{ fontSize: 11.5, color: t.textSecondary }}>Only the original scheme so far — no changes yet. When the scheme is changed (Edit customer → scheme amounts / dates), the old one is kept here as V1 and the new one becomes V2, with who changed it and when.</div>
+          </div>
+          {changeBtn}
+        </div>
+      </div>
+    );
+  }
   const th: React.CSSProperties = { padding: '8px 10px', fontSize: 11, fontWeight: 700, textAlign: 'left', whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { padding: '8px 10px', fontSize: 12, color: t.textPrimary, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
   return (
     <div className="rounded-2xl mb-5" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
-      <div className="flex items-center gap-2.5 px-5 py-3.5" style={{ borderBottom: `1px solid ${t.divider}` }}>
+      <div className="flex items-center gap-2.5 px-5 py-3.5 flex-wrap" style={{ borderBottom: `1px solid ${t.divider}` }}>
         <span className="flex items-center justify-center rounded-lg" style={{ width: 30, height: 30, background: 'var(--brand-gradient)', color: '#fff' }}><MdHistory size={17} /></span>
         <div>
           <div style={{ fontSize: 14.5, fontWeight: 800, color: t.textPrimary }}>Scheme Versions ({versions.length})</div>
           <div style={{ fontSize: 11.5, color: t.textSecondary }}>Installments due before a version&apos;s &ldquo;Applies from&rdquo; date keep the earlier version&apos;s amounts. The EMI Scheme and Schedule below combine them.</div>
         </div>
+        {changeBtn}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>

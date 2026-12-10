@@ -1054,14 +1054,19 @@ const DueReportPage: React.FC = () => {
   // can't be loaded, every option stays offered (the server still rejects
   // an over-payment).
   const [apOutstandingKeys, setApOutstandingKeys] = useState<Set<string> | null>(null);
+  // V_31.0 (client review) — the most each Payment Type can still take
+  // (what is left of it on the scheme), so an over-amount is caught while
+  // typing, not only by the server on Submit. extra_pay = everything left.
+  const [apMaxByKey, setApMaxByKey] = useState<Record<string, number> | null>(null);
   useEffect(() => {
-    if (!apCustomerId) { setApOutstandingKeys(null); return; }
+    if (!apCustomerId) { setApOutstandingKeys(null); setApMaxByKey(null); return; }
     let cancelled = false;
     (async () => {
       try {
         const grid = await fetchCustomerDueGrid(apCustomerId);
         if (cancelled) return;
         const owing = new Set<string>();
+        const maxBy: Record<string, number> = {};
         let afterPossession = false;
         for (const row of grid.rows) {
           const key = row.payment_for === 'EMIAmount' ? (afterPossession ? 'emi_after' : 'emi_before')
@@ -1071,9 +1076,12 @@ const DueReportPage: React.FC = () => {
             : row.payment_for === 'AnnualAmount' ? 'booster_before'
             : row.payment_for === 'AnnualAmount1' ? 'booster_after' : null;
           if (key && row.due_amount > 0) owing.add(key);
+          if (key) maxBy[key] = (maxBy[key] ?? 0) + Math.max(0, row.due_amount);
+          maxBy.extra_pay = (maxBy.extra_pay ?? 0) + Math.max(0, row.due_amount);
           if (row.payment_for === 'PossessionAmount') afterPossession = true;
         }
         setApOutstandingKeys(owing);
+        setApMaxByKey(maxBy);
         // Switching customer can make the selected type complete: clear it.
         setApPaymentForKey((current) => {
           const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === current);
@@ -1081,7 +1089,7 @@ const DueReportPage: React.FC = () => {
           return current;
         });
       } catch {
-        if (!cancelled) setApOutstandingKeys(null);
+        if (!cancelled) { setApOutstandingKeys(null); setApMaxByKey(null); }
       }
     })();
     return () => { cancelled = true; };
@@ -1148,18 +1156,23 @@ const DueReportPage: React.FC = () => {
 
   const multiKeys = Object.keys(multiAmounts);
   const multiTotal = multiKeys.reduce((sum, k) => sum + (Number(multiAmounts[k]) || 0), 0);
+  const maxFor = (key: string): number | null => (apMaxByKey && key in apMaxByKey ? apMaxByKey[key] : null);
+  const overMax = (key: string, v: string): boolean => { const m = maxFor(key); return m != null && Number(v) > m; };
   const validationChecks = useMemo(() => [
     { field: 'customer', message: 'Please select a customer.', failed: () => !apCustomerId },
     ...(apMode === 'single' ? [
       { field: 'payment_for', message: 'Payment type is required.', failed: () => !apPaymentForKey },
       { field: 'amount', message: 'Please enter a valid amount.', failed: () => !apAmount.trim() || Number(apAmount) <= 0 },
+      { field: 'amount', message: `This is more than is left on this Payment Type (${rupee(maxFor(apPaymentForKey) ?? 0)}).`, failed: () => overMax(apPaymentForKey, apAmount) },
     ] : [
       { field: 'multi', message: 'Select at least one Payment Type.', failed: () => Object.keys(multiAmounts).length === 0 },
       { field: 'multi', message: 'Enter an amount for every selected Payment Type.', failed: () => Object.values(multiAmounts).some((v) => !(Number(v) > 0)) },
+      { field: 'multi', message: 'An amount is more than is left on its Payment Type (shown in red).', failed: () => Object.entries(multiAmounts).some(([k, v]) => overMax(k, v)) },
     ]),
     { field: 'mode_of_payment', message: 'Payment method is required.', failed: () => !apModeOfPayment.trim() },
     { field: 'cheque_number', message: 'Cheque number is required.', failed: () => apModeOfPayment === 'Cheque' && !apChequeNumber.trim() },
-  ], [apCustomerId, apMode, apPaymentForKey, apAmount, multiAmounts, apModeOfPayment, apChequeNumber]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [apCustomerId, apMode, apPaymentForKey, apAmount, multiAmounts, apModeOfPayment, apChequeNumber, apMaxByKey]);
 
   // V_31.0 — switching Single <-> Multiple keeps customer, date and mode;
   // only the Payment Type / amount part is cleared.
@@ -1405,7 +1418,12 @@ const DueReportPage: React.FC = () => {
                 <label style={fieldLabelStyle}>{apSelectedPaymentFor.label} (₹){apSuggestLoading ? ' (suggesting...)' : ''}</label>
                 <input type="text" inputMode="numeric" disabled={formLocked} value={formatAmountDisplay(apAmount)} onChange={(e) => setApAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="Enter amount"
                   style={fieldInputStyle(!!errorFor('amount'))} />
-                {errorFor('amount') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('amount')}</p>}
+                {errorFor('amount') ? <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('amount')}</p>
+                  : apPaymentForKey && maxFor(apPaymentForKey) != null && (
+                    <p style={{ color: overMax(apPaymentForKey, apAmount) ? '#ef4444' : t.textSecondary, fontSize: 11, marginTop: 4, fontWeight: 600 }}>
+                      {overMax(apPaymentForKey, apAmount) ? 'More than is left — ' : ''}max {rupee(maxFor(apPaymentForKey) as number)}
+                    </p>
+                  )}
               </div>
             )}
             {/* Extra Pay is its own payment (separate from EMIs), not tied to any
@@ -1498,7 +1516,8 @@ const DueReportPage: React.FC = () => {
                 <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '6px 10px' }}>
                   {paymentForOptions.map((o) => {
                     const checked = multiAmounts[o.key] !== undefined;
-                    const bad = submitAttempted && checked && !(Number(multiAmounts[o.key]) > 0);
+                    const over = checked && overMax(o.key, multiAmounts[o.key]);
+                    const bad = (submitAttempted && checked && !(Number(multiAmounts[o.key]) > 0)) || over;
                     return (
                       <div key={o.key} className="flex items-center" style={{ gap: 8, minHeight: 40, padding: '0 4px 0 9px', borderRadius: 9,
                         border: `1px solid ${bad ? '#ef4444' : checked ? 'rgba(79,70,229,0.45)' : t.inputBorder}`, background: checked ? (isDark ? 'rgba(79,70,229,0.14)' : '#eef2ff') : t.inputBg }}>
@@ -1510,6 +1529,11 @@ const DueReportPage: React.FC = () => {
                           value={checked ? formatAmountDisplay(multiAmounts[o.key]) : ''}
                           onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ''); setMultiAmounts((m) => ({ ...m, [o.key]: v })); }}
                           style={{ ...fieldInputStyle(bad), width: 110, padding: '6px 9px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(checked ? {} : { background: t.insetBg, color: t.textSecondary, cursor: 'not-allowed' }) }} />
+                        {checked && maxFor(o.key) != null && (
+                          <span title={`Left on ${o.label}`} style={{ fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', color: over ? '#dc2626' : t.textSecondary }}>
+                            max {rupee(maxFor(o.key) as number)}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
