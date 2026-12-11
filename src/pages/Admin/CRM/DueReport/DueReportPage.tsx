@@ -1384,15 +1384,15 @@ const DueReportPage: React.FC = () => {
                 one entry (one receipt); see the checklist under this row. */}
             <div className="due-report-mode">
               <label style={fieldLabelStyle}>Payment Entry</label>
-              <div role="group" aria-label="Payment entry type" className="inline-flex" style={{ height: 38, padding: 3, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 10 }}>
+              <div role="group" aria-label="Payment entry type" className="inline-flex" style={{ height: 30, marginTop: 4, padding: 2, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8 }}>
                 {([['single', 'Single', MdCreditCard], ['multi', 'Multiple', MdGridView]] as const).map(([mode, label, Icon]) => {
                   const on = apMode === mode;
                   return (
                     <button key={mode} type="button" aria-pressed={on} onClick={() => switchApMode(mode)}
-                      className="flex items-center gap-1.5"
-                      style={{ border: 'none', borderRadius: 7, padding: '0 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                      className="flex items-center gap-1"
+                      style={{ border: 'none', borderRadius: 6, padding: '0 7px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
                         background: on ? t.surfaceBg : 'transparent', color: on ? '#4f46e5' : t.textSecondary, boxShadow: on ? '0 1px 2px rgba(16,32,48,0.18)' : 'none' }}>
-                      <Icon size={13} />{label}
+                      <Icon size={11} />{label}
                     </button>
                   );
                 })}
