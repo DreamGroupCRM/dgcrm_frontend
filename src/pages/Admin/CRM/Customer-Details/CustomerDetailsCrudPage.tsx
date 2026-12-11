@@ -769,11 +769,11 @@ const CustomerPreviewModal: React.FC<{ data: PreviewData; onClose: () => void }>
           <PreviewRow label="Remaining Booking Amount" value={data.remainingAmount && `₹ ${data.remainingAmount}${data.remainingDate ? ` (${data.remainingDate})` : ''}`} />
           <PreviewRow label="Possession Amount" value={data.possessionAmount && `₹ ${data.possessionAmount}`} />
           <PreviewRow label="Payment Date" value={data.installmentDate} />
-          <PreviewRow label="Monthly EMI Before Possession" value={data.emiBefore && `₹ ${data.emiBefore}`} />
-          <PreviewRow label="Monthly EMI After Possession" value={data.emiAfter && `₹ ${data.emiAfter}`} />
+          <PreviewRow label="Monthly EMI Before" value={data.emiBefore && `₹ ${data.emiBefore}`} />
+          <PreviewRow label="Monthly EMI After" value={data.emiAfter && `₹ ${data.emiAfter}`} />
           <PreviewRow label="Total EMI Tenure" value={data.tenure && `${data.tenure} months`} />
-          <PreviewRow label="Booster Before Possession" value={data.boosterBefore && `₹ ${data.boosterBefore} / ${data.boosterIntervalBefore || '—'} mo`} />
-          <PreviewRow label="Booster After Possession" value={data.boosterAfter && `₹ ${data.boosterAfter} / ${data.boosterIntervalAfter || '—'} mo`} />
+          <PreviewRow label="Booster Before" value={data.boosterBefore && `₹ ${data.boosterBefore} / ${data.boosterIntervalBefore || '—'} mo`} />
+          <PreviewRow label="Booster After" value={data.boosterAfter && `₹ ${data.boosterAfter} / ${data.boosterIntervalAfter || '—'} mo`} />
         </PreviewSection>
 
         <PreviewSection icon={<MdDescription size={13} />} title="Uploaded Documents" gradient="var(--grad-green)">
@@ -1009,8 +1009,8 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     monthlyEmiAfterPossession, boosterAmountBeforePossession, boosterIntervalBeforePossession]);
   const inr = (v: number) => `₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
   const planMismatchMessage = planCheck.diff > 0
-    ? `The payment plan total (${inr(planCheck.planTotal)}) is more than the Total Cost (${inr(planCheck.cost)}) by ${inr(planCheck.diff)}. Reduce the Booking, Possession, EMI Before Possession or Booster amounts.`
-    : `The payment plan total (${inr(planCheck.planTotal)}) is less than the Total Cost (${inr(planCheck.cost)}) by ${inr(planCheck.diff)}. Enter a Monthly EMI After Possession (or increase the other amounts).`;
+    ? `The payment plan total (${inr(planCheck.planTotal)}) is more than the Total Cost (${inr(planCheck.cost)}) by ${inr(planCheck.diff)}. Reduce the Booking, Possession, EMI Before or Booster amounts.`
+    : `The payment plan total (${inr(planCheck.planTotal)}) is less than the Total Cost (${inr(planCheck.cost)}) by ${inr(planCheck.diff)}. Enter a Monthly EMI After (or increase the other amounts).`;
   const planMustMatch = loadedPlanKeyRef.current === null || loadedPlanKeyRef.current !== planKey;
 
   // ── Item 2.1/2.2 — collapsible sections + auto-open-and-scroll-to the
@@ -1490,8 +1490,8 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       failed: () => installmentDate !== '' && dayOfMonth(installmentDate) > MAX_INSTALLMENT_DAY_OF_MONTH
         && installmentDate !== loadedInstallmentDateRef.current,
     },
-    { field: 'monthlyEmiBeforePossession', section: 'payment', message: 'Please enter the Monthly EMI Before Possession.', failed: () => monthlyEmiBeforePossession.trim() === '' },
-    { field: 'monthlyEmiAfterPossession', section: 'payment', message: 'Please enter the Monthly EMI After Possession.', failed: () => monthlyEmiAfterPossession.trim() === '' },
+    { field: 'monthlyEmiBeforePossession', section: 'payment', message: 'Please enter the Monthly EMI Before.', failed: () => monthlyEmiBeforePossession.trim() === '' },
+    { field: 'monthlyEmiAfterPossession', section: 'payment', message: 'Please enter the Monthly EMI After.', failed: () => monthlyEmiAfterPossession.trim() === '' },
     { field: 'totalEmiTenure', section: 'payment', message: 'Please enter the Total EMI Tenure.', failed: () => totalEmiTenure.trim() === '' },
     {
       field: 'totalEmiTenure', section: 'payment',
@@ -2009,11 +2009,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
               <ViewValue label="Remaining Booking Date" value={remainingBookingDate} />
               <ViewValue label="Possession Amount" value={possessionAmount && `₹ ${possessionAmount}`} />
               <ViewValue label="Payment Date" value={installmentDate} />
-              <ViewValue label="Monthly EMI Before Possession" value={monthlyEmiBeforePossession && `₹ ${monthlyEmiBeforePossession}`} />
-              <ViewValue label="Monthly EMI After Possession" value={monthlyEmiAfterPossession && `₹ ${monthlyEmiAfterPossession}`} />
+              <ViewValue label="Monthly EMI Before" value={monthlyEmiBeforePossession && `₹ ${monthlyEmiBeforePossession}`} />
+              <ViewValue label="Monthly EMI After" value={monthlyEmiAfterPossession && `₹ ${monthlyEmiAfterPossession}`} />
               <ViewValue label="Total EMI Tenure" value={totalEmiTenure && `${totalEmiTenure} months`} />
-              <ViewValue label="Booster Before Possession" value={boosterAmountBeforePossession && `₹ ${boosterAmountBeforePossession} / ${boosterIntervalBeforePossession || '—'} mo`} />
-              <ViewValue label="Booster After Possession" value={boosterAmountAfterPossession && `₹ ${boosterAmountAfterPossession} / ${boosterIntervalAfterPossession || '—'} mo`} />
+              <ViewValue label="Booster Before" value={boosterAmountBeforePossession && `₹ ${boosterAmountBeforePossession} / ${boosterIntervalBeforePossession || '—'} mo`} />
+              <ViewValue label="Booster After" value={boosterAmountAfterPossession && `₹ ${boosterAmountAfterPossession} / ${boosterIntervalAfterPossession || '—'} mo`} />
             </div>
           </div>
 
@@ -2474,13 +2474,13 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
               maxDayOfMonth={MAX_INSTALLMENT_DAY_OF_MONTH}
               onChange={(v) => setInstallmentDate(clampInstallmentDate(v))} />
           </Field>
-          <Field t={t} label="Monthly EMI Before Possession (₹)" required error={errorFor('monthlyEmiBeforePossession')} fieldRef={setFieldRef('monthlyEmiBeforePossession') as React.Ref<HTMLDivElement>}>
+          <Field t={t} label="Monthly EMI Before (₹)" required error={errorFor('monthlyEmiBeforePossession')} fieldRef={setFieldRef('monthlyEmiBeforePossession') as React.Ref<HTMLDivElement>}>
             <AmountField t={t} isView={isView} placeholder="Enter amount" value={monthlyEmiBeforePossession} onChange={setMonthlyEmiBeforePossession} />
           </Field>
-          <Field t={t} label="Monthly EMI After Possession (₹)" required error={errorFor('monthlyEmiAfterPossession')} fieldRef={setFieldRef('monthlyEmiAfterPossession') as React.Ref<HTMLDivElement>}>
+          <Field t={t} label="Monthly EMI After (₹)" required error={errorFor('monthlyEmiAfterPossession')} fieldRef={setFieldRef('monthlyEmiAfterPossession') as React.Ref<HTMLDivElement>}>
             <AmountField t={t} isView={isView} placeholder="Enter amount" value={monthlyEmiAfterPossession} onChange={setMonthlyEmiAfterPossession} />
           </Field>
-          <Field t={t} label="Total EMI Tenure Before Possession (Months)" required error={errorFor('totalEmiTenure')} fieldRef={setFieldRef('totalEmiTenure') as React.Ref<HTMLDivElement>}>
+          <Field t={t} label="Total EMI Tenure Before (Months)" required error={errorFor('totalEmiTenure')} fieldRef={setFieldRef('totalEmiTenure') as React.Ref<HTMLDivElement>}>
             {/* 2-digit cap — maxLength blocks typing a 3rd digit, and the
                 max clamp inside NumberField covers paste edge cases, so a
                 newly-typed value can never exceed the 60-month limit
@@ -2493,17 +2493,17 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
 
         {/* Row 3 of 3 — all 4 Booster fields (Amount Before, Interval
             Before, Amount After, Interval After), then the EMI Scheme &
-            Schedule Preview button right after Booster After Possession —
+            Schedule Preview button right after Booster After —
             the last field group in this section. 5 columns (was 4) to fit
             it in without pushing this to a 4th row. */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-          <Field t={t} label="Booster Amount Before Possession (₹)">
+          <Field t={t} label="Booster Amount Before (₹)">
             <AmountField t={t} isView={isView} placeholder="Enter amount" value={boosterAmountBeforePossession} onChange={setBoosterAmountBeforePossession} maxDigits={MAX_BOOSTER_AMOUNT_DIGITS} />
           </Field>
           <Field t={t} label="Booster Interval Before (Months)">
             <NumberField t={t} isView={isView} placeholder="e.g. 12" value={boosterIntervalBeforePossession} onChange={setBoosterIntervalBeforePossession} max={MAX_BOOSTER_INTERVAL_MONTHS} maxLength={2} />
           </Field>
-          <Field t={t} label="Booster Amount After Possession (₹)">
+          <Field t={t} label="Booster Amount After (₹)">
             <AmountField t={t} isView={isView} placeholder="Enter amount" value={boosterAmountAfterPossession} onChange={setBoosterAmountAfterPossession} maxDigits={MAX_BOOSTER_AMOUNT_DIGITS} />
           </Field>
           <Field t={t} label="Booster Interval After (Months)">

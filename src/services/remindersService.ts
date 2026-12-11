@@ -53,3 +53,7 @@ export const runRemindersNow = async (): Promise<RunSummary> =>
 
 export const fetchReminderLog = async (limit = 50): Promise<ReminderLogRow[]> =>
   (await axiosInstance.get('/reminders/log', { params: { limit } })).data.data;
+
+/** Client review — reminder emails sent to one customer (Payment Due follow-up history). */
+export const fetchCustomerRemindersSent = async (customerId: number | string): Promise<ReminderLogRow[]> =>
+  (await axiosInstance.get(`/payments/customer/${customerId}/reminders-sent`)).data.data ?? [];

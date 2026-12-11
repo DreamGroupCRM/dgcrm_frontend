@@ -229,6 +229,16 @@ const CustomerSchemePage: React.FC = () => {
           <SchemeSection heading="A) Before Possession" rows={scheme.summaryA} total={scheme.totalA} totalLabel="Total (A) — Before Possession" tone="A" />
           <SchemeSection heading="B) After Possession" rows={scheme.summaryB} total={scheme.totalB} totalLabel="Total (B) — After Possession" tone="B" />
           <TotalBand label="Grand Total (A + B)" value={scheme.grandTotal} tone="grand" />
+          {/* Client review — say when the scheme was changed. */}
+          {(scheme.versions ?? []).filter((v) => v.version_no > 1).map((v) => {
+            const [y, m] = v.effective_from.split('-').map(Number);
+            const month = new Date(y, (m || 1) - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+            return (
+              <div key={v.version_no} style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fef3c7', border: '1px dashed #f59e0b', color: '#92400e', fontSize: 12, fontWeight: 700 }}>
+                ⚑ Scheme changed — from {month} onwards the new scheme applies. Installments before that stay as they were.
+              </div>
+            );
+          })}
         </AccordionSection>
 
         <AccordionSection

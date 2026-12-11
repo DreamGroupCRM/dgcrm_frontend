@@ -22,10 +22,10 @@ const FIELD_LABELS: Record<string, string> = {
   flat_amount: 'Total Flat Cost', booking_amount: 'Booking Amount', booking_date: 'Booking Date',
   pay_after_booking: 'Remaining Booking Amount', pay_after_booking_date: 'Remaining Booking Date',
   possession_amount: 'Possession Amount', possession_date: 'Possession Date',
-  installment_amount: 'Monthly EMI (Before Possession)', installment_tenure: 'EMI Months (Before Possession)', installment_date: 'EMI Start Date',
-  installment_amount1: 'Monthly EMI (After Possession)', installment_tenure1: 'EMI Months (After Possession)',
-  annual_amount: 'Booster Before Possession', annual_amount_every_months: 'Booster Before Possession — every (months)',
-  annual_amount1: 'Booster After Possession', annual_amount2_every_months: 'Booster After Possession — every (months)',
+  installment_amount: 'Monthly EMI Before', installment_tenure: 'EMI Months Before', installment_date: 'EMI Start Date',
+  installment_amount1: 'Monthly EMI After', installment_tenure1: 'EMI Months After',
+  annual_amount: 'Booster Before', annual_amount_every_months: 'Booster Before — every (months)',
+  annual_amount1: 'Booster After', annual_amount2_every_months: 'Booster After — every (months)',
   customer_image: 'Customer Photo', aadhar_card: 'Aadhaar Card', pan_card: 'PAN Card',
   photo_url: 'Photo', aadhaar_card_img: 'Aadhaar Card', pan_card_img: 'PAN Card', residential_address: 'Address',
   assigned_to: 'Assigned To',
@@ -86,7 +86,7 @@ export function displayValue(v: unknown): string {
 const MONEY_KEY = /^(amount|maintenance|maintanance\d*)$|_(amount|amnt)\d*$/;
 const PAYMENT_TYPE_LABEL: Record<string, string> = {
   BookingAmount: 'Booking Amount', PayAfterbooking: 'Remaining Booking Amount', EMIAmount: 'EMI',
-  PossessionAmount: 'Possession Amount', AnnualAmount: 'Booster Before Possession', AnnualAmount1: 'Booster After Possession',
+  PossessionAmount: 'Possession Amount', AnnualAmount: 'Booster Before', AnnualAmount1: 'Booster After',
 };
 const isNumeric = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
 // For an amount, "500000" and the stored "500000.00" are the same value.

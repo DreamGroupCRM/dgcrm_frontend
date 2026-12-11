@@ -131,7 +131,18 @@ const SummaryTable: React.FC<{ t: Theme; accent: string; heading: string; rows: 
 // styling on top of the plain schedule row; the row's own date/label/amount
 // (from generateCustomerSchedule) always stay the source of truth for what
 // renders, matching by array position rather than a second network shape.
-const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[] }> = ({ t, accent, section, rows, total, totalLabel, gridRows }) => (
+// Client review — where a scheme change starts applying, a line in the
+// schedule says so ("Scheme changed here …"), keyed by the row index it
+// goes above.
+export type SchemeChangeMark = { text: string };
+const monthYear = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); return new Date(y, (m || 1) - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
+export function schemeChangeText(v: { version_no: number; effective_from: string; created_by_name?: string | null; created_at: string }): string {
+  const on = new Date(v.created_at);
+  const when = Number.isNaN(on.getTime()) ? '' : ` on ${on.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+  return `Scheme changed at this point — from ${monthYear(v.effective_from)} onwards the new scheme (V${v.version_no}) applies${v.created_by_name ? ` · changed by ${v.created_by_name}` : ''}${when}`;
+}
+
+const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; marks?: Map<number, SchemeChangeMark[]> }> = ({ t, accent, section, rows, total, totalLabel, gridRows, marks }) => (
   <div className="mb-5">
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
       <table className="csv-table csv-sched" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -154,7 +165,15 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
             const dueAmount = gridRows?.[i]?.due_amount;
             const partiallyCredited = !settled && typeof dueAmount === 'number' && dueAmount > 0 && dueAmount < r.amount;
             return (
-              <tr key={r.sr} style={{ borderTop: `1px solid ${t.divider}` }}>
+              <React.Fragment key={r.sr}>
+              {(marks?.get(i) ?? []).map((m, k) => (
+                <tr key={`m${k}`}>
+                  <td colSpan={gridRows ? 5 : 4} style={{ padding: '7px 12px', fontSize: 11.5, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderTop: '2px dashed #f59e0b' }}>
+                    ⚑ {m.text}
+                  </td>
+                </tr>
+              ))}
+              <tr style={{ borderTop: `1px solid ${t.divider}` }}>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textSecondary, textDecoration: settled ? 'line-through' : 'none' }}>{r.sr}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap', textDecoration: settled ? 'line-through' : 'none' }}>{formatDMY(r.date)}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, textDecoration: settled ? 'line-through' : 'none' }}>
@@ -185,6 +204,7 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
                 </td>
                 {gridRows && <td className="csv-status-col" style={{ padding: '7px 12px' }}><StatusChip row={gridRows[i]} /></td>}
               </tr>
+              </React.Fragment>
             );
           })}
         </tbody>
@@ -292,6 +312,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // Item 12: "your payment will be end as on" — the last dated row across
   // both schedule phases, i.e. whichever of scheduleB/scheduleA actually
   // has rows (scheduleB is the later phase when it exists at all).
+  // Client review — every change after the original scheme (V2, V3 …).
+  const schemeChanges = [...(data.versions ?? [])].filter((v) => v.version_no > 1).sort((a, b) => a.version_no - b.version_no);
+
   const finalScheduleRow = data.scheduleB.length > 0
     ? data.scheduleB[data.scheduleB.length - 1]
     : data.scheduleA[data.scheduleA.length - 1];
@@ -405,6 +428,11 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
           <div className="p-5 sm:p-6">
             <SummaryTable t={t} accent={accent} heading="A) Mode of Payment (Before Possession)" rows={data.summaryA} total={data.totalA} totalLabel="Total (A) (Before Possession)" />
             <SummaryTable t={t} accent={accent} heading="B) After Possession" rows={data.summaryB} total={data.totalB} totalLabel="Total (B) (After Possession)" />
+            {schemeChanges.map((v) => (
+              <div key={v.version_no} className="rounded-xl px-4 py-2.5 mb-3" style={{ background: '#fef3c7', border: '1px dashed #f59e0b', color: '#92400e', fontSize: 12, fontWeight: 700 }}>
+                ⚑ {schemeChangeText(v)}
+              </div>
+            ))}
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total Cost of Flat (A + B)</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>
@@ -426,10 +454,23 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
             {/* V_31.0 — same-date EMI + Booster shown as one row (display only). */}
             {(() => {
               const combinedA = combineEmiBooster(data.scheduleA, { renumber: true });
-              return <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession"
-                gridRows={gridRows ? combineAligned(gridRows.slice(0, data.scheduleA.length), combinedA.map, mergeGridRows) : undefined} />;
+              // Each scheme change goes above the first installment it applies to.
+              const marksA = new Map<number, SchemeChangeMark[]>();
+              const marksB = new Map<number, SchemeChangeMark[]>();
+              const firstFrom = (rows: CustomerScheduleRow[], from: string) => rows.findIndex((r) => r.amount !== 0 && !!r.date && r.date.slice(0, 10) >= from);
+              for (const v of schemeChanges) {
+                const add = (m: Map<number, SchemeChangeMark[]>, i: number) => m.set(i, [...(m.get(i) ?? []), { text: schemeChangeText(v) }]);
+                const ia = firstFrom(combinedA.rows, v.effective_from);
+                if (ia >= 0) { add(marksA, ia); continue; }
+                const ib = firstFrom(data.scheduleB, v.effective_from);
+                if (ib >= 0) add(marksB, ib);
+              }
+              return (<>
+                <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession" marks={marksA}
+                  gridRows={gridRows ? combineAligned(gridRows.slice(0, data.scheduleA.length), combinedA.map, mergeGridRows) : undefined} />
+                <ScheduleTable t={t} accent={accent} section="B" rows={data.scheduleB} total={data.totalB} totalLabel="(B) Total After Possession" gridRows={gridRows?.slice(data.scheduleA.length)} marks={marksB} />
+              </>);
             })()}
-            <ScheduleTable t={t} accent={accent} section="B" rows={data.scheduleB} total={data.totalB} totalLabel="(B) Total After Possession" gridRows={gridRows?.slice(data.scheduleA.length)} />
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total (A + B)</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>

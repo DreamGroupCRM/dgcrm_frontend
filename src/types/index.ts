@@ -683,6 +683,8 @@ export interface Customer {
   flat_total?                             : number | null;
   /** V_31.0 — Incomplete Customer (documents still missing). */
   is_incomplete?                          : boolean;
+  /** Client review — for an Incomplete Customer, what is still missing. */
+  missing_items?                          : string[];
   monthly_installment_date?               : string | null;
   /** V_26.0 — day of the month the EMI falls on (1–31). */
   installment_day?                        : number | null;

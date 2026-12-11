@@ -140,7 +140,10 @@ const Row: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, marginBottom: 24 }}>{children}</div>
 );
 
-export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => void; logoSrc?: string; variant?: ReceiptVariant }> = ({ data, onLogoLoad, logoSrc, variant = 'payment' }) => {
+/** UAT only — written across every receipt viewed or downloaded there. */
+export const UAT_RECEIPT_WATERMARK = 'This receipt is not original receipt it is Dummy';
+
+export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => void; logoSrc?: string; variant?: ReceiptVariant; dummy?: boolean }> = ({ data, onLogoLoad, logoSrc, variant = 'payment', dummy = false }) => {
   const f = receiptFields(data, variant);
   const cancelled = variant === 'cancelled';
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
@@ -149,7 +152,17 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
     ['BUILDING', f.building], ['FLAT NO.', f.flatNo], ['WING', f.wing], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType],
   ];
   return (
-    <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box' }}>
+    <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box', position: 'relative' }}>
+      {/* UAT test copy only (dummy): never on the live site. */}
+      {dummy && (
+        <div aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 5, display: 'flex', flexDirection: 'column', justifyContent: 'space-around', alignItems: 'center' }}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} style={{ transform: 'rotate(-18deg)', color: 'rgba(220, 38, 38, 0.22)', fontSize: 30, fontWeight: 800, fontFamily: VALUE_FONT, whiteSpace: 'nowrap', letterSpacing: 0.5 }}>
+              {UAT_RECEIPT_WATERMARK}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ border: `2.5px solid ${BLUE}`, boxSizing: 'border-box' }}>
         {/* ── Header: printed company block (left) + unit/EMI box (right) ── */}
         <div style={{ display: 'flex', borderBottom: `2.5px solid ${BLUE}` }}>

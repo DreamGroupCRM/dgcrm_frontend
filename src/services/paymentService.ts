@@ -143,8 +143,8 @@ export const PAYMENT_FOR_OPTIONS: { value: PaymentFor; label: string }[] = [
   { value: 'BookingAmount', label: 'Booking Amount' },
   { value: 'PossessionAmount', label: 'Possession Amount' },
   { value: 'PayAfterbooking', label: 'Remaining Booking Amount' },
-  { value: 'AnnualAmount', label: 'Booster Before Possession' },
-  { value: 'AnnualAmount1', label: 'Booster After Possession' },
+  { value: 'AnnualAmount', label: 'Booster Before' },
+  { value: 'AnnualAmount1', label: 'Booster After' },
 ];
 
 export const paymentForLabel = (value: string): string =>
@@ -469,6 +469,8 @@ export interface PaymentListFilters {
   date_from?: string;
   date_to?: string;
   bank_id?: string; // a bank id, or 'none' for "Not recorded"
+  /** Client review — Building Details column sort (whole list, server-side). */
+  sort?: 'building_asc' | 'building_desc';
 }
 /** GET /api/payments?page=&limit=&approval=&search=&... */
 export const fetchPaymentList = async (
@@ -488,6 +490,7 @@ export const fetchPaymentList = async (
   if (filters?.bank_id) params.bank_id = filters.bank_id;
   if (filters?.date_from) params.date_from = filters.date_from;
   if (filters?.date_to) params.date_to = filters.date_to;
+  if (filters?.sort) params.sort = filters.sort;
   const res = await axiosInstance.get('/payments', { params });
   return { success: res.data.success, rows: res.data.rows ?? [], total: res.data.total ?? 0 };
 };

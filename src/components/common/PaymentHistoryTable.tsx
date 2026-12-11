@@ -101,6 +101,28 @@ const typeLabel = (r: PaymentHistoryRow): string => {
   return paymentForLabel(r.payment_type as Parameters<typeof paymentForLabel>[0]);
 };
 
+// Client review — "EMI Before - 1", "EMI Before - 2", "Booster After - 1"…:
+// which installment of its kind a payment is for, by the installment
+// (Payment) date. Part payments of the same installment share the number.
+const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
+const installmentNumbers = (rows: PaymentHistoryRow[]): Map<string | number, number> => {
+  const dates = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const k = typeLabel(r);
+    if (!NUMBERED.has(k) || !r.inst_date) continue;
+    if (!dates.has(k)) dates.set(k, new Set());
+    dates.get(k)!.add(r.inst_date.slice(0, 10));
+  }
+  const rank = new Map<string, Map<string, number>>();
+  for (const [k, set] of dates) rank.set(k, new Map([...set].sort().map((d, i) => [d, i + 1])));
+  const out = new Map<string | number, number>();
+  for (const r of rows) {
+    const n = r.inst_date ? rank.get(typeLabel(r))?.get(r.inst_date.slice(0, 10)) : undefined;
+    if (n) out.set(r.id, n);
+  }
+  return out;
+};
+
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
   isDark?: boolean;
@@ -109,6 +131,7 @@ const PaymentHistoryTable: React.FC<{
   emptyText?: string;
 }> = ({ t, isDark, rows, renderActions, emptyText = 'No payment history found.' }) => {
   const td: React.CSSProperties = { padding: '9px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' };
+  const numbers = installmentNumbers(rows);
   return (
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
       <table className="master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
@@ -147,7 +170,7 @@ const PaymentHistoryTable: React.FC<{
                   {parts.map((p) => (
                     <span key={p.id} className="inline-flex items-center gap-1.5" style={{ whiteSpace: 'nowrap' }}>
                       <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5 }}>
-                        {typeLabel(p)}
+                        {typeLabel(p)}{numbers.has(p.id) ? ` - ${numbers.get(p.id)}` : ''}
                       </span>
                       {multi && <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>₹{(p.amount || 0).toLocaleString('en-IN')}</span>}
                     </span>

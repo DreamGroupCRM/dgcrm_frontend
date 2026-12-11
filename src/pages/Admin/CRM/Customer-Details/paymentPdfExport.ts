@@ -337,6 +337,8 @@ export async function exportPaymentReceiptPdf(data: PaymentReceipt, variant: 'pa
     import('react'),
     import('../../../../components/common/ReceiptSheet'),
   ]);
+  const { loadIsUat } = await import('../../../../utils/appEnv');
+  const dummy = await loadIsUat();
 
   // The capture is drawn by the browser itself (foreignObject mode), which
   // matches the on-screen popup exactly; that mode needs the logo embedded
@@ -364,7 +366,7 @@ export async function exportPaymentReceiptPdf(data: PaymentReceipt, variant: 'pa
     // Wait for the logo so it is in the capture.
     await new Promise<void>((resolve) => {
       const timer = window.setTimeout(resolve, 4000);
-      root.render(createElement(ReceiptSheet, { data, logoSrc, variant, onLogoLoad: () => { window.clearTimeout(timer); resolve(); } }));
+      root.render(createElement(ReceiptSheet, { data, logoSrc, variant, dummy, onLogoLoad: () => { window.clearTimeout(timer); resolve(); } }));
     });
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     const sheet = mount.firstElementChild as HTMLElement;

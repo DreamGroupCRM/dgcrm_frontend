@@ -38,7 +38,6 @@ import { AppTheme } from '../../../../styles/theme';
 import CustomerPaymentHistoryModal from '../../../../components/common/CustomerPaymentHistoryModal';
 import { DeleteRequestedTag } from '../../../../components/common/PaymentHistoryTable';
 import { useAppearanceTokens } from '../../../../styles/appearanceTokens';
-import StatCard from '../../../../components/masters/StatCard';
 import { useInfiniteScroll } from '../../../../hooks/useInfiniteScroll';
 import { RowActionMenu, useRowActionMenu } from '../../../../components/common/RowActionMenu';
 import { PaymentReceiptViewModal } from '../../../../components/common/PaymentReceiptViewModal';
@@ -88,7 +87,7 @@ const formatDMY = (iso: string | null | undefined): string => {
 // virtual due-item rows use for their own identical split.
 const PAYMENT_TYPE_LABEL: Record<string, string> = {
   BookingAmount: 'Booking Amount', PayAfterbooking: 'Remaining Booking Amount',
-  PossessionAmount: 'Possession Amount', AnnualAmount: 'Booster Before Possession', AnnualAmount1: 'Booster After Possession',
+  PossessionAmount: 'Possession Amount', AnnualAmount: 'Booster Before', AnnualAmount1: 'Booster After',
 };
 const paymentTypeLabel = (r: { payment_type: string; is_after_possession_emi: boolean }): string => {
   if (r.payment_type === 'EMIAmount') return r.is_after_possession_emi ? 'EMI After' : 'EMI Before';
@@ -118,12 +117,22 @@ const DATE_RANGE_OPTIONS: { value: string; label: string }[] = [
   { value: '', label: '--Select Range--' },
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
+  { value: 'this_month', label: 'This Month' },
   { value: 'last_week', label: 'Last Week' },
   { value: 'last_15_days', label: 'Last 15 Days' },
   { value: 'last_month', label: 'Last Month' },
   { value: 'last_financial_year', label: 'Last Financial Year' },
 ];
 
+
+// The element that scrolls this page (the app's main area, else the window).
+const scrollParentOf = (el: HTMLElement | null): HTMLElement | null => {
+  for (let n = el?.parentElement ?? null; n; n = n.parentElement) {
+    const oy = getComputedStyle(n).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return (document.scrollingElement as HTMLElement | null);
+};
 
 // Returns the [from, to] Received Date range for a Date Range preset.
 // last_month = the full previous calendar month (e.g. on 24 Sep: 1 Aug–31 Aug).
@@ -137,6 +146,8 @@ const dateRangeForPreset = (preset: string, today: Date = serverToday()): [strin
     case 'today': return [toYmd(today), toYmd(today)];
     case 'yesterday': { const t = new Date(y, m, d - 1); return [toYmd(t), toYmd(t)]; }
     case 'last_week': return [toYmd(new Date(y, m, d - 7)), toYmd(today)];
+    // Client review — 1st of the current month to today.
+    case 'this_month': return [toYmd(new Date(y, m, 1)), toYmd(today)];
     case 'last_15_days': return [toYmd(new Date(y, m, d - 15)), toYmd(today)];
     case 'last_month': return [toYmd(new Date(y, m - 1, 1)), toYmd(new Date(y, m, 0))];
     case 'last_financial_year': {
@@ -489,9 +500,13 @@ const PaymentReceivedPage: React.FC = () => {
   // been scrolled to is ever fetched. `requestSeq` drops any response that
   // arrives after the filters/view changed, so rows never mix. ──────────
   const requestSeq = useRef(0);
+  const tableCardRef = useRef<HTMLDivElement>(null);
+  const keepScroll = useRef<{ el: HTMLElement; top: number } | null>(null);
   const rowsRef = useRef<PaymentListRow[]>([]);
   rowsRef.current = rows;
-  const listFilters = useMemo(() => ({ ...appliedFilters, approval: approvalParam(approvalView) }), [appliedFilters, approvalView]);
+  // Client review — Building Details column sort (A→Z / Z→A / off), on the whole list.
+  const [buildingSort, setBuildingSort] = useState<'' | 'building_asc' | 'building_desc'>('');
+  const listFilters = useMemo(() => ({ ...appliedFilters, approval: approvalParam(approvalView), sort: buildingSort || undefined }), [appliedFilters, approvalView, buildingSort]);
 
   // Loads rows from the top. `count` is rounded up to whole batches so the
   // next scroll batch lines up with the server's page/limit offsets.
@@ -531,6 +546,10 @@ const PaymentReceivedPage: React.FC = () => {
     try {
       const res = await fetchPaymentList(loaded / PAYMENT_BATCH_SIZE + 1, PAYMENT_BATCH_SIZE, listFilters);
       if (seq !== requestSeq.current || !res.success) return;
+      // Client review — the screen must stay where the user is while the
+      // next rows are added below (restored after render if anything moved it).
+      const scroller = scrollParentOf(tableCardRef.current);
+      keepScroll.current = scroller ? { el: scroller, top: scroller.scrollTop } : null;
       setRows((prev) => {
         const seen = new Set(prev.map((r) => r.id));
         return [...prev, ...res.rows.filter((r) => !seen.has(r.id))];
@@ -542,6 +561,11 @@ const PaymentReceivedPage: React.FC = () => {
       if (seq === requestSeq.current) setLoadingMore(false);
     }
   }, [loadingMore, listFilters]);
+  useLayoutEffect(() => {
+    const k = keepScroll.current;
+    keepScroll.current = null;
+    if (k && k.el.scrollTop < k.top) k.el.scrollTop = k.top;
+  }, [rows]);
   const lazyLoadSentinelRef = useInfiniteScroll({
     hasMore: hasMoreRows, loading: loading || loadingMore, onLoadMore: loadMoreRows, itemCount: rows.length,
   });
@@ -602,6 +626,9 @@ const PaymentReceivedPage: React.FC = () => {
       search: prev.search,
     }));
   };
+
+  // Client review — how many panel filters are in force (shown on the Filters title).
+  const activeFilterCount = Object.entries(appliedFilters).filter(([k, v]) => k !== 'search' && v != null && v !== '' && !(k === 'date_to' && appliedFilters.date_from)).length;
 
   const handleResetFilters = () => {
     setDraftReceivedBy(''); setDraftProjectName(''); setDraftBuildingIds([]); setDraftPaymentCategory(''); setDraftWingName(''); setDraftFlatNo('');
@@ -798,16 +825,21 @@ const PaymentReceivedPage: React.FC = () => {
       {paths.isAdmin && (
         <AccordionSection theme={t} icon={<MdInsights size={17} color="#fff" />} title="Summary Totals" gradient="var(--brand-gradient)"
           open={summaryOpen} onToggle={() => toggleSection('summary')}>
+          {/* Client review — slimmer tiles so the table starts higher. */}
           <div className="pr-stat-grid grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <StatCard label="Total Flat Sold" value={rupee(receivedSummary?.total_flat_sold ?? 0)} icon={MdHomeWork} color="#2563eb"
-              bg="" loading={!receivedSummary && !receivedSummaryError}
-              surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
-            <StatCard label="Total Amount Received" value={rupee(receivedSummary?.total_amount_received ?? 0)} icon={MdPayments} color="#16a34a"
-              bg="" loading={!receivedSummary && !receivedSummaryError}
-              surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
-            <StatCard label="Total Pending Amount" value={rupee(receivedSummary?.total_pending_amount ?? 0)} icon={MdPendingActions} color="#dc2626"
-              bg="" loading={!receivedSummary && !receivedSummaryError}
-              surfaceBg={t.surfaceBg} surfaceBorder={t.surfaceBorder} textPrimary={t.textPrimary} textSecondary={t.textSecondary} />
+            {([
+              ['Total Flat Sold', receivedSummary?.total_flat_sold, MdHomeWork],
+              ['Total Amount Received', receivedSummary?.total_amount_received, MdPayments],
+              ['Total Pending Amount', receivedSummary?.total_pending_amount, MdPendingActions],
+            ] as const).map(([label, value, Icon]) => (
+              <div key={label} className="flex items-center gap-3 rounded-xl" style={{ background: 'var(--brand-gradient)', color: '#fff', padding: '10px 14px' }}>
+                <span className="flex items-center justify-center rounded-lg" style={{ width: 34, height: 34, background: 'rgba(255,255,255,0.16)', flexShrink: 0 }}><Icon size={18} /></span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.9 }}>{label}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{!receivedSummary && !receivedSummaryError ? '…' : rupee(value ?? 0)}</div>
+                </div>
+              </div>
+            ))}
           </div>
           {receivedSummaryError && (
             <div className="flex items-center gap-2 mt-3" style={{ fontSize: 12, color: '#dc2626' }}>
@@ -823,7 +855,7 @@ const PaymentReceivedPage: React.FC = () => {
       {/* ── Filter panel — Received By/Company/Project/Building/Wing/Flat in
           row 1, Mode/Date Range/From/To + action buttons in row 2 (exactly
           2 rows of 6 columns on xl, no Payment For field). ─────────────── */}
-      <AccordionSection theme={t} icon={<MdFilterAlt size={17} color="#fff" />} title="Filters" gradient="var(--brand-gradient)"
+      <AccordionSection theme={t} icon={<MdFilterAlt size={17} color="#fff" />} title={activeFilterCount > 0 ? `Filters · ${activeFilterCount} applied` : 'Filters'} gradient="var(--brand-gradient)"
         open={filtersOpen} onToggle={() => toggleSection('filters')}>
       <div className="pr-filter-card">
         <div className="pr-filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-3.5 mb-3.5">
@@ -893,6 +925,19 @@ const PaymentReceivedPage: React.FC = () => {
                 <MdClose size={15} />
               </button>
             )}
+          </div>
+          {/* Client review — one-click date ranges (same as the Date Range filter). */}
+          <div className="flex items-center gap-1 rounded-xl" role="group" aria-label="Quick date range" style={{ padding: 3, background: t.insetBg, border: `1px solid ${t.inputBorder}`, flexShrink: 0 }}>
+            {[['', 'All'], ['today', 'Today'], ['this_month', 'This Month'], ['last_month', 'Last Month']].map(([key, label]) => {
+              const active = draftDateRange === key && (key !== '' || (!appliedFilters.date_from && !appliedFilters.date_to));
+              return (
+                <button key={key || 'all'} type="button" aria-pressed={active} onClick={() => applyDateRangePreset(key)}
+                  style={{ padding: '5px 10px', borderRadius: 9, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: 'none',
+                    background: active ? 'var(--brand-gradient)' : 'transparent', color: active ? '#fff' : t.textPrimary }}>
+                  {label}
+                </button>
+              );
+            })}
           </div>
           <div className="pr-approval-views flex items-center justify-center gap-2" style={{ flex: 1, minWidth: 'max-content' }}>
             {APPROVAL_VIEWS.map((v) => {
@@ -984,7 +1029,7 @@ const PaymentReceivedPage: React.FC = () => {
         <RequestReviewModal t={t} isDark={isDark} row={reviewRow} onClose={() => setReviewRow(null)}
           onDecided={() => { deleteRequests.reload(); refreshAll(); }} />
       )}
-      <div className="pr-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: showRequests && paths.isAdmin ? 'none' : undefined }}>
+      <div ref={tableCardRef} className="pr-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: showRequests && paths.isAdmin ? 'none' : undefined }}>
         <div className="master-table-scroll">
           <table className="pr-table master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200 }}>
             <thead>
@@ -1002,7 +1047,21 @@ const PaymentReceivedPage: React.FC = () => {
                   <th key={h}
                     style={h === 'Actions'
                       ? { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: 64, minWidth: 64, maxWidth: 64 }
-                      : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>{h}</th>
+                      : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    {h === 'Building Details' ? (
+                      // Client review — sorts the whole list (server-side): A→Z, Z→A, then back to newest first.
+                      <button type="button" onClick={() => setBuildingSort((s) => (s === '' ? 'building_asc' : s === 'building_asc' ? 'building_desc' : ''))}
+                        title={buildingSort === 'building_asc' ? 'Sorted A → Z (click for Z → A)' : buildingSort === 'building_desc' ? 'Sorted Z → A (click to clear)' : 'Sort by building (A → Z)'}
+                        aria-label="Sort by Building Details"
+                        className="inline-flex items-center gap-1" style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                        {h}
+                        <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 0.6, fontSize: 9 }} aria-hidden="true">
+                          <span style={{ opacity: buildingSort === 'building_asc' ? 1 : 0.4 }}>▲</span>
+                          <span style={{ opacity: buildingSort === 'building_desc' ? 1 : 0.4 }}>▼</span>
+                        </span>
+                      </button>
+                    ) : h}
+                  </th>
                 ))}
               </tr>
             </thead>

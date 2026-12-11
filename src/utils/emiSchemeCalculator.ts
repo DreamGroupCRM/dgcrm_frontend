@@ -152,12 +152,12 @@ export function computeEmiScheme(inputs: EmiSchemeInputs): EmiSchemeResult {
   const summaryA: EmiSummaryRow[] = [
     { label: 'Booking Amount', amount: bookingAmount },
     { label: remainingLabel, amount: remainingBookingAmount },
-    { label: `${ordinal(1)} EMI's (${formatINR(monthlyEmiBeforePossession)} x ${tenure})`, amount: monthlyEmiBeforePossession * tenure },
+    { label: `EMI Before (${formatINR(monthlyEmiBeforePossession)} x ${tenure})`, amount: monthlyEmiBeforePossession * tenure },
     { label: `After every ${boosterIntervalBeforePossession} EMI's, additional Rs. ${formatINR(boosterAmountBeforePossession)} (x ${boosterOccBefore})`, amount: boosterAmountBeforePossession * boosterOccBefore },
     { label: 'At the time of possession (one-time payment)', amount: possessionAmount },
   ];
   const summaryB: EmiSummaryRow[] = [
-    { label: `${ordinal(2)} EMI's (${formatINR(monthlyEmiAfterPossession)} x ${afterCount} months)`, amount: emiOnlyTotalAfter },
+    { label: `EMI After (${formatINR(monthlyEmiAfterPossession)} x ${afterCount} months)`, amount: emiOnlyTotalAfter },
     { label: `After every ${boosterIntervalAfterPossession} EMI's, additional Rs. ${formatINR(boosterAmountAfterPossession)} (x ${boosterOccAfter})`, amount: boosterTotalAfter },
   ];
 

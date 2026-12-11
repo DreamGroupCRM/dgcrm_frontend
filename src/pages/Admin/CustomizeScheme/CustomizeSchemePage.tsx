@@ -589,12 +589,12 @@ const CustomizeSchemePage: React.FC = () => {
     const summaryA: SummaryRow[] = [
       { label: 'Booking Amount', amount: bookingAmount },
       { label: remainingLabel, amount: remainingBookingAmount },
-      { label: `${ordinal(1)} EMI's (${formatINR(monthlyEmiBeforePossession)} x ${tenure})`, amount: monthlyEmiBeforePossession * tenure },
+      { label: `EMI Before (${formatINR(monthlyEmiBeforePossession)} x ${tenure})`, amount: monthlyEmiBeforePossession * tenure },
       { label: `After every ${boosterIntervalBeforePossession} EMI's, additional Rs. ${formatINR(boosterAmountBeforePossession)} (x ${boosterOccBefore})`, amount: boosterAmountBeforePossession * boosterOccBefore },
       { label: 'At the time of possession (one-time payment)', amount: possessionAmount },
     ];
     const summaryB: SummaryRow[] = [
-      { label: `${ordinal(2)} EMI's (${formatINR(monthlyEmiAfterPossession)} x ${afterCount} months)`, amount: emiOnlyTotalAfter },
+      { label: `EMI After (${formatINR(monthlyEmiAfterPossession)} x ${afterCount} months)`, amount: emiOnlyTotalAfter },
       { label: `After every ${boosterIntervalAfterPossession} EMI's, additional Rs. ${formatINR(boosterAmountAfterPossession)} (x ${boosterOccAfter})`, amount: boosterTotalAfter },
     ];
 
@@ -780,38 +780,38 @@ const CustomizeSchemePage: React.FC = () => {
                 <SliderField t={t} accent={accent} label="Possession Amount (₹)" value={possessionAmount} onChange={setPossessionAmount} max={Math.max(totalCost, 100000)} step={10000} prefix="₹" noSlider />
               </div>
               <div className="grid gap-x-3 gap-y-3 mb-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))' }}>
-                <SliderField t={t} accent={accent} label="Monthly EMI Before Possession (₹)" value={monthlyEmiBeforePossession} onChange={setMonthlyEmiBeforePossession} max={300000} step={10000} prefix="₹" noSlider />
+                <SliderField t={t} accent={accent} label="Monthly EMI Before (₹)" value={monthlyEmiBeforePossession} onChange={setMonthlyEmiBeforePossession} max={300000} step={10000} prefix="₹" noSlider />
                 {/* Max 60 / 2-digit cap (V_23.0 item 2; was 99) — maxLength
                     blocks typing a 3rd digit, and the onChange clamp covers
                     paste/backspace-then-retype edge cases so the stored
                     value can never exceed 60, matching the real Customer
                     Add form's own MAX_EMI_TENURE_MONTHS. */}
-                <SliderField t={t} accent={accent} label="Total EMI Tenure Before Possession" value={totalEmiTenure}
+                <SliderField t={t} accent={accent} label="Total EMI Tenure Before" value={totalEmiTenure}
                   onChange={(v) => setTotalEmiTenure(Math.min(60, v))} max={60} step={1} suffix="months" noSlider maxLength={2} />
-                <SliderField t={t} accent={accent} label="Monthly EMI After Possession (₹)" value={monthlyEmiAfterPossession} onChange={setMonthlyEmiAfterPossession} max={300000} step={10000} prefix="₹" noSlider />
+                <SliderField t={t} accent={accent} label="Monthly EMI After (₹)" value={monthlyEmiAfterPossession} onChange={setMonthlyEmiAfterPossession} max={300000} step={10000} prefix="₹" noSlider />
                 {/* 7-digit cap (V_23.0 item 2) — the onChange clamp caps the
                     stored VALUE at 9,999,999; maxLength on the text input
                     isn't used here because this field is ₹-comma-formatted
                     (e.g. "10,00,000"), where a character-count cap would
                     stop short of 7 actual digits. */}
-                <SliderField t={t} accent={accent} label="Booster Amount Before Possession (₹)" value={boosterAmountBeforePossession}
+                <SliderField t={t} accent={accent} label="Booster Amount Before (₹)" value={boosterAmountBeforePossession}
                   onChange={(v) => setBoosterAmountBeforePossession(Math.min(9999999, v))} max={9999999} step={10000} prefix="₹" noSlider />
               </div>
               <div className="grid gap-x-3 gap-y-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))' }}>
                 {/* Under 60 / 2-digit cap (V_23.0 item 2; was 24) — same
                     reasoning as Total EMI Tenure above. */}
-                <SliderField t={t} accent={accent} label="Booster Interval Before Possession" value={boosterIntervalBeforePossession}
+                <SliderField t={t} accent={accent} label="Booster Interval Before" value={boosterIntervalBeforePossession}
                   onChange={(v) => setBoosterIntervalBeforePossession(Math.min(59, v))} max={59} step={1} suffix="months" noSlider maxLength={2} />
-                <SliderField t={t} accent={accent} label="Booster Amount After Possession (₹)" value={boosterAmountAfterPossession}
+                <SliderField t={t} accent={accent} label="Booster Amount After (₹)" value={boosterAmountAfterPossession}
                   onChange={(v) => setBoosterAmountAfterPossession(Math.min(9999999, v))} max={9999999} step={10000} prefix="₹" noSlider />
-                <SliderField t={t} accent={accent} label="Booster Interval After Possession" value={boosterIntervalAfterPossession}
+                <SliderField t={t} accent={accent} label="Booster Interval After" value={boosterIntervalAfterPossession}
                   onChange={(v) => setBoosterIntervalAfterPossession(Math.min(59, v))} max={59} step={1} suffix="months" noSlider maxLength={2} />
               </div>
 
               {costMismatch && (
                 <div className="flex items-center gap-2 rounded-xl px-3 py-2 mt-3" style={{ background: isDark ? 'rgba(234,88,12,0.12)' : '#fff7ed', color: '#c2410c', fontSize: 10 }}>
                   The scheme below totals {formatINR(computed.grandTotal)}, which doesn't match the Total Cost of Flat ({formatINR(totalCost)}) — adjust the values above until they match
-                  {monthlyEmiAfterPossession === 0 && computed.totalA < totalCost ? ' (Monthly EMI After Possession is still 0, so the after-possession balance has nowhere to go yet).' : '.'}
+                  {monthlyEmiAfterPossession === 0 && computed.totalA < totalCost ? ' (Monthly EMI After is still 0, so the after-possession balance has nowhere to go yet).' : '.'}
                 </div>
               )}
             </div>

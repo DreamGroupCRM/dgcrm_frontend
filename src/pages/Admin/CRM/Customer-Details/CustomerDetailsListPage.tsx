@@ -441,6 +441,37 @@ const CustomerCard: React.FC<{
   );
 };
 
+// Client review — hovering the "i" next to Incomplete lists, as bullets,
+// what this customer still needs before they become a normal customer.
+const IncompleteInfo: React.FC<{ missing?: string[] }> = ({ missing }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const show = () => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ left: Math.min(r.left, window.innerWidth - 290), top: r.bottom + 6 }); };
+  const hide = () => setPos(null);
+  const items = missing ?? [];
+  return (
+    <span ref={ref} tabIndex={0} aria-label={items.length ? `Still missing: ${items.join(', ')}` : 'About Incomplete Customer'}
+      onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
+      style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color: '#b45309', cursor: 'help' }}>
+      <MdInfoOutline size={15} />
+      {pos && createPortal(
+        <div role="tooltip" style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 9999, width: 280, background: '#1f2937', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 12, lineHeight: 1.45, boxShadow: '0 8px 24px rgba(0,0,0,0.25)', pointerEvents: 'none' }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>{items.length ? 'Still missing for this customer:' : 'Incomplete Customer'}</div>
+          {items.length > 0 ? (
+            <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc' }}>
+              {items.map((m) => <li key={m}>{m}</li>)}
+            </ul>
+          ) : (
+            <div>Saved before every document was uploaded.</div>
+          )}
+          <div style={{ marginTop: 6, opacity: 0.8, fontSize: 11 }}>No portal login yet — it is created and e-mailed automatically once all of these are in.</div>
+        </div>,
+        document.body,
+      )}
+    </span>
+  );
+};
+
 const CustomerDetailsListPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -1547,13 +1578,7 @@ const CustomerDetailsListPage: React.FC = () => {
                               Incomplete
                             </span>
                           )}
-                          {c.is_incomplete && (
-                            <span title="Incomplete Customer: saved before every document was uploaded. No customer portal login yet — it is created and e-mailed automatically once all documents are in."
-                              aria-label="About Incomplete Customer" tabIndex={0}
-                              style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color: '#b45309', cursor: 'help' }}>
-                              <MdInfoOutline size={15} />
-                            </span>
-                          )}
+                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (
                             <span key={r.id} className="ml-1.5" style={{ verticalAlign: 'middle' }}><RequestTag action={r.action} onClick={() => openReview(r)} /></span>
                           ))}

@@ -67,8 +67,8 @@ const PAYMENT_FOR_KEY_META: Record<PaymentForKey, { label: string; color: string
   BookingAmount: { label: 'Booking Amount', color: '#dc2626', icon: MdReceiptLong },
   PayAfterbooking: { label: 'Remaining Booking Amount', color: '#ea580c', icon: MdSchedule },
   PossessionAmount: { label: 'Possession Amount', color: '#7c3aed', icon: MdVpnKey },
-  AnnualAmount: { label: 'Booster Before Possession', color: '#16a34a', icon: MdStars },
-  AnnualAmount1: { label: 'Booster After Possession', color: '#0d9488', icon: MdWorkspacePremium },
+  AnnualAmount: { label: 'Booster Before', color: '#16a34a', icon: MdStars },
+  AnnualAmount1: { label: 'Booster After', color: '#0d9488', icon: MdWorkspacePremium },
 };
 
 const PaymentUpcomingPage: React.FC = () => {

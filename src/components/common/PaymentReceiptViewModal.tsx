@@ -11,6 +11,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { MdClose, MdDownload } from 'react-icons/md';
 import { PaymentReceipt } from '../../types/index';
 import { ReceiptSheet, RECEIPT_SHEET_WIDTH, ReceiptVariant } from './ReceiptSheet';
+import { useIsUat } from '../../utils/appEnv';
 import { viewportHeight } from '../../utils/appZoom';
 
 interface PaymentReceiptViewModalProps {
@@ -30,6 +31,7 @@ export const PaymentReceiptViewModal: React.FC<PaymentReceiptViewModalProps> = (
   const footRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [sheetHeight, setSheetHeight] = useState(0);
+  const isUat = useIsUat();
 
   useLayoutEffect(() => {
     const fit = () => {
@@ -68,7 +70,7 @@ export const PaymentReceiptViewModal: React.FC<PaymentReceiptViewModalProps> = (
               as the visible receipt — no gap, no scroll. */}
           <div style={{ width: RECEIPT_SHEET_WIDTH * scale, height: sheetHeight ? sheetHeight * scale : undefined, margin: '0 auto', overflow: 'hidden' }}>
             <div ref={sheetRef} style={{ width: RECEIPT_SHEET_WIDTH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-              <ReceiptSheet data={data} variant={variant} />
+              <ReceiptSheet data={data} variant={variant} dummy={isUat} />
             </div>
           </div>
         </div>

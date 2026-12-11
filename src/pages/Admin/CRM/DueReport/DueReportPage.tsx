@@ -36,6 +36,7 @@ import {
 import { fetchAllCustomerDetails } from '../../../../services/customerDetailsService';
 import { FetchBuildingList } from '../../../../services/buildingService';
 import { tasksService, Task } from '../../../../services/tasksService';
+import { fetchCustomerRemindersSent, ReminderLogRow } from '../../../../services/remindersService';
 import { Customer, PaymentFor, CollectPaymentPayload, Building } from '../../../../types/index';
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
 import { useNavigate } from 'react-router-dom';
@@ -251,10 +252,10 @@ const PAYMENT_FOR_UI_OPTIONS: PaymentForUiOption[] = [
   { key: 'booking', label: 'Booking Amount', value: 'BookingAmount' },
   { key: 'pay_after_booking', label: 'Remaining Booking Amount', value: 'PayAfterbooking' },
   { key: 'emi_before', label: 'EMI Before', value: 'EMIAmount' },
-  { key: 'booster_before', label: 'Booster Before Possession', value: 'AnnualAmount' },
+  { key: 'booster_before', label: 'Booster Before', value: 'AnnualAmount' },
   { key: 'possession', label: 'Possession Amount', value: 'PossessionAmount' },
   { key: 'emi_after', label: 'EMI After', value: 'EMIAmount' },
-  { key: 'booster_after', label: 'Booster After Possession', value: 'AnnualAmount1' },
+  { key: 'booster_after', label: 'Booster After', value: 'AnnualAmount1' },
   { key: 'extra_pay', label: 'Extra Pay', value: 'EMIAmount', isAdvance: true },
 ];
 const MODE_OF_PAYMENT_OPTIONS = ['Cash', 'Cheque', 'Online', 'Other'];
@@ -277,8 +278,8 @@ const PAYMENT_FOR_KEY_META: Record<PaymentFor, { label: string; color: string; i
   BookingAmount: { label: 'Booking Amount', color: '#dc2626', icon: MdReceiptLong },
   PayAfterbooking: { label: 'Remaining Booking Amount', color: '#ea580c', icon: MdSchedule },
   PossessionAmount: { label: 'Possession Amount', color: '#7c3aed', icon: MdVpnKey },
-  AnnualAmount: { label: 'Booster Before Possession', color: '#16a34a', icon: MdStars },
-  AnnualAmount1: { label: 'Booster After Possession', color: '#0d9488', icon: MdWorkspacePremium },
+  AnnualAmount: { label: 'Booster Before', color: '#16a34a', icon: MdStars },
+  AnnualAmount1: { label: 'Booster After', color: '#0d9488', icon: MdWorkspacePremium },
 };
 
 // V_26.0 — the order dues are shown in (cards, top boxes).
@@ -323,6 +324,12 @@ const STATUS_TEXT_COLORS: Record<DueStatus, string> = {
 // Follow-up History: entries grouped under the day they were logged
 // (dd/mm/yyyy), oldest day first and oldest entry first within a day —
 // read top to bottom like a chat log.
+// Reminder log's payment_for key → the words shown in follow-up history.
+const paymentForText = (k: string): string => ({
+  EMIAmount: 'EMI', BookingAmount: 'Booking Amount', PayAfterbooking: 'Remaining Booking Amount', PossessionAmount: 'Possession Amount',
+  AnnualAmount: 'Booster Before', AnnualAmount1: 'Booster After',
+} as Record<string, string>)[k] ?? k;
+
 const groupByDay = (tasks: Task[]): [string, Task[]][] => {
   const groups = new Map<string, Task[]>();
   for (const task of tasks) {
@@ -695,8 +702,23 @@ const DueReportPage: React.FC = () => {
     setHistoryTasks([]);
     setHistoryLoading(true);
     try {
-      const tasks = await tasksService.fetchTasks({ customer_id: target.customer_id });
-      setHistoryTasks([...tasks].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))));
+      // Client review — payment reminder emails sent to this customer show in
+      // the same history, on the day they went out (one entry per send).
+      const [tasks, reminders] = await Promise.all([
+        tasksService.fetchTasks({ customer_id: target.customer_id }),
+        fetchCustomerRemindersSent(target.customer_id).catch(() => [] as ReminderLogRow[]),
+      ]);
+      const sends = new Map<string, ReminderLogRow[]>();
+      for (const r of reminders.filter((x) => x.channel === 'email')) {
+        const k = `${r.sent_at}|${r.recipient ?? ''}`;
+        sends.set(k, [...(sends.get(k) ?? []), r]);
+      }
+      const reminderEntries = [...sends.values()].map((rs) => ({
+        id: `reminder-${rs[0].id}`,
+        description: `Payment reminder email sent${rs[0].recipient ? ` to ${rs[0].recipient}` : ''}:\n${rs.map((r) => `• ${paymentForText(r.payment_for)} ₹${Math.round(r.amount).toLocaleString('en-IN')} — ${r.kind === 'before' ? 'due on' : r.kind === 'due' ? 'due today' : 'overdue since'} ${formatDate(r.due_date)}`).join('\n')}`,
+        created_at: rs[0].sent_at, status: 'reminder', due_date: null, assigned_by_name: 'Payment Reminder',
+      }) as unknown as Task);
+      setHistoryTasks([...tasks, ...reminderEntries].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))));
     } catch {
       toast.error('Failed to load follow-up history.');
     } finally {
@@ -1956,6 +1978,7 @@ const DueReportPage: React.FC = () => {
                   </div>
                   {tasks.map((task) => {
                     const open = task.status === 'pending';
+                    const reminder = (task.status as string) === 'reminder';
                     return (
                       <div key={task.id} style={{ background: tone.tint, border: `1px solid ${tone.soft}`, borderLeft: `4px solid ${tone.solid}`, borderRadius: 12, padding: '9px 12px' }}>
                         <div className="flex items-center gap-2" style={{ fontSize: 10.5, marginBottom: 5 }}>
@@ -1965,16 +1988,18 @@ const DueReportPage: React.FC = () => {
                           <span className="inline-flex items-center gap-1" style={{ color: t.textSecondary, fontWeight: 600 }}>
                             <MdAccessTime size={12} /> {formatTime(task.created_at)}
                           </span>
-                          <span style={{ marginLeft: 'auto', padding: '2px 8px', borderRadius: 999, fontWeight: 700, color: '#fff', background: open ? '#16a34a' : task.status === 'superseded' ? '#6b7280' : '#475569' }}>
-                            {open ? 'Open' : task.status === 'superseded' ? 'Replaced' : 'Closed'}
+                          <span style={{ marginLeft: 'auto', padding: '2px 8px', borderRadius: 999, fontWeight: 700, color: '#fff', background: reminder ? '#7c3aed' : open ? '#16a34a' : task.status === 'superseded' ? '#6b7280' : '#475569' }}>
+                            {reminder ? 'Email sent' : open ? 'Open' : task.status === 'superseded' ? 'Replaced' : 'Closed'}
                           </span>
                         </div>
                         <div style={{ fontSize: 13, fontWeight: 600, color: t.textPrimary, whiteSpace: 'pre-wrap' }}>{task.description || <span style={{ color: t.textSecondary, fontWeight: 500 }}>(no note)</span>}</div>
+                        {!reminder && (
                         <div className="flex items-center gap-1.5 flex-wrap" style={{ marginTop: 7, fontSize: 10.5, fontWeight: 700 }}>
                           <span className="inline-flex items-center gap-1" style={{ padding: '2px 8px', borderRadius: 999, background: '#e0f2fe', color: '#0369a1' }}>
                             <MdEventAvailable size={12} /> Next follow-up: {task.due_date ? formatDate(task.due_date) : 'No date'}
                           </span>
                         </div>
+                        )}
                       </div>
                     );
                   })}

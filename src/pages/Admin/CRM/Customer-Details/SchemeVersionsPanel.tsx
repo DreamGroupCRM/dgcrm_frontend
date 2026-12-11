@@ -18,11 +18,11 @@ const PLAN_LINES: [string, (p: CustomerSchemeVersion['plan']) => string][] = [
   ['Total Cost of Flat', (p) => inr(p.flat_amount)],
   ['Booking Amount', (p) => `${inr(p.booking_amount)} on ${dmy(p.booking_date as string)}`],
   ['Remaining Booking', (p) => (Number(p.pay_after_booking ?? 0) > 0 ? `${inr(p.pay_after_booking)} on ${dmy(p.pay_after_booking_date as string)}` : '—')],
-  ['EMI Before Possession', (p) => `${inr(p.installment_amount)} × ${Number(p.installment_tenure ?? 0)} months from ${dmy(p.installment_date as string)}`],
-  ['Booster Before Possession', (p) => (Number(p.annual_amount ?? 0) > 0 ? `${inr(p.annual_amount)} every ${Number(p.annual_amount_every_months ?? 0)} EMIs` : '—')],
+  ['EMI Before', (p) => `${inr(p.installment_amount)} × ${Number(p.installment_tenure ?? 0)} months from ${dmy(p.installment_date as string)}`],
+  ['Booster Before', (p) => (Number(p.annual_amount ?? 0) > 0 ? `${inr(p.annual_amount)} every ${Number(p.annual_amount_every_months ?? 0)} EMIs` : '—')],
   ['Possession Amount', (p) => inr(p.possession_amount)],
-  ['EMI After Possession', (p) => inr(p.installment_amount1)],
-  ['Booster After Possession', (p) => (Number(p.annual_amount1 ?? 0) > 0 ? `${inr(p.annual_amount1)} every ${Number(p.annual_amount2_every_months ?? 0)} EMIs` : '—')],
+  ['EMI After', (p) => inr(p.installment_amount1)],
+  ['Booster After', (p) => (Number(p.annual_amount1 ?? 0) > 0 ? `${inr(p.annual_amount1)} every ${Number(p.annual_amount2_every_months ?? 0)} EMIs` : '—')],
 ];
 
 export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versions: CustomerSchemeVersion[]; onChangeScheme?: () => void }> = ({ t, isDark, versions, onChangeScheme }) => {
