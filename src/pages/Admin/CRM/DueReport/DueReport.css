@@ -160,6 +160,10 @@
   .due-report-form-grid > .due-report-customer {
     flex-grow: 1.4;
   }
+  /* Client review (#19) — room for the "× EMIs" box beside the amount. */
+  .due-report-form-grid > .due-report-amount {
+    flex-grow: 1.5;
+  }
   /* V_31.0 — Single / Multiple toggle: its own width. */
   .due-report-form-grid > .due-report-mode {
     flex: 0 0 auto;
