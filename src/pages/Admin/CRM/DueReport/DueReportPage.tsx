@@ -1180,6 +1180,8 @@ const DueReportPage: React.FC = () => {
   const multiTotal = multiKeys.reduce((sum, k) => sum + (Number(multiAmounts[k]) || 0), 0);
   const maxFor = (key: string): number | null => (apMaxByKey && key in apMaxByKey ? apMaxByKey[key] : null);
   const overMax = (key: string, v: string): boolean => { const m = maxFor(key); return m != null && Number(v) > m; };
+  // Client review — an amount above the most allowed can't be typed at all.
+  const clampToMax = (key: string, digits: string): string => { const m = maxFor(key); return m != null && digits !== '' && Number(digits) > m ? String(Math.floor(m)) : digits; };
   const validationChecks = useMemo(() => [
     { field: 'customer', message: 'Please select a customer.', failed: () => !apCustomerId },
     ...(apMode === 'single' ? [
@@ -1379,15 +1381,15 @@ const DueReportPage: React.FC = () => {
                 one entry (one receipt); see the checklist under this row. */}
             <div className="due-report-mode">
               <label style={fieldLabelStyle}>Payment Entry</label>
-              <div role="group" aria-label="Payment entry type" className="flex" style={{ height: 38, padding: 3, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 10 }}>
+              <div role="group" aria-label="Payment entry type" className="inline-flex" style={{ height: 38, padding: 3, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 10 }}>
                 {([['single', 'Single', MdCreditCard], ['multi', 'Multiple', MdGridView]] as const).map(([mode, label, Icon]) => {
                   const on = apMode === mode;
                   return (
                     <button key={mode} type="button" aria-pressed={on} onClick={() => switchApMode(mode)}
                       className="flex items-center gap-1.5"
-                      style={{ border: 'none', borderRadius: 7, padding: '0 11px', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                      style={{ border: 'none', borderRadius: 7, padding: '0 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
                         background: on ? t.surfaceBg : 'transparent', color: on ? '#4f46e5' : t.textSecondary, boxShadow: on ? '0 1px 2px rgba(16,32,48,0.18)' : 'none' }}>
-                      <Icon size={14} />{label}
+                      <Icon size={13} />{label}
                     </button>
                   );
                 })}
@@ -1435,24 +1437,28 @@ const DueReportPage: React.FC = () => {
               </select>
               {errorFor('payment_for') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('payment_for')}</p>}
             </div>
-            {apSelectedPaymentFor && (
-              <div ref={setFieldRef('amount')}>
-                <label style={fieldLabelStyle}>{apSelectedPaymentFor.label} (₹){apSuggestLoading ? ' (suggesting...)' : ''}</label>
-                <input type="text" inputMode="numeric" disabled={formLocked} value={formatAmountDisplay(apAmount)} onChange={(e) => setApAmount(e.target.value.replace(/[^\d]/g, ''))} placeholder="Enter amount"
-                  style={fieldInputStyle(!!errorFor('amount'))} />
-                {errorFor('amount') ? <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('amount')}</p>
-                  : apPaymentForKey && maxFor(apPaymentForKey) != null && (
-                    <p style={{ color: overMax(apPaymentForKey, apAmount) ? '#ef4444' : t.textSecondary, fontSize: 11, marginTop: 4, fontWeight: 600 }}>
-                      {overMax(apPaymentForKey, apAmount) ? 'More than is left — ' : ''}max {rupee(maxFor(apPaymentForKey) as number)}
-                    </p>
-                  )}
-              </div>
-            )}
+            {/* Client review — the Amount and Payment Date fields are always
+                there (empty until a Payment For is picked), so picking one
+                no longer pushes the other fields around; the most allowed
+                sits in the label line, and nothing above it can be typed. */}
+            <div ref={setFieldRef('amount')}>
+              <label style={{ ...fieldLabelStyle, display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={apSelectedPaymentFor ? `${apSelectedPaymentFor.label} amount` : undefined}>Amount (₹){apSuggestLoading ? ' …' : ''}</span>
+                {apPaymentForKey && maxFor(apPaymentForKey) != null && (
+                  <span style={{ color: t.textSecondary, fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap' }}>max {rupee(maxFor(apPaymentForKey) as number)}</span>
+                )}
+              </label>
+              <input type="text" inputMode="numeric" disabled={formLocked || !apSelectedPaymentFor} value={formatAmountDisplay(apAmount)}
+                onChange={(e) => setApAmount(clampToMax(apPaymentForKey, e.target.value.replace(/[^\d]/g, '')))}
+                placeholder={apSelectedPaymentFor ? 'Enter amount' : 'Select Payment For'}
+                style={formLocked || !apSelectedPaymentFor ? readOnlyInputStyle : fieldInputStyle(!!errorFor('amount'))} />
+              {errorFor('amount') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('amount')}</p>}
+            </div>
             {/* Extra Pay is its own payment (separate from EMIs), not tied to any
                 one installment — it has no Payment Date at all (takes
                 today's date via Received Date instead), so the field is
                 hidden rather than shown blank/disabled. */}
-            {apSelectedPaymentFor && !apSelectedPaymentFor.isAdvance && (
+            {!apSelectedPaymentFor?.isAdvance && (
               <div>
                 <label style={fieldLabelStyle}>Payment Date</label>
                 {/* Read-only — auto-filled from the suggested default date
@@ -1549,7 +1555,7 @@ const DueReportPage: React.FC = () => {
                         </label>
                         <input type="text" inputMode="numeric" aria-label={`${o.label} amount`} disabled={!checked} placeholder="₹ 0"
                           value={checked ? formatAmountDisplay(multiAmounts[o.key]) : ''}
-                          onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ''); setMultiAmounts((m) => ({ ...m, [o.key]: v })); }}
+                          onChange={(e) => { const v = clampToMax(o.key, e.target.value.replace(/[^\d]/g, '')); setMultiAmounts((m) => ({ ...m, [o.key]: v })); }}
                           style={{ ...fieldInputStyle(bad), width: 110, padding: '6px 9px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(checked ? {} : { background: t.insetBg, color: t.textSecondary, cursor: 'not-allowed' }) }} />
                         {checked && maxFor(o.key) != null && (
                           <span title={`Left on ${o.label}`} style={{ fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', color: over ? '#dc2626' : t.textSecondary }}>

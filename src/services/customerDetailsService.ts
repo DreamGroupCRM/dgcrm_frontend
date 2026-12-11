@@ -93,6 +93,7 @@ interface BackendShop { id: number | string; shop_no: string; area_sqft: number 
 export interface BackendCustomer {
   is_incomplete?: boolean | number;
   missing_items?: string[];
+  incomplete_since?: string | null;
   id: number | string;
   customer_code: string;
   name: string | null;
@@ -254,6 +255,7 @@ const mapCustomerRow = (bc: BackendCustomer): Customer => ({
   flat_total: bc.flat_amount != null ? Number(bc.flat_amount) : null,
   is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   missing_items: bc.missing_items,
+  incomplete_since: bc.incomplete_since ?? null,
   monthly_installment_date: nextMonthlyInstallmentDate(bc.installment_date),
   // V_26.0 — the EMI's own day of the month (the next date can be clamped to a shorter month).
   installment_day: bc.installment_date ? Number(String(bc.installment_date).slice(8, 10)) || null : null,
@@ -383,6 +385,8 @@ const mapTransactionToPaymentRecord = (t: BackendAmountTransaction): CustomerPay
   received_by: t.received_by ?? null,
   is_after_possession_emi: !!(t as { is_after_possession_emi?: boolean | number }).is_after_possession_emi,
   payment_group: (t as { payment_group?: string | null }).payment_group ?? null,
+  installment_no: (t as { installment_no?: number | null }).installment_no ?? null,
+  account_label: (t as { account_label?: string | null }).account_label ?? null,
 });
 
 // Text-field renames from this app's form-field names to the backend's
@@ -889,8 +893,9 @@ export const fetchCancelledReceipt = async (refundId: string): Promise<PaymentRe
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const toCancelledReceipt = ({ refund: r, customer, issuer }: { refund: any; customer: PaymentReceipt['customer']; issuer?: PaymentReceipt['issuer'] }): PaymentReceipt => {
+export const toCancelledReceipt = ({ refund: r, customer, issuer, watermark }: { refund: any; customer: PaymentReceipt['customer']; issuer?: PaymentReceipt['issuer']; watermark?: string | null }): PaymentReceipt => {
   return {
+    watermark: watermark ?? null,
     transaction: {
       id: String(r.id), receipt_number: r.receipt_number, payment_type: 'Refund' as PaymentReceipt['transaction']['payment_type'],
       amount: Number(r.refunded_amount), company: null, mode_of_payment: r.mode_of_payment,

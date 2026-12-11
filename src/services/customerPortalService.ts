@@ -121,6 +121,8 @@ export interface PortalPaymentRow {
   is_approved: boolean;
   created_at: string;
   payment_group?: string | null;
+  installment_no?: number | null;
+  account_label?: string | null;
   cheque_number?: string | null;
 }
 

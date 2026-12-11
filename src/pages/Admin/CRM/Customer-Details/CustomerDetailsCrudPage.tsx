@@ -1506,7 +1506,6 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
 
   const getFirstInvalid = () => validationChecks.find((c) => c.failed()) ?? null;
   const isFormValid = getFirstInvalid() === null;
-
   // Global validation error summary — validationChecks above already
   // re-evaluates every field fresh on every render (each `failed()` reads
   // live component state), so activeErrors is automatically just "whatever
@@ -2076,6 +2075,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     );
   }
 
+  // Client review — with only documents / details missing (the Incomplete
+  // Customer case), Create stays fully active so the user can go on to save
+  // an Incomplete Customer; it only greys out for other errors.
+  const onlyCompletionMissing = !isFormValid && (mode === 'add' || loadedIncomplete)
+    && validationChecks.filter((c) => c.failed()).every((c) => c.completion);
   return (
     <div className="cust-crud-page" style={{ fontFamily: t.fontFamily, paddingBottom: FOOTER_HEIGHT + 16, ...cssVars }}>
 
@@ -2620,7 +2624,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
               className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-sm font-bold text-white cust-btn-primary"
               style={{
                 opacity: saving ? 0.8 : 1,
-                background: !isFormValid && !saving ? '#9ca3af' : 'var(--brand-gradient)',
+                background: !isFormValid && !onlyCompletionMissing && !saving ? '#9ca3af' : 'var(--brand-gradient)',
                 cursor: saving ? 'not-allowed' : 'pointer',
               }}>
               <MdSave size={17} /> {saving ? 'Saving...' : reviewId ? (review ? 'Approve' : 'Loading…') : mode === 'edit' ? 'Update Customer' : 'Create Customer'}

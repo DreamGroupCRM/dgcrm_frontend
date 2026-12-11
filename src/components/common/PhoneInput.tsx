@@ -88,6 +88,8 @@ interface PhoneInputProps {
   placeholder?: string;
 }
 
+const maxDigits = (code: string) => ((code || '+91').trim() === '+91' ? 10 : 15);
+
 export const PhoneInput: React.FC<PhoneInputProps> = ({
   theme, disabled, code, onCodeChange, number, onNumberChange, icon, onAdd, placeholder = 'Enter number',
 }) => {
@@ -201,8 +203,10 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
         // ITU E.164 for any country; phoneNumberError (utils/
         // phoneValidation.ts) does the real per-country length check
         // against whichever flag is actually selected.
-        type="tel" placeholder={placeholder} value={number} disabled={disabled} maxLength={15}
-        onChange={(e) => onNumberChange(e.target.value.replace(/[^\d]/g, '').slice(0, 15))}
+        // Client review — an Indian (+91) mobile is exactly 10 digits, so no
+        // more can be typed; other countries keep the 15-digit limit.
+        type="tel" placeholder={placeholder} value={number} disabled={disabled} maxLength={maxDigits(code)}
+        onChange={(e) => onNumberChange(e.target.value.replace(/[^\d]/g, '').slice(0, maxDigits(code)))}
         style={{ border: 'none', outline: 'none', background: 'transparent', padding: '9px 0', width: '100%', minWidth: 50, color: theme.inputText, fontSize: 12, fontFamily: theme.fontFamily }}
       />
       {onAdd && !disabled && (

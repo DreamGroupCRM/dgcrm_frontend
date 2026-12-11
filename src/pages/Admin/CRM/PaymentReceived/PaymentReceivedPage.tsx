@@ -125,6 +125,12 @@ const DATE_RANGE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 
+// Keeps the previous filters object when nothing in it really changed.
+const sameFilters = <T extends object>(prev: T, next: T): T => {
+  const clean = (o: object) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').sort()));
+  return clean(prev) === clean(next) ? prev : next;
+};
+
 // The element that scrolls this page (the app's main area, else the window).
 const scrollParentOf = (el: HTMLElement | null): HTMLElement | null => {
   for (let n = el?.parentElement ?? null; n; n = n.parentElement) {
@@ -505,7 +511,7 @@ const PaymentReceivedPage: React.FC = () => {
   const rowsRef = useRef<PaymentListRow[]>([]);
   rowsRef.current = rows;
   // Client review — Building Details column sort (A→Z / Z→A / off), on the whole list.
-  const [buildingSort, setBuildingSort] = useState<'' | 'building_asc' | 'building_desc'>('');
+  const [buildingSort, setBuildingSort] = useState<'' | 'building_asc' | 'building_desc' | 'received_asc' | 'received_desc'>('');
   const listFilters = useMemo(() => ({ ...appliedFilters, approval: approvalParam(approvalView), sort: buildingSort || undefined }), [appliedFilters, approvalView, buildingSort]);
 
   // Loads rows from the top. `count` is rounded up to whole batches so the
@@ -610,9 +616,12 @@ const PaymentReceivedPage: React.FC = () => {
     });
   }, [rows]);
 
+  // Client review — no Filter button: any change in the panel applies at
+  // once (Reset still clears it). Same object back when nothing changed, so
+  // the list isn't fetched again for nothing.
   const handleFilter = () => {
     const flat = flatsInScope.find((f) => f.flat_no === draftFlatNo);
-    setAppliedFilters((prev) => ({
+    setAppliedFilters((prev) => sameFilters(prev, {
       received_by: draftReceivedBy || undefined,
       building_ids: draftBuildingIds.length ? draftBuildingIds.join(',') : undefined,
       payment_category: draftPaymentCategory || undefined,
@@ -626,6 +635,9 @@ const PaymentReceivedPage: React.FC = () => {
       search: prev.search,
     }));
   };
+  useEffect(() => { handleFilter(); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draftReceivedBy, draftBuildingIds, draftPaymentCategory, selectedWing?.id, draftFlatNo, flatsInScope, draftMode, draftCompany, draftBank, draftFromDate, draftToDate]);
 
   // Client review — how many panel filters are in force (shown on the Filters title).
   const activeFilterCount = Object.entries(appliedFilters).filter(([k, v]) => k !== 'search' && v != null && v !== '' && !(k === 'date_to' && appliedFilters.date_from)).length;
@@ -893,10 +905,6 @@ const PaymentReceivedPage: React.FC = () => {
             <DateInput t={t} value={draftToDate} min={receivedMinYmd} onChange={(v) => { setDraftToDate(v); setDraftDateRange(''); }} style={inputStyle} />
           </div>
           <div className="pr-filter-actions flex items-center gap-2 flex-wrap">
-            <button type="button" onClick={handleFilter}
-              style={{ ...actionBtnBase, background: 'var(--brand-gradient)', color: '#fff', border: 'none' }}>
-              <MdFilterAlt size={15} /> Filter
-            </button>
             <button type="button" onClick={handleResetFilters}
               style={{ ...actionBtnBase, background: 'var(--brand-gradient)', color: '#fff', border: 'none' }}>
               <MdClose size={15} /> Reset
@@ -1048,19 +1056,23 @@ const PaymentReceivedPage: React.FC = () => {
                     style={h === 'Actions'
                       ? { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: 64, minWidth: 64, maxWidth: 64 }
                       : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {h === 'Building Details' ? (
-                      // Client review — sorts the whole list (server-side): A→Z, Z→A, then back to newest first.
-                      <button type="button" onClick={() => setBuildingSort((s) => (s === '' ? 'building_asc' : s === 'building_asc' ? 'building_desc' : ''))}
-                        title={buildingSort === 'building_asc' ? 'Sorted A → Z (click for Z → A)' : buildingSort === 'building_desc' ? 'Sorted Z → A (click to clear)' : 'Sort by building (A → Z)'}
-                        aria-label="Sort by Building Details"
-                        className="inline-flex items-center gap-1" style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                        {h}
-                        <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 0.6, fontSize: 9 }} aria-hidden="true">
-                          <span style={{ opacity: buildingSort === 'building_asc' ? 1 : 0.4 }}>▲</span>
-                          <span style={{ opacity: buildingSort === 'building_desc' ? 1 : 0.4 }}>▼</span>
-                        </span>
-                      </button>
-                    ) : h}
+                    {h === 'Building Details' || h === 'Received Date' ? (() => {
+                      // Client review — sorts the whole list (server-side): ascending, descending, then back to newest first.
+                      const k = h === 'Building Details' ? 'building' : 'received';
+                      const asc = `${k}_asc` as const, desc = `${k}_desc` as const;
+                      return (
+                        <button type="button" onClick={() => setBuildingSort((s) => (s === asc ? desc : s === desc ? '' : asc))}
+                          title={buildingSort === asc ? 'Sorted ascending (click for descending)' : buildingSort === desc ? 'Sorted descending (click to clear)' : `Sort by ${h}`}
+                          aria-label={`Sort by ${h}`}
+                          className="inline-flex items-center gap-1" style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                          {h}
+                          <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 0.6, fontSize: 9 }} aria-hidden="true">
+                            <span style={{ opacity: buildingSort === asc ? 1 : 0.4 }}>▲</span>
+                            <span style={{ opacity: buildingSort === desc ? 1 : 0.4 }}>▼</span>
+                          </span>
+                        </button>
+                      );
+                    })() : h}
                   </th>
                 ))}
               </tr>

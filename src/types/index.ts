@@ -685,6 +685,8 @@ export interface Customer {
   is_incomplete?                          : boolean;
   /** Client review — for an Incomplete Customer, what is still missing. */
   missing_items?                          : string[];
+  /** Client review — when the customer became Incomplete. */
+  incomplete_since?                       : string | null;
   monthly_installment_date?               : string | null;
   /** V_26.0 — day of the month the EMI falls on (1–31). */
   installment_day?                        : number | null;
@@ -832,6 +834,9 @@ export interface CustomerPaymentRecord {
   // V_31.0 — part of a Multiple Payment (one receipt for several Payment
   // Types; deleted together). null = a single payment.
   payment_group?: string | null;
+  /** Client review — EMI Before-3 etc. (from the schedule) and the account (HDFC - XXXX1234). */
+  installment_no?: number | null;
+  account_label?: string | null;
 }
 
 export interface CustomerPaymentHistoryResponse {
@@ -1188,6 +1193,8 @@ export interface ReceiptIssuer {
 }
 
 export interface PaymentReceipt {
+  /** Client review — UAT only: watermark text from the server (null on live). */
+  watermark?: string | null;
   issuer?    : ReceiptIssuer | null;
   transaction: PaymentReceiptTransaction;
   customer   : PaymentReceiptCustomer;

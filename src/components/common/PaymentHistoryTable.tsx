@@ -10,7 +10,7 @@
 // look the same. Each caller supplies its own Actions (what an office user
 // may do differs from what a customer may do).
 import React from 'react';
-import { MdDeleteOutline, MdCheckCircle, MdHourglassEmpty } from 'react-icons/md';
+import { MdDeleteOutline, MdHourglassEmpty } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
@@ -35,6 +35,10 @@ export interface PaymentHistoryRow {
   delete_requested?: boolean;
   /** V_31.0 — set on each part of a Multiple Payment (one receipt). */
   payment_group?: string | null;
+  /** Client review — which installment of its kind, from the schedule (server). */
+  installment_no?: number | null;
+  /** Client review — the account credited, masked ("HDFC - XXXX1234"). */
+  account_label?: string | null;
 }
 
 // V_25.0 — the one mapping from a customer's payment record to a history
@@ -44,6 +48,7 @@ export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow
   is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
   delete_requested: p.delete_requested, payment_group: p.payment_group ?? null,
+  installment_no: p.installment_no ?? null, account_label: p.account_label ?? null,
 });
 
 /**
@@ -71,7 +76,8 @@ export const DeleteRequestedTag: React.FC = () => (
 
 // V_31.0 — no separate Cheque No. column: a cheque's number is shown with
 // its Payment Method ("Cheque · 543438").
-const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Received By'];
+// Client review — "Received By" replaced by the account the money went to.
+const HEADERS = ['Actions', 'Status', 'Receipt No.', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Account'];
 
 /**
  * V_31.0 — the parts of one Multiple Payment (same payment_group, one
@@ -101,27 +107,9 @@ const typeLabel = (r: PaymentHistoryRow): string => {
   return paymentForLabel(r.payment_type as Parameters<typeof paymentForLabel>[0]);
 };
 
-// Client review — "EMI Before - 1", "EMI Before - 2", "Booster After - 1"…:
-// which installment of its kind a payment is for, by the installment
-// (Payment) date. Part payments of the same installment share the number.
+// Client review — "EMI Before-3", "Booster After-1": the installment number
+// comes from the customer's schedule on the server (installment_no).
 const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
-const installmentNumbers = (rows: PaymentHistoryRow[]): Map<string | number, number> => {
-  const dates = new Map<string, Set<string>>();
-  for (const r of rows) {
-    const k = typeLabel(r);
-    if (!NUMBERED.has(k) || !r.inst_date) continue;
-    if (!dates.has(k)) dates.set(k, new Set());
-    dates.get(k)!.add(r.inst_date.slice(0, 10));
-  }
-  const rank = new Map<string, Map<string, number>>();
-  for (const [k, set] of dates) rank.set(k, new Map([...set].sort().map((d, i) => [d, i + 1])));
-  const out = new Map<string | number, number>();
-  for (const r of rows) {
-    const n = r.inst_date ? rank.get(typeLabel(r))?.get(r.inst_date.slice(0, 10)) : undefined;
-    if (n) out.set(r.id, n);
-  }
-  return out;
-};
 
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
@@ -131,7 +119,6 @@ const PaymentHistoryTable: React.FC<{
   emptyText?: string;
 }> = ({ t, isDark, rows, renderActions, emptyText = 'No payment history found.' }) => {
   const td: React.CSSProperties = { padding: '9px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' };
-  const numbers = installmentNumbers(rows);
   return (
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
       <table className="master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
@@ -154,9 +141,9 @@ const PaymentHistoryTable: React.FC<{
               <td style={{ padding: '8px 12px' }}>{renderActions(r)}</td>
               <td style={{ padding: '8px 12px' }}>
                 {r.is_approved ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: '#15803d', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    <MdCheckCircle size={12} /> Approved
-                  </span>
+                  // Client review — a small green dot instead of the "Approved" text.
+                  <span title="Approved" aria-label="Approved" role="img"
+                    style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#16a34a', boxShadow: '0 0 0 3px rgba(22,163,74,0.18)' }} />
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: '#b45309', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                     <MdHourglassEmpty size={12} /> UnApproved
@@ -170,7 +157,7 @@ const PaymentHistoryTable: React.FC<{
                   {parts.map((p) => (
                     <span key={p.id} className="inline-flex items-center gap-1.5" style={{ whiteSpace: 'nowrap' }}>
                       <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5 }}>
-                        {typeLabel(p)}{numbers.has(p.id) ? ` - ${numbers.get(p.id)}` : ''}
+                        {typeLabel(p)}{NUMBERED.has(typeLabel(p)) && p.installment_no ? `-${p.installment_no}` : ''}
                       </span>
                       {multi && <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>₹{(p.amount || 0).toLocaleString('en-IN')}</span>}
                     </span>
@@ -196,7 +183,7 @@ const PaymentHistoryTable: React.FC<{
                 </div>
               </td>
               <td style={td}>{r.company || '—'}</td>
-              <td style={td}>{r.received_by || '—'}</td>
+              <td style={{ ...td, color: r.account_label ? t.textPrimary : t.textSecondary }}>{r.account_label || '—'}</td>
             </tr>
             );
           })}

@@ -25,6 +25,8 @@ export function phoneNumberError(
   }
   if (!/^\d+$/.test(trimmed)) return 'Mobile number must contain digits only.';
   const code = (countryCode || '+91').trim();
+  // Client review — India: exactly 10 digits, starting 6–9 (same rule as the server).
+  if (code === '+91' && !/^[6-9]\d{9}$/.test(trimmed)) return 'Please enter a valid 10-digit Indian mobile number (starting with 6, 7, 8 or 9).';
   const parsed = parsePhoneNumberFromString(`${code}${trimmed}`);
   if (!parsed || !parsed.isValid()) {
     return `Please enter a valid mobile number for ${code}.`;

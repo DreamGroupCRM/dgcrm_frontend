@@ -331,6 +331,7 @@ export const fetchCustomerRemaining = async (customerId: string | number): Promi
 // PaymentReceipt the receipt sheet renders.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const mapPaymentReceiptData = (d: any): PaymentReceiptResponse['data'] => ({
+  watermark: d.watermark ?? null,
   transaction: mapReceiptTransaction(d.transaction as BackendAmountTransaction),
   customer: mapReceiptCustomer(d.customer as BackendReceiptCustomer),
   paid_emis: d.paid_emis,
@@ -470,7 +471,7 @@ export interface PaymentListFilters {
   date_to?: string;
   bank_id?: string; // a bank id, or 'none' for "Not recorded"
   /** Client review — Building Details column sort (whole list, server-side). */
-  sort?: 'building_asc' | 'building_desc';
+  sort?: 'building_asc' | 'building_desc' | 'received_asc' | 'received_desc';
 }
 /** GET /api/payments?page=&limit=&approval=&search=&... */
 export const fetchPaymentList = async (

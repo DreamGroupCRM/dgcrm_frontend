@@ -1579,6 +1579,11 @@ const CustomerDetailsListPage: React.FC = () => {
                             </span>
                           )}
                           {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
+                          {c.is_incomplete && c.incomplete_since && (
+                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: '#b45309', marginTop: 1 }}>
+                              Incomplete since {formatDate(c.incomplete_since)}
+                            </span>
+                          )}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (
                             <span key={r.id} className="ml-1.5" style={{ verticalAlign: 'middle' }}><RequestTag action={r.action} onClick={() => openReview(r)} /></span>
                           ))}

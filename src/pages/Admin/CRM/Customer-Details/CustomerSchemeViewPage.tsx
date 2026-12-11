@@ -139,7 +139,8 @@ const monthYear = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); 
 export function schemeChangeText(v: { version_no: number; effective_from: string; created_by_name?: string | null; created_at: string }): string {
   const on = new Date(v.created_at);
   const when = Number.isNaN(on.getTime()) ? '' : ` on ${on.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
-  return `Scheme changed at this point — from ${monthYear(v.effective_from)} onwards the new scheme (V${v.version_no}) applies${v.created_by_name ? ` · changed by ${v.created_by_name}` : ''}${when}`;
+  // Client's wording; no version number (the amounts already say what changed).
+  return `At This Point Scheme has been changed after this month — from ${monthYear(v.effective_from)} the new amounts apply${v.created_by_name ? ` · changed by ${v.created_by_name}` : ''}${when}`;
 }
 
 const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; marks?: Map<number, SchemeChangeMark[]> }> = ({ t, accent, section, rows, total, totalLabel, gridRows, marks }) => (
@@ -313,7 +314,28 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // both schedule phases, i.e. whichever of scheduleB/scheduleA actually
   // has rows (scheduleB is the later phase when it exists at all).
   // Client review — every change after the original scheme (V2, V3 …).
-  const schemeChanges = [...(data.versions ?? [])].filter((v) => v.version_no > 1).sort((a, b) => a.version_no - b.version_no);
+  // Several changes taking effect on the same day count as one change (the
+  // latest one is what applies).
+  const latestPerStart = (vs: NonNullable<typeof data.versions>) => vs.filter((v) => !vs.some((o) => o.effective_from === v.effective_from && o.version_no > v.version_no));
+  const schemeChanges = latestPerStart([...(data.versions ?? [])]).filter((v) => v.version_no > 1).sort((a, b) => a.version_no - b.version_no);
+  // Each scheme's period: from its start (the original from the first
+  // installment) up to the next change. "Due" is what the schedule in force
+  // asks in that period; "Paid" is what the due grid shows paid against it.
+  const allVersions = latestPerStart([...(data.versions ?? [])]).sort((a, b) => a.version_no - b.version_no);
+  const allRows = [...data.scheduleA, ...data.scheduleB];
+  const schemePeriods = allVersions.map((v, k) => {
+    const from = k === 0 ? '0000-00-00' : v.effective_from;
+    const to = allVersions[k + 1]?.effective_from ?? '9999-99-99';
+    const inPeriod = (d: string | null | undefined) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) < to;
+    const due = allRows.filter((r) => inPeriod(r.date)).reduce((s, r) => s + (r.amount || 0), 0);
+    const paid = (gridRows ?? []).filter((r) => inPeriod(r.date)).reduce((s, r) => s + Math.max(0, (r.amount || 0) - (r.due_amount || 0)), 0);
+    const prevMonth = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); const d = new Date(y, (m || 1) - 2, 1); return d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
+    const next = allVersions[k + 1]?.effective_from;
+    const label = k === 0
+      ? `Original scheme${next ? ` (up to ${prevMonth(next)})` : ''}`
+      : `${monthYear(v.effective_from)}${next ? ` – ${prevMonth(next)}` : ' onwards'}`;
+    return { from, label, emi: Number(v.plan.installment_amount ?? 0), due, paid };
+  });
 
   const finalScheduleRow = data.scheduleB.length > 0
     ? data.scheduleB[data.scheduleB.length - 1]
@@ -433,6 +455,33 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
                 ⚑ {schemeChangeText(v)}
               </div>
             ))}
+            {/* Client review — what each scheme asked for and how much has been
+                paid in its period (installments due from its start date up
+                to the next change). */}
+            {schemePeriods.length > 1 && (
+              <div className="mb-4" style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr className="master-table-header-gradient" style={{ background: t.insetBg }}>
+                      {['Scheme period', 'EMI Before', 'Installments due', 'Paid against this scheme', 'Still to pay'].map((h) => (
+                        <th key={h} style={{ textAlign: h === 'Scheme period' ? 'left' : 'right', padding: '8px 12px', fontSize: 10.5, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schemePeriods.map((p) => (
+                      <tr key={p.from} style={{ borderTop: `1px solid ${t.divider}` }}>
+                        <td style={{ padding: '8px 12px', color: t.textPrimary, fontWeight: 600 }}>{p.label}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{formatINR(p.emi)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{formatINR(p.due)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', color: '#15803d', fontWeight: 700 }}>{gridRows ? formatINR(p.paid) : '…'}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', color: '#b45309', fontWeight: 700 }}>{gridRows ? formatINR(p.due - p.paid) : '…'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total Cost of Flat (A + B)</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>
