@@ -1749,6 +1749,12 @@ const DueReportPage: React.FC = () => {
                                   className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
                                   <MdHistory size={15} />
                                 </button>
+                                {/* V_31.0 — this booking's full EMI Schedule (right after Payment History, as the client asked). */}
+                                <button type="button" title="EMI Schedule" aria-label={`EMI Schedule of ${g.customer_name}`}
+                                  onClick={() => setScheduleFor({ id: g.customer_id, name: g.customer_name, code: g.customer_code, unit: [g.building_name, wingLabel(g.wing_name), g.flat_no && `Flat ${g.flat_no}`].filter(Boolean).join(' · ') })}
+                                  className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
+                                  <MdCalendarMonth size={14} />
+                                </button>
                                 <button type="button" onClick={() => openFollowUp(target)}
                                   title={scheduled ? 'Change follow-up' : 'Schedule a follow-up'}
                                   className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
@@ -1757,12 +1763,6 @@ const DueReportPage: React.FC = () => {
                                 <button type="button" onClick={() => openFollowUpHistory(target)} title="Follow-up history"
                                   className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
                                   <MdForum size={13} />
-                                </button>
-                                {/* V_31.0 — this booking's full EMI Schedule. */}
-                                <button type="button" title="EMI Schedule" aria-label={`EMI Schedule of ${g.customer_name}`}
-                                  onClick={() => setScheduleFor({ id: g.customer_id, name: g.customer_name, code: g.customer_code, unit: [g.building_name, wingLabel(g.wing_name), g.flat_no && `Flat ${g.flat_no}`].filter(Boolean).join(' · ') })}
-                                  className="flex items-center justify-center rounded-lg flex-shrink-0" style={iconBtn}>
-                                  <MdCalendarMonth size={14} />
                                 </button>
                                 {scheduled?.due_date && (
                                   <span style={{ fontSize: 11, fontWeight: 700, color: isPast ? '#dc2626' : 'var(--brand-ink)', whiteSpace: 'nowrap' }}>
