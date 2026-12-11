@@ -25,7 +25,7 @@ const PLAN_LINES: [string, (p: CustomerSchemeVersion['plan']) => string][] = [
   ['Booster After', (p) => (Number(p.annual_amount1 ?? 0) > 0 ? `${inr(p.annual_amount1)} every ${Number(p.annual_amount2_every_months ?? 0)} EMIs` : '—')],
 ];
 
-export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versions: CustomerSchemeVersion[]; onChangeScheme?: () => void }> = ({ t, isDark, versions, onChangeScheme }) => {
+export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versions: CustomerSchemeVersion[]; onChangeScheme?: () => void; compact?: boolean }> = ({ t, isDark, versions, onChangeScheme, compact }) => {
   const [viewing, setViewing] = useState<CustomerSchemeVersion | null>(null);
   const changeBtn = onChangeScheme ? (
     <button type="button" onClick={onChangeScheme} className="inline-flex items-center gap-1.5 rounded-lg"
@@ -33,6 +33,18 @@ export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versi
       <MdEdit size={15} /> Change Scheme
     </button>
   ) : null;
+  // Client review — no version table: the EMI Scheme / Schedule below show
+  // each change and what was paid against each scheme. Only the Change
+  // Scheme action stays (Admin), and nothing at all for anyone else.
+  if (compact) {
+    if (!changeBtn) return null;
+    return (
+      <div className="flex items-center gap-2.5 rounded-2xl mb-5 px-5 py-3 flex-wrap" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
+        <span style={{ fontSize: 12, color: t.textSecondary, flex: '1 1 260px' }}>Changing the scheme keeps installments already due as they were; the EMI Scheme and Schedule below show where it changed and what was paid against each scheme.</span>
+        {changeBtn}
+      </div>
+    );
+  }
   // No change yet: still show the section, so it is clear where versions
   // will appear and how to make one.
   if (versions.length === 0) {

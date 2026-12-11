@@ -24,8 +24,11 @@ const rupee = (n: number | null | undefined): string => (n == null ? '—' : `�
 // Left column — the same four lines, in the same order, on every page.
 export const customerInfoItems = (c: {
   name: string; code?: string | null; mobile?: string | null; email?: string | null; address?: string | null;
+  /** Client review — the booking's Joint Owner, shown under the (Primary) name. */
+  joint?: string | null;
 }): HistoryInfoItem[] => [
-  { label: 'Name', value: `${c.name}${c.code ? ` (${c.code})` : ''}` },
+  { label: c.joint ? 'Primary Owner' : 'Name', value: `${c.name}${c.code ? ` (${c.code})` : ''}` },
+  ...(c.joint ? [{ label: 'Joint Owner', value: c.joint }] : []),
   { label: 'Mobile No.', value: c.mobile || '—' },
   { label: 'Email', value: c.email || '—' },
   { label: 'Address', value: c.address || '—' },

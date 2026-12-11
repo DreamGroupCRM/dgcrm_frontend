@@ -687,6 +687,8 @@ export interface Customer {
   missing_items?                          : string[];
   /** Client review — when the customer became Incomplete. */
   incomplete_since?                       : string | null;
+  /** Client review — set when the booking has a Joint Owner. */
+  joint_owner_name?                       : string | null;
   monthly_installment_date?               : string | null;
   /** V_26.0 — day of the month the EMI falls on (1–31). */
   installment_day?                        : number | null;
@@ -999,6 +1001,11 @@ export interface CustomerDetailFormValues {
 // Same fields as CustomerDetailFormValues, but every uploaded file comes
 // back as an already-hosted URL (or null) instead of a File object, since
 // nothing is re-uploaded just from viewing/loading the record.
+/** Client review — a booking's Joint Owner (login and customer work stay with the Primary). */
+export interface JointOwner {
+  name: string; country_code: string; mobile: string; email: string; aadhar: string; pan: string;
+}
+
 export interface CustomerFullDetail extends Omit<
   CustomerDetailFormValues,
   'customer_photo' | 'aadhar_photo' | 'pancard_photo' | 'application_form' | 'declaration_form' | 'allotment_letter'
@@ -1013,6 +1020,8 @@ export interface CustomerFullDetail extends Omit<
   allotment_letter_url: string | null;
   /** V_31.0 — saved before every document was provided. */
   is_incomplete?: boolean;
+  /** Client review — optional Joint Owner (this customer is the Primary Owner). */
+  joint_owner?: JointOwner | null;
   created_at : string;
   updated_at?: string;
   // Set only when the booking has been cancelled — reason and the documents
@@ -1169,6 +1178,8 @@ export interface PaymentReceiptTransaction {
 }
 
 export interface PaymentReceiptCustomer {
+  /** Client review — the Joint Owner, shown beside the Primary on the receipt. */
+  joint_owner_name?: string | null;
   id           : string;
   customer_code: string;
   customer_name: string;

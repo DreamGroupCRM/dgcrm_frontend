@@ -433,7 +433,7 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
           Change Scheme button (opens Edit customer — a scheme change there
           saves a new version). */}
       {!embedded && (from !== 'cancelled' || (data.versions?.length ?? 0) > 0) && (
-        <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions ?? []}
+        <SchemeVersionsPanel t={t} isDark={isDark} versions={data.versions ?? []} compact
           onChangeScheme={paths.isAdmin && from !== 'cancelled' ? () => navigate(`${paths.customerDetails}/edit/${id}`) : undefined} />
       )}
 

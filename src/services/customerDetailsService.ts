@@ -111,6 +111,8 @@ export interface BackendCustomer {
   alternate_contact_name: string | null;
   alternate_contact_country_code: string | null;
   alternate_contact_mobile: string | null;
+  joint_owner_name?: string | null; joint_owner_country_code?: string | null; joint_owner_mobile?: string | null;
+  joint_owner_email?: string | null; joint_owner_aadhar?: string | null; joint_owner_pan?: string | null;
   company_name: string | null;
   has_parking: boolean;
   parking_no: string | null;
@@ -255,6 +257,7 @@ const mapCustomerRow = (bc: BackendCustomer): Customer => ({
   flat_total: bc.flat_amount != null ? Number(bc.flat_amount) : null,
   is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   missing_items: bc.missing_items,
+  joint_owner_name: bc.joint_owner_name ?? null,
   incomplete_since: bc.incomplete_since ?? null,
   monthly_installment_date: nextMonthlyInstallmentDate(bc.installment_date),
   // V_26.0 — the EMI's own day of the month (the next date can be clamped to a shorter month).
@@ -291,6 +294,10 @@ const mapCancellation = (bc: BackendCustomer): CustomerFullDetail['cancellation'
 
 export const mapCustomerFullDetail = (bc: BackendCustomer): CustomerFullDetail => ({
   cancellation: mapCancellation(bc),
+  joint_owner: bc.joint_owner_name ? {
+    name: bc.joint_owner_name, country_code: bc.joint_owner_country_code || '+91', mobile: bc.joint_owner_mobile ?? '',
+    email: bc.joint_owner_email ?? '', aadhar: bc.joint_owner_aadhar ?? '', pan: bc.joint_owner_pan ?? '',
+  } : null,
   is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   id: String(bc.id),
   customer_code: bc.customer_code,

@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { createPortal } from 'react-dom';
+import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -1578,6 +1579,7 @@ const CustomerDetailsListPage: React.FC = () => {
                               Incomplete
                             </span>
                           )}
+                          <JointOwnerBadge name={c.joint_owner_name} />
                           {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
                           {c.is_incomplete && c.incomplete_since && (
                             <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: '#b45309', marginTop: 1 }}>
@@ -1710,6 +1712,8 @@ const CustomerDetailsListPage: React.FC = () => {
               customer={customerInfoItems({
                 name: infoModal.customer.customer_name, code: infoModal.customer.customer_code,
                 mobile: infoModal.customer.mobile_number, email: infoModal.customer.email, address: infoModal.customer.address,
+                joint: (infoModal.customer as { joint_owner?: { name: string } | null; joint_owner_name?: string | null }).joint_owner?.name
+                  ?? (infoModal.customer as { joint_owner_name?: string | null }).joint_owner_name ?? null,
               })}
               property={(() => {
                 const c = infoModal.customer;

@@ -43,6 +43,7 @@ import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../../constants';
 import { toLocalYmd, formatDate, resolveThumbUrl } from '../../../../utils';
 import CustomerEmiScheduleModal from '../../../../components/common/CustomerEmiScheduleModal';
+import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import { DataScope, setDataScope } from '../../../../utils/dataScope';
 import { employeeBackdateMinYmd, serverTodayYmd, serverYmdPlusDays } from '../../../../utils/serverTime';
 import { cssRect } from '../../../../utils/appZoom';
@@ -1011,6 +1012,8 @@ const DueReportPage: React.FC = () => {
   // The table shows the first 100 rows; scrolling near the bottom renders
   // the next 100 (see useInfiniteScroll), so a long list never renders all
   // at once. Any filter/search change starts again from the top 100. ─────
+  // Client review — Joint Owner names by customer, for the badge in the list.
+  const jointByCustomer = useMemo(() => new Map(customers.filter((c) => c.joint_owner_name).map((c) => [String(c.id), c.joint_owner_name as string])), [customers]);
   const [visibleCount, setVisibleCount] = useState(DUE_BATCH_SIZE);
   useEffect(() => { setVisibleCount(DUE_BATCH_SIZE); }, [apCustomerId, filterBuilding, filterEmployee, statusFilter, categoryFilter, globalSearch]);
   const pagedGroups = useMemo(() => groupedRows.slice(0, Math.min(visibleCount, groupedRows.length)), [groupedRows, visibleCount]);
@@ -1723,6 +1726,7 @@ const DueReportPage: React.FC = () => {
                             )}
                             <span>
                               <span style={{ fontWeight: 600 }}>{g.customer_name}</span>
+                              <JointOwnerBadge name={jointByCustomer.get(String(g.customer_id))} />
                               {g.customer_code && <span style={{ fontSize: 10.5, color: t.textSecondary }}> · {g.customer_code}</span>}
                             </span>
                           </span>

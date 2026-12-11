@@ -116,6 +116,7 @@ const mapReceiptCustomer = (c: BackendReceiptCustomer): PaymentReceiptCustomer =
   id: String(c.id),
   customer_code: c.customer_code,
   customer_name: [c.name, c.middle_name, c.last_name].filter(Boolean).join(' '),
+  joint_owner_name: (c as { joint_owner_name?: string | null }).joint_owner_name ?? null,
   mobile_number: c.mobile_number ?? '',
   email: c.email ?? '',
   address: c.address ?? '',

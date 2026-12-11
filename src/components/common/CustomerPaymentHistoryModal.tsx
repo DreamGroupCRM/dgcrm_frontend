@@ -72,7 +72,7 @@ const CustomerPaymentHistoryModal: React.FC<{
     <>
       <HistoryPopup t={t} vars={vars} onClose={onClose} loading={rows == null}
         title={`Payments History - Total Transaction (${sorted.length})`}
-        customer={customerInfoItems({ name: customerName, code: customerCode, mobile: full?.mobile_number, email: full?.email, address: full?.address })}
+        customer={customerInfoItems({ name: customerName, code: customerCode, mobile: full?.mobile_number, email: full?.email, address: full?.address, joint: full?.joint_owner?.name })}
         property={propertyInfoItems({
           project: full?.project_name, location: full?.location, building: full?.building_name, wing: full?.wing_name,
           unitType: full?.unit_type === 'shop' ? 'shop' : 'flat', unitNo: full?.unit_type === 'shop' ? full?.shop_no : full?.flat_no,

@@ -53,6 +53,7 @@ import { fetchEmployeeIdsWithArea } from '../../../../services/accessService';
 import { companyService } from '../../../../services/companyService';
 import { FetchBankAccount } from '../../../../services/bankAccountService';
 import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.lazy';
+import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import { Building, PaymentReceipt } from '../../../../types/index';
 import { showAlert, wingLabel } from '../../../../utils';
 import './PaymentReceived.css';
@@ -1148,6 +1149,7 @@ const PaymentReceivedPage: React.FC = () => {
                     <td style={{ padding: '10px 12px', fontSize: 12, color: t.textPrimary, whiteSpace: 'nowrap' }}>
                       <div className="flex items-center gap-1.5" style={{ fontWeight: 600 }}>
                         {r.customer_name || '—'}
+                        <JointOwnerBadge name={(r as { joint_owner_name?: string | null }).joint_owner_name} />
                         {/* Cancelled customer — not counted in the header totals. */}
                         {r.customer_cancelled && (
                           <span title="Booking cancelled — not counted in the totals above" aria-label="Booking cancelled"

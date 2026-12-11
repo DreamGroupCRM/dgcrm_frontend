@@ -425,9 +425,14 @@ const UserManagementPage: React.FC = () => {
                   const lockReason = isProtectedSuperAdmin
                     ? 'This account is protected'
                     : 'Not available for your own account';
-                  const linkedTo = booking ? `${booking.customer_name} (Customer${booking.customer_code ? ` · ${booking.customer_code}` : ''})`
-                    : row.linked_employee_name ? `${row.linked_employee_name} (Employee)`
-                    : row.linked_customer_name ? `${row.linked_customer_name} (Customer${(row.linked_customer_count ?? 0) > 1 ? ` · ${row.linked_customer_count} bookings` : ''})` : '—';
+                  // Client review — the person's name is already in the Name
+                  // column, so Linked To says only what it is linked to (and
+                  // a linked name only when it differs from the login's).
+                  const loginName = `${row.first_name} ${row.last_name || ''}`.trim().toLowerCase();
+                  const otherName = (n?: string | null) => (n && n.trim().toLowerCase() !== loginName ? `${n.trim()} · ` : '');
+                  const linkedTo = booking ? `${otherName(booking.customer_name)}Customer${booking.customer_code ? ` · ${booking.customer_code}` : ''}`
+                    : row.linked_employee_name ? `${otherName(row.linked_employee_name)}Employee`
+                    : row.linked_customer_name ? `${otherName(row.linked_customer_name)}Customer${(row.linked_customer_count ?? 0) > 1 ? ` · ${row.linked_customer_count} bookings` : ''}` : '—';
                   const blocked = isBlocked(row);
                   return (
                     <tr key={rowKey} style={{ borderTop: `1px solid ${t.divider}`, opacity: row.is_active ? 1 : 0.65 }}>

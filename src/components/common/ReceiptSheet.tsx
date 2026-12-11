@@ -106,7 +106,8 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
       : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
-    receivedFrom: `${customer.customer_name || ''}${customer.customer_code ? `  (${customer.customer_code})` : ''}`.trim(),
+    // Client review — both owners: "Primary & Joint (C001)".
+    receivedFrom: `${customer.customer_name || ''}${customer.joint_owner_name ? ` & ${customer.joint_owner_name}` : ''}${customer.customer_code ? `  (${customer.customer_code})` : ''}`.trim(),
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
     breakdown: isGroup ? group.map((it) => `${groupItemLabel(it)} ${amountText(Number(it.amount))}`).join(' + ') : '',
