@@ -41,7 +41,7 @@ import { Customer, PaymentFor, CollectPaymentPayload, Building } from '../../../
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../../constants';
-import { toLocalYmd, formatDate, resolveThumbUrl } from '../../../../utils';
+import { toLocalYmd, formatDate, resolveThumbUrl, unitShort } from '../../../../utils';
 import CustomerEmiScheduleModal from '../../../../components/common/CustomerEmiScheduleModal';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import { DataScope, setDataScope } from '../../../../utils/dataScope';
@@ -1776,7 +1776,7 @@ const DueReportPage: React.FC = () => {
                           <div className="master-cell-truncate" title={g.location || ''}>{g.location || '—'}</div>
                         </td>
                         <td style={{ padding: '4px 8px', fontSize: 11, color: t.textPrimary, whiteSpace: 'nowrap' }}>
-                          {[g.building_name, wingLabel(g.wing_name), g.flat_no ? `Flat ${g.flat_no}` : null].filter(Boolean).join(' · ') || '—'}
+                          {unitShort(g.building_name, g.wing_name, g.flat_no)}
                         </td>
                         <td style={{ padding: '4px 8px', fontSize: 11, color: t.textPrimary, whiteSpace: 'nowrap' }}>{g.mobile_number || '—'}</td>
                         {(showSplitAssign

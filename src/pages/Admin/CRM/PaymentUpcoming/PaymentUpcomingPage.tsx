@@ -42,7 +42,7 @@ import { fetchUpcomingAmount, fetchUpcomingListDetailed } from '../../../../serv
 import { PaymentForKey, UpcomingAmountData, UpcomingListDetailRow } from '../../../../types/paymentUpcoming';
 import './PaymentUpcoming.css';
 import { serverTodayYmd } from '../../../../utils/serverTime';
-import { formatDate, wingLabel } from '../../../../utils';
+import { formatDate, wingLabel, unitShort } from '../../../../utils';
 import DateInput from '../../../../components/common/DateInput';
 
 type Theme = AppTheme;
@@ -400,12 +400,8 @@ const PaymentUpcomingPage: React.FC = () => {
                       )}
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600 }}>{r.building_name || '—'}</div>
-                      {(r.wing_name || r.flat_no) && (
-                        <div style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 1 }}>
-                          {r.wing_name ? `${wingLabel(r.wing_name)}` : ''}{r.wing_name && r.flat_no ? ' - ' : ''}{r.flat_no ? `Flat ${r.flat_no}` : ''}
-                        </div>
-                      )}
+                      {/* Client review — "Aster - B/104". */}
+                      <span style={{ fontWeight: 600 }}>{unitShort(r.building_name, r.wing_name, r.flat_no)}</span>
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textPrimary }}>
                       <div>{r.email || '—'}</div>

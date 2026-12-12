@@ -420,3 +420,18 @@ export const getInitials = (name: string): string => {
 
 /** V_29.0 — "Wing 1" stays "Wing 1"; a bare "A" becomes "A Wing". */
 export const wingLabel = (w: string | null | undefined): string => (w ? (/\bwing\b/i.test(w) ? w : `${w} Wing`) : '');
+
+/** The wing without the word "Wing": "B wing" / "Bwing" / "Wing-B" → "B". */
+export const wingShort = (w: string | null | undefined): string =>
+  (w ?? '').replace(/wing/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–]+|[\s\-–]+$/g, '');
+
+/**
+ * Client review — a booking's unit in one short form for the payment tables:
+ * "Aster - B/104" (building - wing/flat); without a wing "Aster - 104".
+ */
+export const unitShort = (building: string | null | undefined, wing: string | null | undefined, flat: string | null | undefined): string => {
+  const w = wingShort(wing);
+  const f = (flat ?? '').trim();
+  const unit = w && f ? `${w}/${f}` : f || w;
+  return [(building ?? '').trim(), unit].filter(Boolean).join(' - ') || '—';
+};

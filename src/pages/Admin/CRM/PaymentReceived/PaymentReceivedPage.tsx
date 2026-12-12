@@ -56,7 +56,7 @@ import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.la
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import ReconcileModal from './ReconcileModal';
 import { Building, PaymentReceipt } from '../../../../types/index';
-import { showAlert, wingLabel } from '../../../../utils';
+import { showAlert, wingLabel, unitShort } from '../../../../utils';
 import './PaymentReceived.css';
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
 import { serverToday, toYmd, employeeReceivedMinYmd } from '../../../../utils/serverTime';
@@ -1198,13 +1198,14 @@ const PaymentReceivedPage: React.FC = () => {
                     </td>
                     <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' }}>
                       {(() => {
-                        // Tower / Wing may end with …; the flat (or shop) number always shows in full.
-                        const place = [r.building_name || '—', r.wing_name && wingLabel(r.wing_name)].filter(Boolean).join(' · ');
-                        const unit = [place, r.flat_no && `Flat ${r.flat_no}`].filter(Boolean).join(' · ');
+                        // Client review — "Aster - B/104". A long building name may end
+                        // with …; the wing/flat always shows in full.
+                        const unit = unitShort(r.building_name, r.wing_name, r.flat_no);
+                        const wf = unitShort('', r.wing_name, r.flat_no).replace(/^—$/, '');
                         return (
                           <span className="inline-flex items-center" title={unit} style={{ whiteSpace: 'nowrap' }}>
-                            <span className="pr-ellip" style={{ maxWidth: 92 }}>{place}</span>
-                            {r.flat_no && <span style={{ fontWeight: 600 }}>&nbsp;· Flat {r.flat_no}</span>}
+                            <span className="pr-ellip" style={{ maxWidth: 110 }}>{r.building_name || '—'}</span>
+                            {wf && <span style={{ fontWeight: 600 }}>&nbsp;- {wf}</span>}
                           </span>
                         );
                       })()}
