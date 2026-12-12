@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom';
 import { MdClose, MdCompareArrows, MdUploadFile, MdDownload } from 'react-icons/md';
 import { AppTheme } from '../../../../styles/theme';
 import { fetchPaymentList, PaymentListRow } from '../../../../services/paymentService';
-import { serverToday } from '../../../../utils/serverTime';
+import { serverToday, serverTodayYmd } from '../../../../utils/serverTime';
+import DateInput from '../../../../components/common/DateInput';
 import {
   ColumnKey, ColumnMap, ResultKind, ResultRow, RESULT_LABEL, SystemPayment,
   guessColumns, monthsRange, parseCsv, reconcile, toFileRows,
@@ -82,7 +83,10 @@ function csvOf(results: ResultRow[]): string {
 }
 
 export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onClose }) => {
-  const [months, setMonths] = useState(1);
+  // '1' … '12' = this month / last N months; 'custom' = the From / To dates below.
+  const [period, setPeriod] = useState('1');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [fileName, setFileName] = useState('');
   const [cells, setCells] = useState<unknown[][]>([]);
   const [reading, setReading] = useState(false);
@@ -98,7 +102,16 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const [from, to] = monthsRange(months, serverToday());
+  // The Received Date range checked; null while a custom range is incomplete or reversed.
+  const rangeOf = (p: string, cf: string, ct: string): [string, string] | null =>
+    p === 'custom' ? (cf && ct && cf <= ct ? [cf, ct] : null) : monthsRange(Number(p), serverToday());
+  const range = rangeOf(period, customFrom, customTo);
+  const [from, to] = range ?? ['', ''];
+  const changeRange = (p: string, cf: string, ct: string) => {
+    setPeriod(p); setCustomFrom(cf); setCustomTo(ct); setResults(null);
+    const r = rangeOf(p, cf, ct);
+    if (r && cells.length > 1) compare(cells, r);
+  };
 
   // Client review — no column picking: the columns are found from the
   // file's header row, and the check runs as soon as a file is chosen (and
@@ -120,10 +133,11 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
     }
     if (rows.length < 2) { setError('The file has no rows under the column names.'); return; }
     setCells(rows);
-    compare(rows, months);
+    if (range) compare(rows, range);
+    else setError('Choose the From and To dates to check.');
   };
 
-  const compare = async (rows: unknown[][], monthsToCheck: number) => {
+  const compare = async (rows: unknown[][], [rangeFrom, rangeTo]: [string, string]) => {
     const map: ColumnMap = guessColumns((rows[0] ?? []).map((c) => String(c ?? '')));
     const missing = COLUMNS.filter((c) => c.required && map[c.key] < 0).map((c) => c.label);
     if (missing.length) {
@@ -131,7 +145,6 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
       setError(`Could not find the ${missing.join(', ')} column${missing.length > 1 ? 's' : ''} in the first row of the file. Name the columns Flat, Customer Name, Amount and Date (any order), or start from the sample file.`);
       return;
     }
-    const [rangeFrom, rangeTo] = monthsRange(monthsToCheck, serverToday());
     setComparing(true); setError(''); setResults(null);
     try {
       const system: PaymentListRow[] = [];
@@ -206,11 +219,25 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
         <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label style={label} htmlFor="rec-months">Months to check</label>
-              <select id="rec-months" value={months} onChange={(e) => { const m = Number(e.target.value); setMonths(m); setResults(null); if (cells.length > 1) compare(cells, m); }} style={input}>
-                {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{m === 1 ? 'This month' : `Last ${m} months`}</option>)}
+              <label style={label} htmlFor="rec-months">Period to check</label>
+              <select id="rec-months" value={period} onChange={(e) => changeRange(e.target.value, customFrom, customTo)} style={input}>
+                {MONTH_OPTIONS.map((m) => <option key={m} value={String(m)}>{m === 1 ? 'This month' : `Last ${m} months`}</option>)}
+                <option value="custom">Custom dates</option>
               </select>
-              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>{dmy(from)} to {dmy(to)} (Received Date)</div>
+              {/* Client review — any From / To range (Received Date), not only whole months. */}
+              {period === 'custom' && (
+                <div className="grid grid-cols-2 gap-2" style={{ marginTop: 6 }}>
+                  <div>
+                    <label style={{ ...label, fontSize: 10 }} htmlFor="rec-from">From</label>
+                    <DateInput t={t} id="rec-from" value={customFrom} max={customTo || serverTodayYmd()} onChange={(v) => changeRange('custom', v, customTo)} style={input} />
+                  </div>
+                  <div>
+                    <label style={{ ...label, fontSize: 10 }} htmlFor="rec-to">To</label>
+                    <DateInput t={t} id="rec-to" value={customTo} min={customFrom || undefined} max={serverTodayYmd()} onChange={(v) => changeRange('custom', customFrom, v)} style={input} />
+                  </div>
+                </div>
+              )}
+              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>{range ? `${dmy(from)} to ${dmy(to)} (Received Date)` : 'Choose From and To (Received Date)'}</div>
             </div>
             <div className="sm:col-span-2">
               <label style={label} htmlFor="rec-file">CSV or Excel file</label>

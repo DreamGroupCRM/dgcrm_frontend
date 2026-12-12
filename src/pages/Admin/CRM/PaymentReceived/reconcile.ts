@@ -213,7 +213,7 @@ export function reconcile(fileRows: FileRow[], system: SystemPayment[]): ResultR
     }
     const booking = system.filter((p) => sameFlat(f.flat, p.flat) && (sameName(f.name, p.customer_name) || sameName(f.name, p.joint_owner_name)));
     if (booking.length === 0) {
-      out.push({ kind: 'customer_not_found', file: f, note: 'No DGCRM payment in these months for this flat and name.' });
+      out.push({ kind: 'customer_not_found', file: f, note: 'No DGCRM payment in this period for this flat and name.' });
       continue;
     }
     const open = booking.filter((p) => !used.has(p.id));
