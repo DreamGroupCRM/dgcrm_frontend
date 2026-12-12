@@ -444,7 +444,7 @@ const CustomerCard: React.FC<{
 
 // Client review — hovering the "i" next to Incomplete lists, as bullets,
 // what this customer still needs before they become a normal customer.
-const IncompleteInfo: React.FC<{ missing?: string[] }> = ({ missing }) => {
+const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ missing, color = '#b45309' }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const show = () => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ left: Math.min(r.left, window.innerWidth - 290), top: r.bottom + 6 }); };
@@ -453,7 +453,7 @@ const IncompleteInfo: React.FC<{ missing?: string[] }> = ({ missing }) => {
   return (
     <span ref={ref} tabIndex={0} aria-label={items.length ? `Still missing: ${items.join(', ')}` : 'About Incomplete Customer'}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
-      style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color: '#b45309', cursor: 'help' }}>
+      style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color, cursor: 'help' }}>
       <MdInfoOutline size={15} />
       {pos && createPortal(
         <div role="tooltip" style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 9999, width: 280, background: '#1f2937', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 12, lineHeight: 1.45, boxShadow: '0 8px 24px rgba(0,0,0,0.25)', pointerEvents: 'none' }}>
@@ -1574,15 +1574,17 @@ const CustomerDetailsListPage: React.FC = () => {
                           {c.customer_name}
                           {/* V_31.0 — saved before every document was in. */}
                           {c.is_incomplete && (
+                            // Client review — bright amber with dark text, so it stays clear on
+                            // the amber-tinted row in both themes (it looked black in dark mode).
                             <span className="inline-flex items-center rounded-full px-2 ml-1.5"
-                              style={{ background: '#b45309', color: '#fff', fontSize: 9.5, fontWeight: 700, lineHeight: '16px', verticalAlign: 'middle' }}>
+                              style={{ background: '#f59e0b', color: '#1f1300', fontSize: 9.5, fontWeight: 800, lineHeight: '16px', verticalAlign: 'middle' }}>
                               Incomplete
                             </span>
                           )}
                           <JointOwnerBadge name={c.joint_owner_name} />
-                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
+                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} color={isDark ? '#fbbf24' : '#b45309'} />}
                           {c.is_incomplete && c.incomplete_since && (
-                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: '#b45309', marginTop: 1 }}>
+                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#fbbf24' : '#b45309', marginTop: 1 }}>
                               Incomplete since {formatDate(c.incomplete_since)}
                             </span>
                           )}
