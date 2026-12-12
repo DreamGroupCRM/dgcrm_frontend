@@ -85,7 +85,6 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
   const [months, setMonths] = useState(1);
   const [fileName, setFileName] = useState('');
   const [cells, setCells] = useState<unknown[][]>([]);
-  const [map, setMap] = useState<ColumnMap | null>(null);
   const [reading, setReading] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [error, setError] = useState('');
@@ -99,39 +98,50 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const header = useMemo(() => (cells[0] ?? []).map((c) => String(c ?? '').trim()), [cells]);
   const [from, to] = monthsRange(months, serverToday());
-  const missingColumns = map ? COLUMNS.filter((c) => c.required && map[c.key] < 0).map((c) => c.label) : [];
 
+  // Client review — no column picking: the columns are found from the
+  // file's header row, and the check runs as soon as a file is chosen (and
+  // again when the months change). A file without a needed column gets one
+  // plain message naming it, plus a sample file to copy.
   const onFile = async (file: File | undefined) => {
-    setResults(null); setError(''); setCells([]); setMap(null); setFileName(file?.name ?? '');
+    setResults(null); setError(''); setCells([]); setFileName(file?.name ?? '');
     if (!file) return;
     if (!/\.(csv|xlsx)$/i.test(file.name)) { setError('Please choose a .csv or .xlsx file.'); return; }
     setReading(true);
+    let rows: unknown[][] = [];
     try {
-      const rows = await readFile(file);
-      if (rows.length < 2) { setError('The file has no rows under the header.'); return; }
-      setCells(rows);
-      setMap(guessColumns(rows[0].map((c) => String(c ?? ''))));
+      rows = await readFile(file);
     } catch {
       setError('Could not read this file. Save it as .csv or .xlsx and try again.');
+      return;
     } finally {
       setReading(false);
     }
+    if (rows.length < 2) { setError('The file has no rows under the column names.'); return; }
+    setCells(rows);
+    compare(rows, months);
   };
 
-  const compare = async () => {
-    if (!map || missingColumns.length) return;
+  const compare = async (rows: unknown[][], monthsToCheck: number) => {
+    const map: ColumnMap = guessColumns((rows[0] ?? []).map((c) => String(c ?? '')));
+    const missing = COLUMNS.filter((c) => c.required && map[c.key] < 0).map((c) => c.label);
+    if (missing.length) {
+      setResults(null);
+      setError(`Could not find the ${missing.join(', ')} column${missing.length > 1 ? 's' : ''} in the first row of the file. Name the columns Flat, Customer Name, Amount and Date (any order), or start from the sample file.`);
+      return;
+    }
+    const [rangeFrom, rangeTo] = monthsRange(monthsToCheck, serverToday());
     setComparing(true); setError(''); setResults(null);
     try {
       const system: PaymentListRow[] = [];
       for (let page = 1; page <= 200; page++) {
-        const res = await fetchPaymentList(page, 500, { date_from: from, date_to: to });
+        const res = await fetchPaymentList(page, 500, { date_from: rangeFrom, date_to: rangeTo });
         system.push(...res.rows);
         if (res.rows.length < 500 || system.length >= res.total) break;
       }
-      const all = toFileRows(cells.slice(1), map);
-      const inRange = all.filter((r) => !r.date || (r.date >= from && r.date <= to));
+      const all = toFileRows(rows.slice(1), map);
+      const inRange = all.filter((r) => !r.date || (r.date >= rangeFrom && r.date <= rangeTo));
       setOutside(all.length - inRange.length);
       setResults(reconcile(inRange, system.map(toSystem)));
       setShow('issues');
@@ -163,6 +173,15 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
     URL.revokeObjectURL(a.href);
   };
 
+  const downloadSample = () => {
+    const sample = 'Date,Flat,Customer Name,Amount,UTR / Cheque No\r\n05/12/2026,308,Test Kumar,15000,HDFC0001234\r\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + sample], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'reconciliation_sample.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   const label: React.CSSProperties = { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: t.textSecondary, marginBottom: 4, display: 'block' };
   const input: React.CSSProperties = { width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, color: t.inputText, borderRadius: 10, padding: '8px 10px', fontSize: 12, outline: 'none' };
   const th: React.CSSProperties = { padding: '8px 10px', fontSize: 11, fontWeight: 800, color: '#fff', textAlign: 'left', whiteSpace: 'nowrap', background: 'var(--brand-ink, #0f766e)' };
@@ -188,7 +207,7 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label style={label} htmlFor="rec-months">Months to check</label>
-              <select id="rec-months" value={months} onChange={(e) => { setMonths(Number(e.target.value)); setResults(null); }} style={input}>
+              <select id="rec-months" value={months} onChange={(e) => { const m = Number(e.target.value); setMonths(m); setResults(null); if (cells.length > 1) compare(cells, m); }} style={input}>
                 {MONTH_OPTIONS.map((m) => <option key={m} value={m}>{m === 1 ? 'This month' : `Last ${m} months`}</option>)}
               </select>
               <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>{dmy(from)} to {dmy(to)} (Received Date)</div>
@@ -197,39 +216,15 @@ export const ReconcileModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({
               <label style={label} htmlFor="rec-file">CSV or Excel file</label>
               <label htmlFor="rec-file" className="flex items-center gap-2" style={{ ...input, cursor: 'pointer' }}>
                 <MdUploadFile size={16} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{reading ? 'Reading…' : fileName || 'Choose a .csv or .xlsx file (first row = column names)'}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{reading ? 'Reading…' : comparing ? 'Comparing…' : fileName || 'Choose a .csv or .xlsx file'}</span>
               </label>
               <input id="rec-file" type="file" accept=".csv,.xlsx" style={{ display: 'none' }} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>
+                Needs columns Flat, Customer Name, Amount and Date (UTR / Cheque optional).{' '}
+                <button type="button" onClick={downloadSample} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand-ink)', fontWeight: 700, fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}>Download sample</button>
+              </div>
             </div>
           </div>
-
-          {map && (
-            <div>
-              <div style={{ ...label, marginBottom: 6 }}>Which column is which <span style={{ textTransform: 'none', fontWeight: 600 }}>— picked from the header, change if wrong</span></div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {COLUMNS.map((c) => (
-                  <div key={c.key}>
-                    <label style={{ ...label, fontSize: 10 }} htmlFor={`rec-col-${c.key}`}>{c.label}</label>
-                    <select id={`rec-col-${c.key}`} value={map[c.key]} onChange={(e) => { setMap({ ...map, [c.key]: Number(e.target.value) }); setResults(null); }}
-                      style={{ ...input, borderColor: c.required && map[c.key] < 0 ? '#ef4444' : t.inputBorder }}>
-                      <option value={-1}>{c.required ? '— choose —' : '— none —'}</option>
-                      {header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
-                    </select>
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
-                <button type="button" onClick={compare} disabled={comparing || missingColumns.length > 0}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold"
-                  style={{ background: 'var(--brand-gradient)', border: 'none', color: '#fff', cursor: comparing || missingColumns.length ? 'not-allowed' : 'pointer', opacity: comparing || missingColumns.length ? 0.6 : 1 }}>
-                  <MdCompareArrows size={16} /> {comparing ? 'Comparing…' : 'Compare'}
-                </button>
-                <span style={{ fontSize: 11.5, color: missingColumns.length ? '#b91c1c' : t.textSecondary }}>
-                  {missingColumns.length ? `Choose the ${missingColumns.join(', ')} column.` : `${cells.length - 1} rows in the file.`}
-                </span>
-              </div>
-            </div>
-          )}
 
           {error && <div role="alert" style={{ fontSize: 12, color: '#b91c1c', fontWeight: 600 }}>{error}</div>}
 
