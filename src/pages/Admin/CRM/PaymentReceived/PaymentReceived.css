@@ -34,8 +34,8 @@
   .pr-export-btn { padding: 8px 12px !important; font-size: 12px !important; }
   .pr-refresh-btn { width: 34px !important; height: 34px !important; }
 
-  .pr-table th { padding: 10px 10px !important; font-size: 10.5px !important; }
-  .pr-table td { padding: 10px 10px !important; font-size: 11px !important; }
+  .pr-table th { padding: 7px 6px !important; font-size: 10.5px !important; }
+  .pr-table td { padding: 5px 6px !important; font-size: 11px !important; }
 
   .pr-modal-backdrop { padding: 10px !important; }
 }
@@ -66,8 +66,8 @@
   .pr-row-actions button { width: 22px !important; height: 22px !important; }
   .pr-row-actions button svg { width: 11px !important; height: 11px !important; }
 
-  .pr-table th { padding: 8px 8px !important; font-size: 10px !important; }
-  .pr-table td { padding: 8px 8px !important; font-size: 10.5px !important; }
+  .pr-table th { padding: 6px 6px !important; font-size: 10px !important; }
+  .pr-table td { padding: 4px 6px !important; font-size: 10.5px !important; }
 
   .pr-modal { max-width: 100% !important; }
   .pr-modal-backdrop { padding: 8px !important; }
@@ -145,3 +145,9 @@
   z-index: 6;
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.12);
 }
+
+/* Client review (#11) — compact Payment Received grid: every cell on one
+   line (beats fit-table's wrapping); long names end with … and show in full
+   on hover (title). */
+.master-table.fit-table.pr-compact > tbody > tr > td { white-space: nowrap !important; }
+.pr-compact .pr-ellip { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

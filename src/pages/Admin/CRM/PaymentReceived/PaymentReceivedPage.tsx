@@ -109,6 +109,9 @@ const rowEmiMonths = <T extends { emi_months?: GroupPart['emi_months']; group_it
 // Totals footer row background — a fixed dark shade (not the lighter
 // header gradient) so the bold white totals read clearly in every theme.
 const TOTALS_ROW_BG = '#0b3b3c';
+// Client review (#11) — compact rows (one line each) and the status dots.
+const CELL_PAD = '5px 8px';
+const STATUS_DOT = { approved: '#16a34a', pending: '#ea580c' } as const;
 
 // Rows fetched per lazy-load batch (initial view and each scroll step).
 const PAYMENT_BATCH_SIZE = 100;
@@ -253,6 +256,9 @@ const PaymentReceivedPage: React.FC = () => {
   const { isDark, t, cssVars } = useAppearanceTokens();
   // Client review (#16) — CSV/Excel reconciliation popup.
   const [showReconcile, setShowReconcile] = useState(false);
+  // Client review (#11) — Multiple Payment rows opened with their +N.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const toggleExpanded = (id: string) => setExpandedIds((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const paths = useRoleBasePath();
   // V_25.0 — a Head (set-up department) may request deleting a team payment.
   const { profile: access } = useAccessProfile();
@@ -1064,14 +1070,20 @@ const PaymentReceivedPage: React.FC = () => {
           onDecided={() => { deleteRequests.reload(); refreshAll(); }} />
       )}
       <div ref={tableCardRef} className="pr-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: showRequests && paths.isAdmin ? 'none' : undefined }}>
+        {/* Client review (#11) — what the status dots mean. */}
+        <div className="flex items-center gap-4 flex-wrap" style={{ padding: '6px 12px', fontSize: 11, color: t.textSecondary }}>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: STATUS_DOT.approved }} />Approved</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: STATUS_DOT.pending }} />UnApproved</span>
+          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ padding: '0 6px', borderRadius: 999, background: '#e0f2f1', color: '#0f6b6b', fontSize: 10, fontWeight: 800, border: '1px solid #99d5cf' }}>+2</span>more Payment Types in one entry (click to open)</span>
+        </div>
         <div className="master-table-scroll">
-          <table className="pr-table master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200 }}>
+          <table className="pr-table pr-compact master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {/* V_26.0 — the tick box is only for Admin's "Approve
                     Selected", so only Admin sees it, on rows still waiting. */}
                 {paths.isAdmin && (
-                  <th style={{ padding: '10px 12px', width: 36 }}>
+                  <th style={{ padding: '8px 8px', width: 32 }}>
                     <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} disabled={pendingRows.length === 0}
                       title="Select every payment waiting for approval on this page"
                       style={{ cursor: pendingRows.length === 0 ? 'not-allowed' : 'pointer' }} />
@@ -1080,8 +1092,8 @@ const PaymentReceivedPage: React.FC = () => {
                 {['Actions', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
                   <th key={h}
                     style={h === 'Actions'
-                      ? { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: 64, minWidth: 64, maxWidth: 64 }
-                      : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      ? { padding: '8px 6px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 50, minWidth: 50, maxWidth: 50 }
+                      : { padding: '8px 8px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {h === 'Building Details' || h === 'Received Date' ? (() => {
                       // Client review — sorts the whole list (server-side): ascending, descending, then back to newest first.
                       const k = h === 'Building Details' ? 'building' : 'received';
@@ -1110,13 +1122,14 @@ const PaymentReceivedPage: React.FC = () => {
                 <tr><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>No payments found.</td></tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.id} data-row className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
+                  <React.Fragment key={r.id}>
+                  <tr data-row className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}`, height: 36, background: expandedIds.has(r.id) ? (isDark ? 'rgba(15,107,107,0.22)' : '#e6f5f3') : undefined }}>
                     {paths.isAdmin && (
-                      <td style={{ padding: '10px 12px' }}>
+                      <td style={{ padding: CELL_PAD }}>
                         {!r.is_approved && <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelectRow(r.id)} style={{ cursor: 'pointer' }} />}
                       </td>
                     )}
-                    <td style={{ padding: '10px 12px', width: 64, minWidth: 64, maxWidth: 64 }}>
+                    <td style={{ padding: '4px 6px', width: 50, minWidth: 50, maxWidth: 50 }}>
                       {/* V_23.0 — the old inline View/Download/Delete icon
                           row is now one three-dot trigger; the menu itself
                           is a document.body portal (see RowActionMenu) so
@@ -1154,26 +1167,24 @@ const PaymentReceivedPage: React.FC = () => {
                         ]} />
                       )}
                     </td>
-                    <td style={{ padding: '10px 12px' }}>
-                      {r.is_approved ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold" title={r.approved_by_name ? `Approved by ${r.approved_by_name}${r.approved_at ? ` on ${formatDMY(r.approved_at)}` : ''}` : undefined}
-                          style={{ background: '#15803d', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                          <MdCheckCircle size={12} /> Approved
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: '#b45309', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                          <MdHourglassEmpty size={12} /> UnApproved
-                        </span>
-                      )}
-                      {r.delete_requested && <div
-                        role={paths.isAdmin ? 'button' : undefined}
-                        style={{ cursor: paths.isAdmin ? 'pointer' : undefined }} title={paths.isAdmin ? 'Review the delete request' : undefined}
-                        onClick={() => { const cr = deleteRequests.rows.find((x) => String(x.entity_id) === String(r.id)); if (paths.isAdmin && cr) setReviewRow(cr); }}><DeleteRequestedTag /></div>}
+                    <td style={{ padding: CELL_PAD, textAlign: 'center' }}>
+                      {/* Client review (#11) — a dot instead of the word: green = Approved, orange = UnApproved (legend above the table). */}
+                      <span className="inline-flex items-center gap-1">
+                        <span role="img" aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
+                          title={r.is_approved ? `Approved${r.approved_by_name ? ` by ${r.approved_by_name}` : ''}${r.approved_at ? ` on ${formatDMY(r.approved_at)}` : ''}` : 'UnApproved'}
+                          style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: r.is_approved ? STATUS_DOT.approved : STATUS_DOT.pending }} />
+                        {r.delete_requested && <span
+                          role={paths.isAdmin ? 'button' : undefined}
+                          style={{ cursor: paths.isAdmin ? 'pointer' : undefined }} title={paths.isAdmin ? 'Review the delete request' : undefined}
+                          onClick={() => { const cr = deleteRequests.rows.find((x) => String(x.entity_id) === String(r.id)); if (paths.isAdmin && cr) setReviewRow(cr); }}><DeleteRequestedTag /></span>}
+                      </span>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, fontWeight: 600, color: t.textPrimary, whiteSpace: 'nowrap' }}>{r.receipt_number || '—'}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 12, color: t.textPrimary, whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, fontWeight: 600, color: t.textPrimary, whiteSpace: 'nowrap' }}>{r.receipt_number || '—'}</td>
+                    <td style={{ padding: CELL_PAD, fontSize: 12, color: t.textPrimary, whiteSpace: 'nowrap' }}>
                       <div className="flex items-center gap-1.5" style={{ fontWeight: 600 }}>
-                        {r.customer_name || '—'}
+                        {/* The name may end with …; the customer code always shows in full. */}
+                        <span className="pr-ellip" style={{ maxWidth: 128 }} title={`${r.customer_name || '—'} · ${r.customer_code || '—'}`}>{r.customer_name || '—'}</span>
+                        <span style={{ fontWeight: 400, color: t.textSecondary, whiteSpace: 'nowrap' }}>· {r.customer_code || '—'}</span>
                         <JointOwnerBadge name={(r as { joint_owner_name?: string | null }).joint_owner_name} />
                         {/* Cancelled customer — not counted in the header totals. */}
                         {r.customer_cancelled && (
@@ -1184,51 +1195,43 @@ const PaymentReceivedPage: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 1 }}>{r.customer_code || '—'}</div>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600 }}>{r.building_name || '—'}</div>
-                      {(r.wing_name || r.flat_no) && (
-                        <div style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 1 }}>
-                          {r.wing_name ? `${wingLabel(r.wing_name)}` : ''}{r.wing_name && r.flat_no ? ' - ' : ''}{r.flat_no ? `Flat ${r.flat_no}` : ''}
-                        </div>
-                      )}
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' }}>
+                      {(() => {
+                        // Tower / Wing may end with …; the flat (or shop) number always shows in full.
+                        const place = [r.building_name || '—', r.wing_name && wingLabel(r.wing_name)].filter(Boolean).join(' · ');
+                        const unit = [place, r.flat_no && `Flat ${r.flat_no}`].filter(Boolean).join(' · ');
+                        return (
+                          <span className="inline-flex items-center" title={unit} style={{ whiteSpace: 'nowrap' }}>
+                            <span className="pr-ellip" style={{ maxWidth: 92 }}>{place}</span>
+                            {r.flat_no && <span style={{ fontWeight: 600 }}>&nbsp;· Flat {r.flat_no}</span>}
+                          </span>
+                        );
+                      })()}
                     </td>
-                    <td style={{ padding: '10px 12px' }}>
+                    <td style={{ padding: CELL_PAD }}>
                       {partsOf(r).length > 0 ? (
-                        // V_31.0 — Multiple Payment: one entry, one receipt;
-                        // each Payment Type with its own amount.
-                        // V_31.0 (client review) — each type with its amount
-                        // beside it on ONE line, same size as a single
-                        // payment's badge; amounts line up in a column.
-                        <div title="Multiple Payment — one receipt"
-                          style={{ display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 8, rowGap: 4, alignItems: 'center', width: 'max-content' }}>
-                          {partsOf(r).map((p, i) => {
-                            const cleared = (p.emi_months ?? []).filter((m) => m.completes).length;
-                            return (
-                              <React.Fragment key={i}>
-                                <span className="inline-flex items-center gap-1" style={{ whiteSpace: 'nowrap' }}>
-                                  <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}
-                                    title={emiCoverageTooltip(p.emi_months as never) || undefined}>
-                                    {partLabel(p)}
-                                  </span>
-                                  {cleared > 1 && (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap' }}>{cleared} months</span>
-                                  )}
-                                </span>
-                                <span style={{ fontSize: 12, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</span>
-                              </React.Fragment>
-                            );
-                          })}
-                        </div>
+                        // Client review (#11) — Multiple Payment stays one line:
+                        // the first Payment Type and "+N"; +N opens one line per
+                        // type below, lined up with Amount and Payment Date.
+                        <span className="inline-flex items-center gap-1" style={{ whiteSpace: 'nowrap' }} title={`Multiple Payment — one receipt: ${rowTypeText(r)}`}>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                            {partLabel(partsOf(r)[0])}
+                          </span>
+                          <button type="button" onClick={() => toggleExpanded(r.id)} aria-expanded={expandedIds.has(r.id)}
+                            aria-label={`${expandedIds.has(r.id) ? 'Hide' : 'Show'} all ${partsOf(r).length} payment types`}
+                            style={{ padding: '0 6px', borderRadius: 999, background: '#e0f2f1', color: '#0f6b6b', fontSize: 10.5, fontWeight: 800, border: '1px solid #99d5cf', cursor: 'pointer', lineHeight: '16px' }}>
+                            +{partsOf(r).length - 1}
+                          </button>
+                        </span>
                       ) : (
-                      <div className="flex items-center gap-1 flex-wrap">
+                      <div className="flex items-center gap-1">
                         {r.payment_tag === 'Extra Pay' ? (
-                          <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                             Extra Pay
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}
                             title={emiCoverageTooltip(r.emi_months) || undefined}>
                             {paymentTypeLabel(r)}
                           </span>
@@ -1245,27 +1248,20 @@ const PaymentReceivedPage: React.FC = () => {
                       </div>
                       )}
                     </td>
-                    <td style={{ padding: '10px 12px' }}>
-                      <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0, 0, 255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: CELL_PAD }}>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0, 0, 255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                         {r.mode_of_payment || '—'}
                       </span>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: CELL_PAD, fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
                       {partsOf(r).length > 0 ? (
-                        // V_31.0 — Multiple Payment: the EMI months its EMI part cleared.
-                        rowEmiMonths(r).length === 0 ? '—' : (
-                          <div className="flex flex-col gap-0.5">
-                            {rowEmiMonths(r).map((m, i) => (
-                              <span key={`${m.date}-${i}`} style={{ color: t.textPrimary }}>
-                                {emiDateText(m.date)}
-                                <span style={{ color: m.completes ? '#16a34a' : '#b45309', fontWeight: 600 }}>
-                                  {' · '}{rupee(m.applied)}{m.completes && m.applied === m.installment ? '' : m.completes ? ' (balance)' : ' (part)'}
-                                </span>
-                              </span>
-                            ))}
-                          </div>
-                        )
+                        // Client review (#11) — first date + how many more; the
+                        // open rows below show each type's own dates.
+                        <span title={rowEmiMonths(r).map((m) => `${emiDateText(m.date)} · ${rupee(m.applied)}`).join('\n') || undefined}>
+                          {rowEmiMonths(r).length ? emiDateText(rowEmiMonths(r)[0].date) : formatDMY(r.inst_date)}
+                          {partsOf(r).length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{partsOf(r).length - 1}</span>}
+                        </span>
                       ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
                           // V_31.0 — Approval: each EMI month this payment
@@ -1288,17 +1284,42 @@ const PaymentReceivedPage: React.FC = () => {
                           </span>
                         )}
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
                       <div className="flex items-center gap-1.5">
                         {formatDMY(r.payment_date || r.created_at)}
                         <BackdatedDot paymentDate={r.payment_date} createdAt={r.created_at} />
                       </div>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>{r.company || '—'}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, fontStyle: r.bank_name ? 'normal' : 'italic', whiteSpace: 'nowrap' }}
-                      title={r.bank_name ? undefined : 'Saved before the bank account was recorded'}>{r.bank_name || 'Not recorded'}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>{r.received_by || '—'}</td>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}><span className="pr-ellip" style={{ maxWidth: 64 }} title={r.company || undefined}>{r.company || '—'}</span></td>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, fontStyle: r.bank_name ? 'normal' : 'italic', whiteSpace: 'nowrap' }}
+                      title={r.bank_name ? r.bank_name : 'Saved before the bank account was recorded'}><span className="pr-ellip" style={{ maxWidth: 78 }}>{r.bank_name || 'Not recorded'}</span></td>
+                    <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}><span className="pr-ellip" style={{ maxWidth: 74 }} title={r.received_by || undefined}>{r.received_by || '—'}</span></td>
                   </tr>
+                  {/* Client review (#11) — the open Multiple Payment: one line
+                      per Payment Type, its amount under Amount and its date(s)
+                      under Payment Date. */}
+                  {expandedIds.has(r.id) && partsOf(r).map((p, i) => {
+                    const months = p.emi_months ?? [];
+                    const cleared = months.filter((m) => m.completes).length;
+                    const note = months.length ? `${cleared || months.length} EMI${(cleared || months.length) > 1 ? 's' : ''}${months.some((m) => !m.completes) ? ' (part)' : ''}` : p.payment_type === 'AnnualAmount' || p.payment_type === 'AnnualAmount1' ? 'Booster' : 'One-time';
+                    return (
+                      <tr key={`${r.id}-p${i}`} style={{ height: 28, background: isDark ? 'rgba(15,107,107,0.12)' : '#f0faf9', whiteSpace: 'nowrap' }}>
+                        <td colSpan={paths.isAdmin ? 6 : 5} style={{ padding: '2px 8px', textAlign: 'right', fontSize: 10.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
+                          {i === 0 ? `${partsOf(r).length} types in this entry` : ''}
+                        </td>
+                        <td style={{ padding: '2px 8px', borderLeft: '2px solid #99d5cf' }}>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5 }} title={emiCoverageTooltip(p.emi_months as never) || undefined}>{partLabel(p)}</span>
+                        </td>
+                        <td style={{ padding: '2px 8px', fontSize: 11, color: t.textSecondary }}>{note}</td>
+                        <td style={{ padding: '2px 8px', fontSize: 12, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</td>
+                        <td style={{ padding: '2px 8px', fontSize: 11.5, color: t.textPrimary }} title={months.map((m) => `${emiDateText(m.date)} · ${rupee(m.applied)}`).join('\n') || undefined}>
+                          {months.length ? <>{emiDateText(months[0].date)}{months.length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{months.length - 1}</span>}</> : '—'}
+                        </td>
+                        <td colSpan={4} />
+                      </tr>
+                    );
+                  })}
+                  </React.Fragment>
                 ))
               )}
               {/* Invisible sentinel row — scrolling near it loads the next 100. */}
