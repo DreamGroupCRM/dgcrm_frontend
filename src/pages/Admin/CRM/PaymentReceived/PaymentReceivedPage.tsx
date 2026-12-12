@@ -576,6 +576,20 @@ const PaymentReceivedPage: React.FC = () => {
   const lazyLoadSentinelRef = useInfiniteScroll({
     hasMore: hasMoreRows, loading: loading || loadingMore, onLoadMore: loadMoreRows, itemCount: rows.length,
   });
+  // Client review (#15) — the rows not loaded yet keep their room below the
+  // loaded ones (an empty block about as tall as they will be), so the page
+  // is already its full length and the scrollbar no longer jumps up each
+  // time the next 100 are added. Loading still starts as that block nears
+  // the screen; it shrinks as rows arrive.
+  const avgRowHeight = useRef(46);
+  useLayoutEffect(() => {
+    const body = tableCardRef.current?.querySelector('tbody');
+    if (!body || rows.length === 0) return;
+    let h = 0; let n = 0;
+    body.querySelectorAll<HTMLTableRowElement>('tr[data-row]').forEach((tr) => { h += tr.offsetHeight; n++; });
+    if (n > 0 && h > 0) avgRowHeight.current = h / n;
+  }, [rows]);
+  const pendingRowsHeight = hasMoreRows ? Math.min(3_000_000, Math.round((total - rows.length) * avgRowHeight.current)) : 0;
 
   // Counts shown inside the Approved/UnApproved buttons (All = their sum).
   // Same filters/search as the table, so the badges always describe what
@@ -1085,7 +1099,7 @@ const PaymentReceivedPage: React.FC = () => {
                 <tr><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>No payments found.</td></tr>
               ) : (
                 rows.map((r) => (
-                  <tr key={r.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
+                  <tr key={r.id} data-row className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
                     {paths.isAdmin && (
                       <td style={{ padding: '10px 12px' }}>
                         {!r.is_approved && <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelectRow(r.id)} style={{ cursor: 'pointer' }} />}
@@ -1278,7 +1292,7 @@ const PaymentReceivedPage: React.FC = () => {
               )}
               {/* Invisible sentinel row — scrolling near it loads the next 100. */}
               {!loading && hasMoreRows && (
-                <tr ref={lazyLoadSentinelRef} aria-hidden="true"><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 0, border: 'none' }} /></tr>
+                <tr ref={lazyLoadSentinelRef} aria-hidden="true"><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 0, border: 'none', height: pendingRowsHeight, verticalAlign: 'top' }} /></tr>
               )}
             </tbody>
           </table>
