@@ -1085,12 +1085,15 @@ const DueReportPage: React.FC = () => {
   const [apMaxByKey, setApMaxByKey] = useState<Record<string, number> | null>(null);
   // Client review (#19) — EMI Before/After: "₹10,000 × 3" pays three EMIs in
   // one entry. Months fill the Amount from the oldest unpaid EMI onwards
-  // (the same order the server already settles EMIs in); beyond the overdue
-  // ones each further month is one EMI. Typing an amount clears it.
+  // (the same order the server already settles EMIs in), each at what is
+  // still owed on it. Typing an amount clears it.
   const [apEmiMonths, setApEmiMonths] = useState('');
-  const [apEmiPer, setApEmiPer] = useState(0);
+  // What is still owed on each EMI, oldest first, from the customer's own
+  // schedule (the scheme in force, so a scheme change prices later months
+  // at the new EMI) — filled from the same due grid as the max above.
+  const [apEmiDue, setApEmiDue] = useState<Record<'emi_before' | 'emi_after', number[]>>({ emi_before: [], emi_after: [] });
   useEffect(() => {
-    if (!apCustomerId) { setApOutstandingKeys(null); setApMaxByKey(null); return; }
+    if (!apCustomerId) { setApOutstandingKeys(null); setApMaxByKey(null); setApEmiDue({ emi_before: [], emi_after: [] }); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -1098,6 +1101,7 @@ const DueReportPage: React.FC = () => {
         if (cancelled) return;
         const owing = new Set<string>();
         const maxBy: Record<string, number> = {};
+        const emiDue: Record<'emi_before' | 'emi_after', number[]> = { emi_before: [], emi_after: [] };
         let afterPossession = false;
         for (const row of grid.rows) {
           const key = row.payment_for === 'EMIAmount' ? (afterPossession ? 'emi_after' : 'emi_before')
@@ -1107,12 +1111,14 @@ const DueReportPage: React.FC = () => {
             : row.payment_for === 'AnnualAmount' ? 'booster_before'
             : row.payment_for === 'AnnualAmount1' ? 'booster_after' : null;
           if (key && row.due_amount > 0) owing.add(key);
+          if ((key === 'emi_before' || key === 'emi_after') && row.due_amount > 0) emiDue[key].push(row.due_amount);
           if (key) maxBy[key] = (maxBy[key] ?? 0) + Math.max(0, row.due_amount);
           maxBy.extra_pay = (maxBy.extra_pay ?? 0) + Math.max(0, row.due_amount);
           if (row.payment_for === 'PossessionAmount') afterPossession = true;
         }
         setApOutstandingKeys(owing);
         setApMaxByKey(maxBy);
+        setApEmiDue(emiDue);
         // Switching customer can make the selected type complete: clear it.
         setApPaymentForKey((current) => {
           const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === current);
@@ -1131,7 +1137,7 @@ const DueReportPage: React.FC = () => {
   const handlePaymentForChange = async (key: string) => {
     setApPaymentForKey(key);
     setApAmount('');
-    setApEmiMonths(''); setApEmiPer(0);
+    setApEmiMonths('');
     const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === key);
     // V_23.0 item 8.8 — clear the date for EVERY change of Payment For, not
     // only when switching to Extra Pay (which has no installment date at
@@ -1146,7 +1152,6 @@ const DueReportPage: React.FC = () => {
     try {
       const suggestion = await fetchDefaultAmount(apCustomerId, opt.value);
       setApAmount(suggestion.amount > 0 ? String(suggestion.amount) : '');
-      setApEmiPer(suggestion.amount > 0 ? suggestion.amount : 0);
       if (suggestion.date && !opt.isAdvance) setApInstDate(suggestion.date);
     } catch {
       // A convenience prefill only — leave the field blank on failure.
@@ -1195,17 +1200,10 @@ const DueReportPage: React.FC = () => {
   // Client review — an amount above the most allowed can't be typed at all.
   const clampToMax = (key: string, digits: string): string => { const m = maxFor(key); return m != null && digits !== '' && Number(digits) > m ? String(Math.floor(m)) : digits; };
   const isEmiKey = apPaymentForKey === 'emi_before' || apPaymentForKey === 'emi_after';
-  const apEmiLines = useMemo(() => {
-    if (!apCustomerId || !isEmiKey) return [];
-    const after = apPaymentForKey === 'emi_after';
-    const row = dueRows.find((r) => String(r.customer_id) === String(apCustomerId) && r.payment_for_key === 'EMIAmount' && (r.payment_for === 'EMI After') === after);
-    return [...(row?.emi_lines ?? [])].filter((l) => l.left > 0).sort((a, b) => a.n - b.n);
-  }, [apCustomerId, isEmiKey, apPaymentForKey, dueRows]);
-  const emiPerMonth = apEmiLines.length ? apEmiLines[apEmiLines.length - 1].amount : apEmiPer;
-  const amountForMonths = (n: number): number => {
-    const owed = apEmiLines.slice(0, n).reduce((sum, l) => sum + l.left, 0);
-    return owed + Math.max(0, n - apEmiLines.length) * emiPerMonth;
-  };
+  const apEmiOwed = isEmiKey ? apEmiDue[apPaymentForKey as 'emi_before' | 'emi_after'] : [];
+  // Shown in the box's tooltip: the EMI of the next untouched month.
+  const emiPerMonth = apEmiOwed.length ? apEmiOwed[apEmiOwed.length > 1 ? 1 : 0] : 0;
+  const amountForMonths = (n: number): number => apEmiOwed.slice(0, n).reduce((sum, a) => sum + a, 0);
   const handleEmiMonthsChange = (raw: string) => {
     const digits = raw.replace(/[^\d]/g, '').slice(0, 3);
     setApEmiMonths(digits);
