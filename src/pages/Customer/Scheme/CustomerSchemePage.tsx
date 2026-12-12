@@ -120,9 +120,14 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
                 <tr>
                   <td style={strike}>{r.sr}</td>
                   <td className="cp-nowrap" style={strike}>{r.date ? formatDate(r.date) : '—'}</td>
-                  <td style={strike}>
-                    {r.label}
-                    {(notes.get(i) ?? []).map((n) => <div key={n} style={{ fontSize: 10.5, fontWeight: 600, color: '#b45309', textDecoration: 'none' }}>{n}</div>)}
+                  <td>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={strike}>{r.label}</span>
+                      {/* Client review — the scheme change, on the same line, in the middle, in red. */}
+                      {(notes.get(i) ?? []).length > 0 && (
+                        <span style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#dc2626' }}>{(notes.get(i) ?? []).join(' · ')}</span>
+                      )}
+                    </div>
                   </td>
                   <td className="cp-num" style={{ fontWeight: 600 }}>
                     {rupee(r.amount)}

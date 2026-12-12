@@ -160,17 +160,19 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
               <tr style={{ borderTop: `1px solid ${t.divider}` }}>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textSecondary, textDecoration: settled ? 'line-through' : 'none' }}>{r.sr}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap', textDecoration: settled ? 'line-through' : 'none' }}>{formatDMY(r.date)}</td>
-                <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, textDecoration: settled ? 'line-through' : 'none' }}>
-                  {r.label}
-                  {settled && (
-                    <span className="inline-flex items-center" style={{ marginLeft: 8, padding: '1.5px 7px', borderRadius: 999, fontSize: 9.5, fontWeight: 700, background: '#e0e7ff', color: '#4338ca', textDecoration: 'none' }}>
-                      Settled via Extra Pay
-                    </span>
-                  )}
-                  {/* Client review — the scheme change, inside the row it starts from. */}
-                  {(marks?.get(i) ?? []).map((m) => (
-                    <div key={m} style={{ fontSize: 10.5, fontWeight: 600, color: '#b45309', marginTop: 1, textDecoration: 'none' }}>{m}</div>
-                  ))}
+                <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary }}>
+                  <div className="flex items-center gap-2">
+                    <span style={{ textDecoration: settled ? 'line-through' : 'none', whiteSpace: 'nowrap' }}>{r.label}</span>
+                    {settled && (
+                      <span className="inline-flex items-center" style={{ padding: '1.5px 7px', borderRadius: 999, fontSize: 9.5, fontWeight: 700, background: '#e0e7ff', color: '#4338ca' }}>
+                        Settled via Extra Pay
+                      </span>
+                    )}
+                    {/* Client review — the scheme change, on the same line, in the middle of the row, in red. */}
+                    {(marks?.get(i) ?? []).length > 0 && (
+                      <span style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#dc2626' }}>{(marks?.get(i) ?? []).join(' · ')}</span>
+                    )}
+                  </div>
                 </td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, textAlign: 'right', fontWeight: 600 }}>
                   <span style={{ color: settled ? t.textSecondary : t.textPrimary, textDecoration: settled ? 'line-through' : 'none', whiteSpace: 'nowrap' }}>{formatINR(r.amount)}</span>
