@@ -29,7 +29,7 @@ import {
   MdPayments, MdRefresh, MdSearch, MdDownload, MdClose, MdKeyboardArrowDown,
   MdFilterAlt, MdVisibility, MdDelete,
   MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
-  MdHomeWork, MdPendingActions, MdHistory, MdInsights } from 'react-icons/md';
+  MdHomeWork, MdPendingActions, MdHistory, MdInsights, MdCompareArrows } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../../hooks';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
@@ -54,6 +54,7 @@ import { companyService } from '../../../../services/companyService';
 import { FetchBankAccount } from '../../../../services/bankAccountService';
 import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.lazy';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
+import ReconcileModal from './ReconcileModal';
 import { Building, PaymentReceipt } from '../../../../types/index';
 import { showAlert, wingLabel } from '../../../../utils';
 import './PaymentReceived.css';
@@ -250,6 +251,8 @@ const PaymentReceivedPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const [historyFor, setHistoryFor] = useState<{ id: number | string; name: string; code?: string | null; unit?: string } | null>(null);
   const { isDark, t, cssVars } = useAppearanceTokens();
+  // Client review (#16) — CSV/Excel reconciliation popup.
+  const [showReconcile, setShowReconcile] = useState(false);
   const paths = useRoleBasePath();
   // V_25.0 — a Head (set-up department) may request deleting a team payment.
   const { profile: access } = useAccessProfile();
@@ -1027,6 +1030,14 @@ const PaymentReceivedPage: React.FC = () => {
             )}
             {paths.isAdmin && <ReceiptsStartControl t={t} />}
             {paths.isAdmin && <ReceiptEmailSwitch t={t} />}
+            {/* Client review (#16) — Admin-only, like Export CSV. */}
+            {paths.isAdmin && (
+            <button type="button" onClick={() => setShowReconcile(true)} title="Compare a CSV/Excel list with DGCRM"
+              className="pr-export-btn flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold"
+              style={{ background: t.surfaceBg, border: `1px solid ${t.inputBorder}`, color: t.textPrimary, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              <MdCompareArrows size={16} /> <span className="pr-export-btn-text">Reconcile</span>
+            </button>
+            )}
             {/* V_25.0 — Export CSV is Admin-only. */}
             {paths.isAdmin && (
             <button type="button" onClick={handleExportCsv} disabled={exportingCsv}
@@ -1325,6 +1336,8 @@ const PaymentReceivedPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {showReconcile && <ReconcileModal t={t} onClose={() => setShowReconcile(false)} />}
 
       {/* ── View Receipt popup ────────────────────────────────────────── */}
       {receiptPreview && (
