@@ -322,20 +322,60 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // installment) up to the next change. "Due" is what the schedule in force
   // asks in that period; "Paid" is what the due grid shows paid against it.
   const allVersions = latestPerStart([...(data.versions ?? [])]).sort((a, b) => a.version_no - b.version_no);
+  // The due grid's rows line up one-to-one with scheduleA then scheduleB.
   const allRows = [...data.scheduleA, ...data.scheduleB];
+  // Client review — every scheme kept apart: what it asked for (amounts that
+  // changed from the scheme before are marked) and, for the installments due
+  // in its period, how many EMIs / Boosters were paid and how much.
+  const PLAN_ITEMS: { key: string; label: string; every?: string }[] = [
+    { key: 'installment_amount', label: 'EMI Before' },
+    { key: 'annual_amount', label: 'Booster Before', every: 'annual_amount_every_months' },
+    { key: 'possession_amount', label: 'Possession' },
+    { key: 'installment_amount1', label: 'EMI After' },
+    { key: 'annual_amount1', label: 'Booster After', every: 'annual_amount2_every_months' },
+  ];
+  const isBoosterRow = (label: string) => /Booster/.test(label);
+  // Booking Amount / Remaining Booking Amount belong to the whole scheme (not
+  // to a scheme change), so they are shown once, under the periods.
+  const isBookingRow = (label: string) => label === 'Booking Amount' || label === 'Remaining Booking Amount';
+  const bookingIdx = allRows.map((r, i) => (isBookingRow(r.label) && (r.amount || 0) > 0 ? i : -1)).filter((i) => i >= 0);
+  const bookingLine = bookingIdx.map((i) => {
+    const g = gridRows?.[i];
+    const paidAmt = g ? Math.max(0, (g.amount || 0) - (g.due_amount || 0)) : null;
+    return `${allRows[i].label} ${formatINR(allRows[i].amount)}${paidAmt == null ? '' : paidAmt >= allRows[i].amount ? ' (paid)' : paidAmt > 0 ? ` (${formatINR(paidAmt)} paid)` : ' (not paid yet)'}`;
+  }).join(' · ');
+  const isEmiRow = (label: string) => /EMI/.test(label) && !/^Booster/.test(label);
   const schemePeriods = allVersions.map((v, k) => {
     const from = k === 0 ? '0000-00-00' : v.effective_from;
     const to = allVersions[k + 1]?.effective_from ?? '9999-99-99';
     const inPeriod = (d: string | null | undefined) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) < to;
-    const due = allRows.filter((r) => inPeriod(r.date)).reduce((s, r) => s + (r.amount || 0), 0);
-    const paid = (gridRows ?? []).filter((r) => inPeriod(r.date)).reduce((s, r) => s + Math.max(0, (r.amount || 0) - (r.due_amount || 0)), 0);
+    const idx = allRows.map((r, i) => (inPeriod(r.date) && (r.amount || 0) > 0 && !isBookingRow(r.label) ? i : -1)).filter((i) => i >= 0);
+    const paidOf = (i: number) => { const g = gridRows?.[i]; return g ? Math.max(0, (g.amount || 0) - (g.due_amount || 0)) : 0; };
+    const fullyPaid = (i: number) => { const g = gridRows?.[i]; return !!g && (g.status === 'paid' || (g.due_amount || 0) === 0); };
+    const count = (pick: (label: string) => boolean) => {
+      const rows = idx.filter((i) => pick(allRows[i].label));
+      return { total: rows.length, paid: rows.filter(fullyPaid).length, part: rows.filter((i) => !fullyPaid(i) && paidOf(i) > 0).length };
+    };
+    const due = idx.reduce((sum, i) => sum + (allRows[i].amount || 0), 0);
+    const paid = idx.reduce((sum, i) => sum + paidOf(i), 0);
+    const prev = allVersions[k - 1]?.plan;
+    const items = PLAN_ITEMS
+      .map((it) => {
+        const amount = Number(v.plan[it.key] ?? 0);
+        const every = it.every ? Number(v.plan[it.every] ?? 0) : 0;
+        const changed = !!prev && (Number(prev[it.key] ?? 0) !== amount || (!!it.every && Number(prev[it.every] ?? 0) !== every));
+        return { label: it.label, amount, every, changed };
+      })
+      .filter((it) => it.amount > 0 || it.changed);
     const prevMonth = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); const d = new Date(y, (m || 1) - 2, 1); return d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
     const next = allVersions[k + 1]?.effective_from;
     const label = k === 0
       ? `Original scheme${next ? ` (up to ${prevMonth(next)})` : ''}`
       : `${monthYear(v.effective_from)}${next ? ` – ${prevMonth(next)}` : ' onwards'}`;
-    return { from, label, emi: Number(v.plan.installment_amount ?? 0), due, paid };
+    return { from, label, items, emis: count(isEmiRow), boosters: count(isBoosterRow), due, paid };
   });
+  const countText = (c: { total: number; paid: number; part: number }) =>
+    c.total === 0 ? '—' : `${c.paid} of ${c.total} paid${c.part ? ` · ${c.part} part-paid` : ''}`;
 
   const finalScheduleRow = data.scheduleB.length > 0
     ? data.scheduleB[data.scheduleB.length - 1]
@@ -463,16 +503,27 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr className="master-table-header-gradient" style={{ background: t.insetBg }}>
-                      {['Scheme period', 'EMI Before', 'Installments due', 'Paid against this scheme', 'Still to pay'].map((h) => (
-                        <th key={h} style={{ textAlign: h === 'Scheme period' ? 'left' : 'right', padding: '8px 12px', fontSize: 10.5, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap' }}>{h}</th>
+                      {['Scheme period', 'Scheme amounts', 'EMIs in this period', 'Boosters in this period', 'Installments due', 'Paid against this scheme', 'Still to pay'].map((h) => (
+                        <th key={h} style={{ textAlign: ['Scheme period', 'Scheme amounts', 'EMIs in this period', 'Boosters in this period'].includes(h) ? 'left' : 'right', padding: '8px 12px', fontSize: 10.5, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {schemePeriods.map((p) => (
                       <tr key={p.from} style={{ borderTop: `1px solid ${t.divider}` }}>
-                        <td style={{ padding: '8px 12px', color: t.textPrimary, fontWeight: 600 }}>{p.label}</td>
-                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{formatINR(p.emi)}</td>
+                        <td style={{ padding: '8px 12px', color: t.textPrimary, fontWeight: 600, verticalAlign: 'top' }}>{p.label}</td>
+                        <td style={{ padding: '8px 12px', verticalAlign: 'top' }}>
+                          <div className="flex flex-col gap-0.5">
+                            {p.items.map((it) => (
+                              <span key={it.label} style={{ whiteSpace: 'nowrap', fontWeight: it.changed ? 800 : 500, color: it.changed ? '#b45309' : t.textPrimary }}
+                                title={it.changed ? 'Changed in this scheme' : undefined}>
+                                {it.label} {formatINR(it.amount)}{it.every ? ` every ${it.every} EMIs` : ''}{it.changed ? ' ●' : ''}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td style={{ padding: '8px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>{gridRows ? countText(p.emis) : '…'}</td>
+                        <td style={{ padding: '8px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>{gridRows ? countText(p.boosters) : '…'}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right' }}>{formatINR(p.due)}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', color: '#15803d', fontWeight: 700 }}>{gridRows ? formatINR(p.paid) : '…'}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', color: '#b45309', fontWeight: 700 }}>{gridRows ? formatINR(p.due - p.paid) : '…'}</td>
@@ -480,6 +531,11 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
                     ))}
                   </tbody>
                 </table>
+                {bookingLine && (
+                  <div style={{ padding: '8px 12px', borderTop: `1px solid ${t.divider}`, fontSize: 11.5, color: t.textSecondary }}>
+                    Same for every scheme: {bookingLine}
+                  </div>
+                )}
               </div>
             )}
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
