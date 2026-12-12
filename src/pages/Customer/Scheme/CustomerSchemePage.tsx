@@ -29,6 +29,7 @@ import { CustomerSchemeData, CustomerSchemeSummaryRow } from '../../../types/ind
 import { exportPaymentSchedulePdf } from '../../Admin/CRM/Customer-Details/paymentPdfExport.lazy';
 import { useCustomerPortal } from '../CustomerPortalContext';
 import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../utils/scheduleCombine';
+import { schemeChangeNotes, notesByRow } from '../../../utils/schemeChanges';
 import { PageHead, Stat, STAT_GRADIENTS, STATUS_META, AwaitingNote, rupee, totalsFromDueGrid, BookingTotals } from '../CustomerPortalUi';
 
 
@@ -90,6 +91,8 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
     ...scheme.scheduleB.map((r, j) => ({ ...r, sr: scheme.scheduleA.length + r.sr, phase: 'B' as const, gi: scheme.scheduleA.length + j })),
   ].filter((r) => r.amount !== 0), [scheme]);
   const visibleCount = expanded ? all.length : Math.min(all.length, SCHEDULE_PREVIEW_ROWS);
+  // Client review — a scheme change: one short note in the row it starts from.
+  const notes = useMemo(() => notesByRow(all, schemeChangeNotes(scheme.versions)), [all, scheme.versions]);
   const lastA = all.filter((r) => r.phase === 'A').length - 1;
 
   if (all.length === 0) return <div className="cp-empty">No installments scheduled.</div>;
@@ -117,7 +120,10 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
                 <tr>
                   <td style={strike}>{r.sr}</td>
                   <td className="cp-nowrap" style={strike}>{r.date ? formatDate(r.date) : '—'}</td>
-                  <td style={strike}>{r.label}</td>
+                  <td style={strike}>
+                    {r.label}
+                    {(notes.get(i) ?? []).map((n) => <div key={n} style={{ fontSize: 10.5, fontWeight: 600, color: '#b45309', textDecoration: 'none' }}>{n}</div>)}
+                  </td>
                   <td className="cp-num" style={{ fontWeight: 600 }}>
                     {rupee(r.amount)}
                     {partial && (
@@ -229,16 +235,6 @@ const CustomerSchemePage: React.FC = () => {
           <SchemeSection heading="A) Before Possession" rows={scheme.summaryA} total={scheme.totalA} totalLabel="Total (A) — Before Possession" tone="A" />
           <SchemeSection heading="B) After Possession" rows={scheme.summaryB} total={scheme.totalB} totalLabel="Total (B) — After Possession" tone="B" />
           <TotalBand label="Grand Total (A + B)" value={scheme.grandTotal} tone="grand" />
-          {/* Client review — say when the scheme was changed. */}
-          {(scheme.versions ?? []).filter((v, _i, all) => v.version_no > 1 && !all.some((o) => o.effective_from === v.effective_from && o.version_no > v.version_no)).map((v) => {
-            const [y, m] = v.effective_from.split('-').map(Number);
-            const month = new Date(y, (m || 1) - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-            return (
-              <div key={v.version_no} style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fef3c7', border: '1px dashed #f59e0b', color: '#92400e', fontSize: 12, fontWeight: 700 }}>
-                ⚑ At This Point Scheme has been changed after this month — from {month} the new amounts apply. Installments before that stay as they were.
-              </div>
-            );
-          })}
         </AccordionSection>
 
         <AccordionSection

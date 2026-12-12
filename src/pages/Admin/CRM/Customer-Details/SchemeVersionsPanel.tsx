@@ -40,7 +40,7 @@ export const SchemeVersionsPanel: React.FC<{ t: AppTheme; isDark: boolean; versi
     if (!changeBtn) return null;
     return (
       <div className="flex items-center gap-2.5 rounded-2xl mb-5 px-5 py-3 flex-wrap" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
-        <span style={{ fontSize: 12, color: t.textSecondary, flex: '1 1 260px' }}>Changing the scheme keeps installments already due as they were; the EMI Scheme and Schedule below show where it changed and what was paid against each scheme.</span>
+        <span style={{ fontSize: 12, color: t.textSecondary, flex: '1 1 260px' }}>Changing EMI, Booster or Possession amounts keeps installments already due as they were (allowed only when no EMI is due). Booking amounts update the whole scheme.</span>
         {changeBtn}
       </div>
     );

@@ -11,6 +11,7 @@
 // customer's own info at the top. Nothing here is editable — it's a report.
 import React, { useEffect, useState } from 'react';
 import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../../utils/scheduleCombine';
+import { schemeChangeNotes, notesByRow } from '../../../../utils/schemeChanges';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -131,19 +132,8 @@ const SummaryTable: React.FC<{ t: Theme; accent: string; heading: string; rows: 
 // styling on top of the plain schedule row; the row's own date/label/amount
 // (from generateCustomerSchedule) always stay the source of truth for what
 // renders, matching by array position rather than a second network shape.
-// Client review — where a scheme change starts applying, a line in the
-// schedule says so ("Scheme changed here …"), keyed by the row index it
-// goes above.
-export type SchemeChangeMark = { text: string };
-const monthYear = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); return new Date(y, (m || 1) - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
-export function schemeChangeText(v: { version_no: number; effective_from: string; created_by_name?: string | null; created_at: string }): string {
-  const on = new Date(v.created_at);
-  const when = Number.isNaN(on.getTime()) ? '' : ` on ${on.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
-  // Client's wording; no version number (the amounts already say what changed).
-  return `At This Point Scheme has been changed after this month — from ${monthYear(v.effective_from)} the new amounts apply${v.created_by_name ? ` · changed by ${v.created_by_name}` : ''}${when}`;
-}
 
-const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; marks?: Map<number, SchemeChangeMark[]> }> = ({ t, accent, section, rows, total, totalLabel, gridRows, marks }) => (
+const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; marks?: Map<number, string[]> }> = ({ t, accent, section, rows, total, totalLabel, gridRows, marks }) => (
   <div className="mb-5">
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
       <table className="csv-table csv-sched" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -167,13 +157,6 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
             const partiallyCredited = !settled && typeof dueAmount === 'number' && dueAmount > 0 && dueAmount < r.amount;
             return (
               <React.Fragment key={r.sr}>
-              {(marks?.get(i) ?? []).map((m, k) => (
-                <tr key={`m${k}`}>
-                  <td colSpan={gridRows ? 5 : 4} style={{ padding: '7px 12px', fontSize: 11.5, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderTop: '2px dashed #f59e0b' }}>
-                    ⚑ {m.text}
-                  </td>
-                </tr>
-              ))}
               <tr style={{ borderTop: `1px solid ${t.divider}` }}>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textSecondary, textDecoration: settled ? 'line-through' : 'none' }}>{r.sr}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap', textDecoration: settled ? 'line-through' : 'none' }}>{formatDMY(r.date)}</td>
@@ -184,6 +167,10 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
                       Settled via Extra Pay
                     </span>
                   )}
+                  {/* Client review — the scheme change, inside the row it starts from. */}
+                  {(marks?.get(i) ?? []).map((m) => (
+                    <div key={m} style={{ fontSize: 10.5, fontWeight: 600, color: '#b45309', marginTop: 1, textDecoration: 'none' }}>{m}</div>
+                  ))}
                 </td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, textAlign: 'right', fontWeight: 600 }}>
                   <span style={{ color: settled ? t.textSecondary : t.textPrimary, textDecoration: settled ? 'line-through' : 'none', whiteSpace: 'nowrap' }}>{formatINR(r.amount)}</span>
@@ -313,69 +300,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // Item 12: "your payment will be end as on" — the last dated row across
   // both schedule phases, i.e. whichever of scheduleB/scheduleA actually
   // has rows (scheduleB is the later phase when it exists at all).
-  // Client review — every change after the original scheme (V2, V3 …).
-  // Several changes taking effect on the same day count as one change (the
-  // latest one is what applies).
-  const latestPerStart = (vs: NonNullable<typeof data.versions>) => vs.filter((v) => !vs.some((o) => o.effective_from === v.effective_from && o.version_no > v.version_no));
-  const schemeChanges = latestPerStart([...(data.versions ?? [])]).filter((v) => v.version_no > 1).sort((a, b) => a.version_no - b.version_no);
-  // Each scheme's period: from its start (the original from the first
-  // installment) up to the next change. "Due" is what the schedule in force
-  // asks in that period; "Paid" is what the due grid shows paid against it.
-  const allVersions = latestPerStart([...(data.versions ?? [])]).sort((a, b) => a.version_no - b.version_no);
-  // The due grid's rows line up one-to-one with scheduleA then scheduleB.
-  const allRows = [...data.scheduleA, ...data.scheduleB];
-  // Client review — every scheme kept apart: what it asked for (amounts that
-  // changed from the scheme before are marked) and, for the installments due
-  // in its period, how many EMIs / Boosters were paid and how much.
-  const PLAN_ITEMS: { key: string; label: string; every?: string }[] = [
-    { key: 'installment_amount', label: 'EMI Before' },
-    { key: 'annual_amount', label: 'Booster Before', every: 'annual_amount_every_months' },
-    { key: 'possession_amount', label: 'Possession' },
-    { key: 'installment_amount1', label: 'EMI After' },
-    { key: 'annual_amount1', label: 'Booster After', every: 'annual_amount2_every_months' },
-  ];
-  const isBoosterRow = (label: string) => /Booster/.test(label);
-  // Booking Amount / Remaining Booking Amount belong to the whole scheme (not
-  // to a scheme change), so they are shown once, under the periods.
-  const isBookingRow = (label: string) => label === 'Booking Amount' || label === 'Remaining Booking Amount';
-  const bookingIdx = allRows.map((r, i) => (isBookingRow(r.label) && (r.amount || 0) > 0 ? i : -1)).filter((i) => i >= 0);
-  const bookingLine = bookingIdx.map((i) => {
-    const g = gridRows?.[i];
-    const paidAmt = g ? Math.max(0, (g.amount || 0) - (g.due_amount || 0)) : null;
-    return `${allRows[i].label} ${formatINR(allRows[i].amount)}${paidAmt == null ? '' : paidAmt >= allRows[i].amount ? ' (paid)' : paidAmt > 0 ? ` (${formatINR(paidAmt)} paid)` : ' (not paid yet)'}`;
-  }).join(' · ');
-  const isEmiRow = (label: string) => /EMI/.test(label) && !/^Booster/.test(label);
-  const schemePeriods = allVersions.map((v, k) => {
-    const from = k === 0 ? '0000-00-00' : v.effective_from;
-    const to = allVersions[k + 1]?.effective_from ?? '9999-99-99';
-    const inPeriod = (d: string | null | undefined) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) < to;
-    const idx = allRows.map((r, i) => (inPeriod(r.date) && (r.amount || 0) > 0 && !isBookingRow(r.label) ? i : -1)).filter((i) => i >= 0);
-    const paidOf = (i: number) => { const g = gridRows?.[i]; return g ? Math.max(0, (g.amount || 0) - (g.due_amount || 0)) : 0; };
-    const fullyPaid = (i: number) => { const g = gridRows?.[i]; return !!g && (g.status === 'paid' || (g.due_amount || 0) === 0); };
-    const count = (pick: (label: string) => boolean) => {
-      const rows = idx.filter((i) => pick(allRows[i].label));
-      return { total: rows.length, paid: rows.filter(fullyPaid).length, part: rows.filter((i) => !fullyPaid(i) && paidOf(i) > 0).length };
-    };
-    const due = idx.reduce((sum, i) => sum + (allRows[i].amount || 0), 0);
-    const paid = idx.reduce((sum, i) => sum + paidOf(i), 0);
-    const prev = allVersions[k - 1]?.plan;
-    const items = PLAN_ITEMS
-      .map((it) => {
-        const amount = Number(v.plan[it.key] ?? 0);
-        const every = it.every ? Number(v.plan[it.every] ?? 0) : 0;
-        const changed = !!prev && (Number(prev[it.key] ?? 0) !== amount || (!!it.every && Number(prev[it.every] ?? 0) !== every));
-        return { label: it.label, amount, every, changed };
-      })
-      .filter((it) => it.amount > 0 || it.changed);
-    const prevMonth = (ymd: string) => { const [y, m] = ymd.split('-').map(Number); const d = new Date(y, (m || 1) - 2, 1); return d.toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
-    const next = allVersions[k + 1]?.effective_from;
-    const label = k === 0
-      ? `Original scheme${next ? ` (up to ${prevMonth(next)})` : ''}`
-      : `${monthYear(v.effective_from)}${next ? ` – ${prevMonth(next)}` : ' onwards'}`;
-    return { from, label, items, emis: count(isEmiRow), boosters: count(isBoosterRow), due, paid };
-  });
-  const countText = (c: { total: number; paid: number; part: number }) =>
-    c.total === 0 ? '—' : `${c.paid} of ${c.total} paid${c.part ? ` · ${c.part} part-paid` : ''}`;
+  // Client review — a scheme change shows as one short note inside the first
+  // installment it applies to (see utils/schemeChanges.ts).
+  const changeNotes = schemeChangeNotes(data.versions);
 
   const finalScheduleRow = data.scheduleB.length > 0
     ? data.scheduleB[data.scheduleB.length - 1]
@@ -490,54 +417,6 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
           <div className="p-5 sm:p-6">
             <SummaryTable t={t} accent={accent} heading="A) Mode of Payment (Before Possession)" rows={data.summaryA} total={data.totalA} totalLabel="Total (A) (Before Possession)" />
             <SummaryTable t={t} accent={accent} heading="B) After Possession" rows={data.summaryB} total={data.totalB} totalLabel="Total (B) (After Possession)" />
-            {schemeChanges.map((v) => (
-              <div key={v.version_no} className="rounded-xl px-4 py-2.5 mb-3" style={{ background: '#fef3c7', border: '1px dashed #f59e0b', color: '#92400e', fontSize: 12, fontWeight: 700 }}>
-                ⚑ {schemeChangeText(v)}
-              </div>
-            ))}
-            {/* Client review — what each scheme asked for and how much has been
-                paid in its period (installments due from its start date up
-                to the next change). */}
-            {schemePeriods.length > 1 && (
-              <div className="mb-4" style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
-                    <tr className="master-table-header-gradient" style={{ background: t.insetBg }}>
-                      {['Scheme period', 'Scheme amounts', 'EMIs in this period', 'Boosters in this period', 'Installments due', 'Paid against this scheme', 'Still to pay'].map((h) => (
-                        <th key={h} style={{ textAlign: ['Scheme period', 'Scheme amounts', 'EMIs in this period', 'Boosters in this period'].includes(h) ? 'left' : 'right', padding: '8px 12px', fontSize: 10.5, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap' }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {schemePeriods.map((p) => (
-                      <tr key={p.from} style={{ borderTop: `1px solid ${t.divider}` }}>
-                        <td style={{ padding: '8px 12px', color: t.textPrimary, fontWeight: 600, verticalAlign: 'top' }}>{p.label}</td>
-                        <td style={{ padding: '8px 12px', verticalAlign: 'top' }}>
-                          <div className="flex flex-col gap-0.5">
-                            {p.items.map((it) => (
-                              <span key={it.label} style={{ whiteSpace: 'nowrap', fontWeight: it.changed ? 800 : 500, color: it.changed ? '#b45309' : t.textPrimary }}
-                                title={it.changed ? 'Changed in this scheme' : undefined}>
-                                {it.label} {formatINR(it.amount)}{it.every ? ` every ${it.every} EMIs` : ''}{it.changed ? ' ●' : ''}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td style={{ padding: '8px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>{gridRows ? countText(p.emis) : '…'}</td>
-                        <td style={{ padding: '8px 12px', verticalAlign: 'top', whiteSpace: 'nowrap' }}>{gridRows ? countText(p.boosters) : '…'}</td>
-                        <td style={{ padding: '8px 12px', textAlign: 'right' }}>{formatINR(p.due)}</td>
-                        <td style={{ padding: '8px 12px', textAlign: 'right', color: '#15803d', fontWeight: 700 }}>{gridRows ? formatINR(p.paid) : '…'}</td>
-                        <td style={{ padding: '8px 12px', textAlign: 'right', color: '#b45309', fontWeight: 700 }}>{gridRows ? formatINR(p.due - p.paid) : '…'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {bookingLine && (
-                  <div style={{ padding: '8px 12px', borderTop: `1px solid ${t.divider}`, fontSize: 11.5, color: t.textSecondary }}>
-                    Same for every scheme: {bookingLine}
-                  </div>
-                )}
-              </div>
-            )}
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
               <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total Cost of Flat (A + B)</span>
               <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>
@@ -559,17 +438,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
             {/* V_31.0 — same-date EMI + Booster shown as one row (display only). */}
             {(() => {
               const combinedA = combineEmiBooster(data.scheduleA, { renumber: true });
-              // Each scheme change goes above the first installment it applies to.
-              const marksA = new Map<number, SchemeChangeMark[]>();
-              const marksB = new Map<number, SchemeChangeMark[]>();
-              const firstFrom = (rows: CustomerScheduleRow[], from: string) => rows.findIndex((r) => r.amount !== 0 && !!r.date && r.date.slice(0, 10) >= from);
-              for (const v of schemeChanges) {
-                const add = (m: Map<number, SchemeChangeMark[]>, i: number) => m.set(i, [...(m.get(i) ?? []), { text: schemeChangeText(v) }]);
-                const ia = firstFrom(combinedA.rows, v.effective_from);
-                if (ia >= 0) { add(marksA, ia); continue; }
-                const ib = firstFrom(data.scheduleB, v.effective_from);
-                if (ib >= 0) add(marksB, ib);
-              }
+              // Each scheme change: a short note in the first installment it applies to.
+              const marksA = notesByRow(combinedA.rows, changeNotes);
+              const marksB = notesByRow(data.scheduleB, changeNotes.filter((n) => !combinedA.rows.some((r) => r.amount !== 0 && !!r.date && r.date.slice(0, 10) >= n.from)));
               return (<>
                 <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession" marks={marksA}
                   gridRows={gridRows ? combineAligned(gridRows.slice(0, data.scheduleA.length), combinedA.map, mergeGridRows) : undefined} />
