@@ -2680,11 +2680,18 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
                 {savingDraft ? 'Saving Draft...' : 'Save as Draft'}
               </button>
             )}
+            {/* Client review — the button's colour tells what a click will do:
+                grey   = required fields still missing (nothing can be saved),
+                orange = only documents / details missing → Incomplete Customer,
+                brand  = everything filled → a normal (complete) customer. */}
             <button type="button" onClick={handleSubmit} disabled={saving || savingDraft}
+              title={onlyCompletionMissing ? (mode === 'add' ? 'Will be created as an Incomplete Customer — some documents / details are not added yet.' : 'Will stay an Incomplete Customer — some documents / details are still missing.') : undefined}
               className="flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-sm font-bold text-white cust-btn-primary"
               style={{
                 opacity: saving ? 0.8 : 1,
-                background: !isFormValid && !onlyCompletionMissing && !saving ? '#9ca3af' : 'var(--brand-gradient)',
+                background: saving ? 'var(--brand-gradient)'
+                  : onlyCompletionMissing ? 'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)'
+                  : !isFormValid ? '#9ca3af' : 'var(--brand-gradient)',
                 cursor: saving ? 'not-allowed' : 'pointer',
               }}>
               <MdSave size={17} /> {saving ? 'Saving...' : reviewId ? (review ? 'Approve' : 'Loading…') : mode === 'edit' ? 'Update Customer' : 'Create Customer'}
