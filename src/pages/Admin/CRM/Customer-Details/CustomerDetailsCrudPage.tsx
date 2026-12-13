@@ -1681,7 +1681,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           : 'These documents / details are still missing. Save the changes and keep this an Incomplete Customer?',
         mode === 'add' ? 'Create Incomplete Customer?' : 'Still Incomplete',
         missing.map((m) => m.message.replace(/^Please (upload|enter|select) the /, '').replace(/\.$/, '')),
-        { confirm: mode === 'add' ? 'Yes, create Incomplete' : 'Yes, save', cancel: 'No, add them now' },
+        { confirm: mode === 'add' ? 'Yes, create Incomplete' : 'Yes, save', cancel: 'No, add them now', reverse: true },
       );
       if (!answer.isConfirmed) { revealInvalidField(missing[0].field, missing[0].section); return; }
       saveIncomplete = true;
