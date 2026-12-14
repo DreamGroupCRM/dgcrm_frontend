@@ -8,6 +8,7 @@ import Sidebar from '../components/common/Sidebar';
 import Header from '../components/common/Header';
 import ProfileModal from '../components/common/ProfileModal';
 import WhoStrip from '../components/common/WhoStrip';
+import LiveCallWatcher from '../components/calls/LiveCallWatcher';
 import { getTheme } from '../styles/theme';
 import { useAppearanceTokens } from '../styles/appearanceTokens';
 import { ensureFileToken } from '../services/fileAccessService';
@@ -114,6 +115,8 @@ const DashboardLayout: React.FC = () => {
       </div>
 
       <ProfileModal />
+      {/* V_31.0 — phone ringing / after-call popups for the signed-in employee. */}
+      <LiveCallWatcher />
     </div>
   );
 };
