@@ -18,7 +18,7 @@ import { PhoneInput } from '../../components/common/PhoneInput';
 import { ValidationErrorSummary } from '../../components/common/ValidationErrorSummary';
 import { phoneNumberError } from '../../utils/phoneValidation';
 import {
-  fetchLeadById, createLead, updateLead, assignLead, fetchLeadActivities, addLeadComment,
+  fetchLeadById, createLead, updateLead, assignLead, fetchLeadActivities, addLeadComment, fetchLeadFollowUps, LeadFollowUps,
 } from '../../services/leadService';
 import { areaRoleLabel, fetchEmployeesWithArea } from '../../services/accessService';
 import { FetchEmployeeDetails } from '../../services/employeeDetailsService';
@@ -28,7 +28,8 @@ import { toLocalYmd, formatDate, showAlert } from '../../utils';
 import LeadStatusBadge from './LeadStatusBadge';
 import DateInput from '../common/DateInput';
 import CallHistoryCard from '../calls/CallHistoryCard';
-import { fetchLeadCalls } from '../../services/callService';
+import LeadTimeline from './LeadTimeline';
+import { fetchLeadCalls, CallLog } from '../../services/callService';
 
 export type LeadCrudMode = 'add' | 'edit' | 'view';
 
@@ -91,6 +92,9 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
 
   const [activities, setActivities] = useState<LeadActivity[]>([]);
   const [loadingActivities, setLoadingActivities] = useState(false);
+  // V_31.0 — calls and linked tasks shown in the same timeline.
+  const [calls, setCalls] = useState<CallLog[]>([]);
+  const [followUps, setFollowUps] = useState<LeadFollowUps>({ tasks: [], decisions: [] });
   const [newComment, setNewComment] = useState('');
   const [replyTo, setReplyTo] = useState<LeadActivity | null>(null);
   const [posting, setPosting] = useState(false);
@@ -204,7 +208,10 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     if (isAdd || !id) return;
     setLoadingActivities(true);
     try {
-      setActivities(await fetchLeadActivities(id));
+      const [acts, cl, fu] = await Promise.all([fetchLeadActivities(id), fetchLeadCalls(id).catch(() => [] as CallLog[]), fetchLeadFollowUps(id)]);
+      setActivities(acts);
+      setCalls(cl);
+      setFollowUps(fu);
     } catch {
       toast.error('Failed to load activity timeline.');
     } finally {
@@ -475,7 +482,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
 
           {/* ── Activity / Comment timeline (threaded) ───────────────────── */}
           <div style={cardStyle}>
-            <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Activity & Comments</span></div>
+            <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Timeline</span></div>
             <div style={{ padding: 16 }}>
               <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
                 <input
@@ -496,45 +503,8 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
 
               {loadingActivities ? (
                 <div style={{ textAlign: 'center', padding: 20, color: t.textSecondary }}>Loading timeline...</div>
-              ) : threaded.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 20, color: t.textSecondary }}>No activity yet.</div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {threaded.map((a) => (
-                    <div key={a.id} style={{ borderLeft: `2px solid ${a.action === 'status_change' ? systemBorder : accent}`, paddingLeft: 12 }}>
-                      <div style={{ fontSize: 12.5, color: t.textPrimary }}>
-                        {a.action === 'status_change' ? (
-                          <em style={{ color: t.textSecondary }}>{a.remark}</em>
-                        ) : (
-                          <>
-                            <strong>{a.employee_name || 'Unknown'}</strong>: {a.remark}
-                          </>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3" style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 2 }}>
-                        <span>{formatDate(a.action_date)}</span>
-                        {a.action === 'comment' && (
-                          <button type="button" onClick={() => setReplyTo(a)} className="flex items-center gap-1"
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: accent, padding: 0 }}>
-                            <MdReply size={13} /> Reply
-                          </button>
-                        )}
-                      </div>
-                      {a.replies.length > 0 && (
-                        <div style={{ marginTop: 8, marginLeft: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          {a.replies.map((r) => (
-                            <div key={r.id} style={{ borderLeft: `2px solid ${t.surfaceBorder}`, paddingLeft: 10 }}>
-                              <div style={{ fontSize: 12, color: t.textPrimary }}>
-                                <strong>{r.employee_name || 'Unknown'}</strong>: {r.remark}
-                              </div>
-                              <div style={{ fontSize: 10, color: t.textSecondary, marginTop: 2 }}>{formatDate(r.action_date)}</div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <LeadTimeline t={t} accent={accent} systemBorder={systemBorder} activities={threaded} calls={calls} followUps={followUps} onReply={setReplyTo} />
               )}
             </div>
           </div>

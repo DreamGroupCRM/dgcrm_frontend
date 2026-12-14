@@ -42,6 +42,19 @@ export const fetchLeadList = async (
   return res.data as LeadListResponse;
 };
 
+/** V_31.0 — "Today's work" on the Leads page. */
+export interface TodayWork {
+  follow_ups: { id: number; name: string; category: string | null; status: string | null; next_call_at: string; project: string | null; assigned_to: string | null }[];
+  missed_calls: { id: number; title: string; lead_id: number | null; lead_name: string | null; category: string | null; due_at: string | null }[];
+  visits: { id: number; title: string; lead_id: number | null; lead_name: string | null; category: string | null; due_at: string | null }[];
+}
+
+/** GET /api/leads/today — same scope as the list. */
+export const fetchTodayWork = async (employee_id?: string): Promise<TodayWork> => {
+  const res = await axiosInstance.get('/leads/today', { params: employee_id ? { employee_id } : {} });
+  return res.data.data as TodayWork;
+};
+
 // ── Pipeline tab counts for the status-chip filter bar ──────────────────
 /** GET /api/leads/status-counts */
 export const fetchLeadStatusCounts = async (): Promise<LeadStatusCountsResponse> => {
@@ -125,6 +138,22 @@ export const assignLead = async (id: string, employeeIds: (string | number)[]): 
 export const fetchLeadActivities = async (id: string): Promise<LeadActivity[]> => {
   const res = await axiosInstance.get<LeadActivitiesResponse>(`/leads/${id}/activities`);
   return res.data.data ?? [];
+};
+
+/** V_31.0 — tasks linked to the lead and after-call decisions (lead page timeline). */
+export interface LeadFollowUps {
+  tasks: { id: number; title: string; status: string; priority: string | null; due_at: string | null; created_at: string; call_log_id: number | null; assigned_to: string | null }[];
+  decisions: { call_log_id: number; outcome: string | null; next_step: string | null; next_at: string | null; reason: string | null; timeline: string | null; saved_via: string; updated_at: string }[];
+}
+
+/** GET /api/leads/:id/follow-ups — empty lists when the call tables are off. */
+export const fetchLeadFollowUps = async (id: string): Promise<LeadFollowUps> => {
+  try {
+    const res = await axiosInstance.get(`/leads/${id}/follow-ups`);
+    return res.data.data ?? { tasks: [], decisions: [] };
+  } catch {
+    return { tasks: [], decisions: [] };
+  }
 };
 
 // action defaults to 'comment' — the common case from the UI (adding a note

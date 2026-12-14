@@ -1326,6 +1326,8 @@ export interface Lead {
   is_duplicate: boolean;
   /** V_27.0 — last call synced by the DGCRM Calls app, and the "no call in 7 days" flag (open leads only). */
   last_call_at?: string | null;
+  /** V_31.0 — the lead's last synced call (Leads list only). */
+  last_call?: { at: string; direction: string; duration_sec: number; outcome: string | null; note: string | null; employee: string | null } | null;
   no_recent_call?: boolean;
   duplicate_of_lead_id: string | null;
   project_id: string;

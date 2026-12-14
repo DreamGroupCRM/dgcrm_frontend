@@ -9,6 +9,7 @@ import { toast } from '@/utils/toast';
 import {
   MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdPerson, MdContentCopy, MdClose, MdPhoneDisabled, MdMergeType,
   MdPhone, MdPlace, MdCheckCircle,
+  MdToday, MdViewList, MdViewKanban,
 } from 'react-icons/md';
 
 import { useAppDispatch } from '../../hooks';
@@ -24,6 +25,9 @@ import { formatDate, showAlert } from '../../utils';
 import MasterIconButtons from '../../components/masters/MasterIconButtons';
 import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStatusBadge from './LeadStatusBadge';
+import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
+import LeadPipelineBoard from './LeadPipelineBoard';
+import { fetchTodayWork, TodayWork } from '../../services/leadService';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 
@@ -125,6 +129,19 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [sortKey, setSortKey] = useState<SortKey>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [importing, setImporting] = useState(false);
+  // V_31.0 — list or pipeline view (remembered per browser), and "Today's work".
+  const [view, setView] = useState<'list' | 'pipeline'>(() => {
+    try { return localStorage.getItem('leads.view') === 'pipeline' ? 'pipeline' : 'list'; } catch { return 'list'; }
+  });
+  const pickView = (v: 'list' | 'pipeline') => { setView(v); try { localStorage.setItem('leads.view', v); } catch { /* private mode */ } };
+  const [showToday, setShowToday] = useState(false);
+  const [today, setToday] = useState<TodayWork | null>(null);
+  const [todayLoading, setTodayLoading] = useState(false);
+  const loadToday = useCallback(async () => {
+    setTodayLoading(true);
+    try { setToday(await fetchTodayWork(isAdmin ? (employeeFilter || undefined) : undefined)); } catch { setToday(null); } finally { setTodayLoading(false); }
+  }, [isAdmin, employeeFilter]);
+  useEffect(() => { void loadToday(); }, [loadToday]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchLeads = useCallback(async () => {
@@ -276,6 +293,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
               style={{ color: t.inputText }}
             />
           </div>
+          <button type="button" onClick={() => setShowToday((v) => !v)} aria-pressed={showToday} className="master-btn-primary"
+            title="Follow-ups due, missed calls to return and site visits today"
+            style={showToday ? undefined : { background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+            <MdToday size={17} /> Today's work
+            {todayCount(today) > 0 && <span style={{ background: '#DC2626', color: '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{todayCount(today)}</span>}
+          </button>
           <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
             <MdAdd size={18} /> Add Lead
           </button>
@@ -344,9 +367,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         </div>
       )}
 
+      {showToday && <LeadTodayPanel t={t} accent={accent} work={today} loading={todayLoading} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />}
+
       {/* ── Stage tabs + filters ─────────────────────────────────────────── */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px' }}>
-        {STAGES.map((st) => {
+        {view === 'list' && STAGES.map((st) => {
           const count = st.key === 'all' ? null : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
           return (
             <button type="button" key={st.key} style={{ ...pillStyle(stage === st.key && statusFilter === 'all'), border: undefined, borderWidth: 1, borderStyle: 'solid', borderColor: stage === st.key && statusFilter === 'all' ? accent : t.surfaceBorder }} onClick={() => pickStage(st.key)}>
@@ -356,6 +381,16 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           );
         })}
         <span style={{ flex: 1 }} />
+        {/* V_31.0 — list or pipeline. */}
+        <div role="group" aria-label="View" className="flex" style={{ border: `1px solid ${t.inputBorder}`, borderRadius: 8, overflow: 'hidden' }}>
+          {([['list', 'List', MdViewList], ['pipeline', 'Pipeline', MdViewKanban]] as const).map(([v, label, Icon]) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => pickView(v)} className="flex items-center gap-1"
+              style={{ padding: '7px 11px', fontSize: 12.5, fontWeight: 600, border: 'none', cursor: 'pointer', background: view === v ? accent : t.inputBg, color: view === v ? '#fff' : t.textPrimary }}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
+        {view === 'list' && (
         <select value={LEAD_STATUSES.includes(statusFilter as LeadStatus) ? statusFilter : ''} aria-label="Status"
           onChange={(e) => setStatusFilter((e.target.value || 'all') as LeadStatus | 'all')}
           style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
@@ -364,6 +399,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <option key={x} value={x}>{LEAD_STATUS_LABELS[x]} ({statusCounts[x] ?? 0})</option>
           ))}
         </select>
+        )}
         <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Temperature"
           style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
           <option value="">All Temperatures</option>
@@ -404,6 +440,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         <RequestReviewModal t={t} isDark={isDark} row={reviewRow} onClose={() => setReviewRow(null)} onDecided={() => { pending.reload(); fetchLeads(); }} />
       )}
       <div style={{ display: showRequests && isAdmin ? 'none' : 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+      {view === 'pipeline' ? (
+        <div style={{ flex: '999 1 640px', minWidth: 0 }}>
+          <LeadPipelineBoard t={t} accent={accent} filters={{ search: debouncedSearch.trim() || undefined, category: categoryFilter || undefined, employee_id: isAdmin ? (employeeFilter || undefined) : undefined }} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />
+        </div>
+      ) : (
       <div className="master-table-card" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, flex: '999 1 640px', minWidth: 0 }}>
         <div className="master-table-scroll">
           <table className="master-table" style={{ minWidth: 900 }}>
@@ -474,7 +515,19 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       ) : '—'}
                     </td>
                     <td>{[l.looking_for, l.project_name].filter(Boolean).join(' · ') || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{formatNext(l.next_call_scheduled_at) ? `Call ${formatNext(l.next_call_scheduled_at)}` : '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap', maxWidth: 260 }}>
+                      {formatNext(l.next_call_scheduled_at) ? (
+                        <span style={new Date(l.next_call_scheduled_at).getTime() < Date.now() && !['booked', 'not_interested', 'wrong_number', 'cancelled', 'not_booked', 'visited'].includes(l.status) ? { color: '#DC2626', fontWeight: 600 } : undefined}>
+                          Call {formatNext(l.next_call_scheduled_at)}
+                        </span>
+                      ) : '—'}
+                      {/* V_31.0 — last call: when, who, what was said. */}
+                      {l.last_call && (
+                        <div title={l.last_call.note ?? undefined} style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          Last call {formatNext(l.last_call.at)}{l.last_call.employee ? ` · ${l.last_call.employee}` : ''}{l.last_call.note ? ` · ${l.last_call.note}` : ''}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ textTransform: 'capitalize' }}>{l.category || '—'}</td>
                     <td>{l.budget != null ? `₹${Number(l.budget).toLocaleString('en-IN')}` : '—'}</td>
                     <td>{l.assigned_to || '—'}</td>
@@ -528,6 +581,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           </div>
         </div>
       </div>
+      )}
 
       <aside className="rounded-xl" style={{ flex: '1 1 250px', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {summary && summary.sources.length > 0 && (
