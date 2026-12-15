@@ -1220,6 +1220,8 @@ export interface PaymentReceipt {
   // V_31.0 — Multiple Payment: every Payment Type paid in this one entry
   // (empty for a single payment). The receipt shows them all.
   group_items?: PaymentGroupItem[];
+  /** Client review — which EMI / Booster of the schedule this payment is ("2nd Booster Before"). */
+  installment_no?: number | null;
 }
 
 // V_31.0 — one part of a Multiple Payment (several Payment Types paid in
@@ -1233,6 +1235,8 @@ export interface PaymentGroupItem {
   emi_months: EmiCoverageMonth[];
   /** Client review — the part's own installment date (receipt PAYMENT DATE). */
   inst_date?: string | null;
+  /** Client review — which EMI / Booster of the schedule it is ("2nd Booster Before"). */
+  installment_no?: number | null;
 }
 
 // V_31.0 — one EMI a payment went to (GET /payments, /payments/:id/receipt).

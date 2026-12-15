@@ -21,6 +21,7 @@ import { PaymentReceipt, ReceiptIssuer } from '../../types/index';
 import { numberToIndianWords, toLocalYmd, wingShort } from '../../utils';
 import { paymentForLabel } from '../../services/paymentService';
 import { emiPaymentType } from '../../utils/emiMonths';
+import { ordinalLabelText } from './MultiPaymentParts';
 
 export const RECEIPT_SHEET_WIDTH = 840;
 
@@ -74,18 +75,42 @@ const monthYear = (iso: string | null | undefined): string => {
 // Client review — a Multiple Payment's parts by their full names
 // ("Booking Amount + Remaining Booking Amount + EMI Before"), and each
 // part's own Payment Date. Same wording as the emailed PDF (receiptEmail.ts).
-type GroupPartLike = { payment_type: string; payment_tag: string | null; is_after_possession_emi?: boolean; emi_months?: { date: string | null; completes: boolean; applied: number; installment: number }[]; inst_date?: string | null };
+type GroupPartLike = { payment_type: string; payment_tag: string | null; is_after_possession_emi?: boolean; emi_months?: { date: string | null; completes: boolean; applied: number; installment: number; no?: number | null }[]; inst_date?: string | null; installment_no?: number | null };
 const partBaseLabel = (it: GroupPartLike): string => (it.payment_tag === 'Extra Pay' ? 'Extra Pay'
   : it.payment_type === 'EMIAmount' ? (it.is_after_possession_emi ? 'EMI After' : 'EMI Before')
   : paymentForLabel(it.payment_type));
-const partFullLabel = (it: GroupPartLike): string =>
-  (it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
+/** Client review — which EMI / Booster of the schedule a payment is: EMI from the months it cleared, else its installment number. */
+const partNos = (it: GroupPartLike): number[] => {
+  if (it.payment_tag === 'Extra Pay') return [];
+  const one = it.installment_no ? [it.installment_no] : [];
+  if (it.payment_type === 'EMIAmount') {
+    const nos = (it.emi_months ?? []).map((m) => m.no).filter((n): n is number => typeof n === 'number' && n > 0);
+    return nos.length ? nos : one;
+  }
+  return it.payment_type === 'AnnualAmount' || it.payment_type === 'AnnualAmount1' ? one : [];
+};
+/** Same pattern as Payment Received / History: "2nd EMI Before", "1st Booster Before" (suffix raised when drawn). */
+const partLabel = (it: GroupPartLike): string => ordinalLabelText(partBaseLabel(it), partNos(it));
+const partFullLabel = (it: GroupPartLike): string => (partNos(it).length ? partLabel(it)
+  : it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
+/** Draws "2nd" with the suffix raised. */
+const withOrdinals = (text: string): React.ReactNode => {
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/(\d+)(st|nd|rd|th)\b/g)) {
+    const at = m.index ?? 0;
+    out.push(text.slice(last, at) + m[1], <sup key={at} style={{ fontSize: '0.65em', verticalAlign: 'super', lineHeight: 0 }}>{m[2]}</sup>);
+    last = at + m[0].length;
+  }
+  out.push(text.slice(last));
+  return <>{out}</>;
+};
 const partPaymentDate = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string =>
   formatDMY((months ?? []).find((m) => m.date)?.date ?? instDate ?? null);
 const dmyShort = (iso: string | null | undefined): string => { const d = formatDMY(iso); return d ? `${d.slice(0, 6)}${d.slice(8)}` : ''; };
 const partDetailText = (it: GroupPartLike & { amount: number }): string => {
   const date = dmyShort((it.emi_months ?? []).find((m) => m.date)?.date ?? it.inst_date ?? null);
-  return [partBaseLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' - ');
+  return [partLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' - ');
 };
 /** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
@@ -108,6 +133,9 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
   const isCheque = /cheque/i.test(mode);
   const isEmi = tx.payment_type === 'EMIAmount';
   const typeLabel = tx.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentForLabel(tx.payment_type);
+  // The single payment as a part, for its "2nd EMI Before" / "1st Booster Before" label.
+  const self: GroupPartLike = { payment_type: tx.payment_type, payment_tag: tx.payment_tag ?? null, is_after_possession_emi: Boolean(tx.is_after_possession_emi),
+    emi_months: isEmi ? (data.emi_months ?? []) : [], installment_no: data.installment_no ?? null };
 
   return {
     building: customer.building_name || '',
@@ -116,7 +144,7 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     // Client review — Wing and Flat in one cell ("A-Wing/401"); the freed row shows PAYMENT DATE.
     wingFlat: wingFlatText(customer.wing_name || '', customer.flat_no || ''),
     paymentDate: variant === 'cancelled' ? ''
-      : isGroup ? group.map((it) => `${partBaseLabel(it)}: ${partPaymentDate(it.emi_months, it.inst_date) || '-'}`).join(' | ')
+      : isGroup ? group.map((it) => `${partLabel(it)}: ${partPaymentDate(it.emi_months, it.inst_date) || '-'}`).join(' | ')
       : tx.payment_tag === 'Extra Pay' ? '' : partPaymentDate(isEmi ? data.emi_months : [], tx.inst_date),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
@@ -128,6 +156,7 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     paymentType: variant === 'cancelled' ? 'Refund'
       // V_31.0 — a Multiple Payment: every type paid in this one entry.
       : isGroup ? group.map(partFullLabel).join(' + ')
+      : partNos(self).length ? partLabel(self)
       : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
@@ -250,7 +279,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                   <span title={value} style={value.length > 22
                     // Client review — up to 3-4 short lines for a Multiple Payment's names / dates.
                     ? { color: INK, fontWeight: 700, fontSize: value.length > 70 ? 10 : value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
-                    : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+                    : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{withOrdinals(value)}</span>
                 </div>
               </div>
             ))}
@@ -260,7 +289,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                 {f.paymentParts.map((text) => (
                   <span key={text} style={{ display: 'inline-block', padding: '1px 9px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',
                     color: '#1e3a8a', fontFamily: VALUE_FONT, fontSize: text.length > 40 ? 10 : 11, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>
-                    {text}
+                    {withOrdinals(text)}
                   </span>
                 ))}
               </div>
