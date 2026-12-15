@@ -45,6 +45,7 @@ import { toLocalYmd, formatDate, resolveThumbUrl, unitShort } from '../../../../
 import CustomerEmiScheduleModal from '../../../../components/common/CustomerEmiScheduleModal';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
+import SortHeaderButton, { nextSortDir, type SortDir } from '../../../../components/common/SortHeaderButton';
 import { DataScope, setDataScope } from '../../../../utils/dataScope';
 import { employeeBackdateMinYmd, serverTodayYmd, serverYmdPlusDays } from '../../../../utils/serverTime';
 import { cssRect } from '../../../../utils/appZoom';
@@ -880,6 +881,8 @@ const DueReportPage: React.FC = () => {
   // One row per customer — the filtered dues grouped by customer, in the
   // order the customers first appear. The row's colour is its most urgent
   // due's status (Overdue, then Due Today, then Upcoming).
+  // Client review — Building Details column sort (building, wing, flat; numbers in number order).
+  const [buildingSort, setBuildingSort] = useState<SortDir>('');
   const groupedRows: CustomerGroup[] = useMemo(() => {
     const map = new Map<number, CustomerGroup>();
     for (const r of filteredDueRows) {
@@ -908,8 +911,19 @@ const DueReportPage: React.FC = () => {
     const groups = Array.from(map.values());
     // Stable: same kind keeps the list's own order (overdue before upcoming).
     for (const g of groups) g.items = g.items.map((it, i) => ({ it, i })).sort((a, b) => dueRank(a.it) - dueRank(b.it) || a.i - b.i).map((x) => x.it);
+    if (buildingSort) {
+      // Same order as the server sort on Payment Received / Customer Details:
+      // building, wing, then the flat's leading number (MySQL CAST … AS
+      // UNSIGNED: "E2E-1" counts as 0), then the flat text.
+      const cmp = (a?: string | null, b?: string | null) => (a || '').localeCompare(b || '', undefined, { sensitivity: 'base' });
+      const flatNum = (f?: string | null) => Number(/^\s*(\d+)/.exec(f || '')?.[1] ?? 0);
+      const sign = buildingSort === 'asc' ? 1 : -1;
+      // Array.prototype.sort is stable: same unit keeps the list's own order.
+      groups.sort((a, b) => sign * (cmp(a.building_name, b.building_name) || cmp(a.wing_name, b.wing_name)
+        || flatNum(a.flat_no) - flatNum(b.flat_no) || cmp(a.flat_no, b.flat_no)));
+    }
     return groups;
-  }, [filteredDueRows]);
+  }, [filteredDueRows, buildingSort]);
   const [expandedCustomers, setExpandedCustomers] = useState<Set<number>>(new Set());
   // V_31.0 — EMI Schedule popup from the Follow Up actions.
   const [scheduleFor, setScheduleFor] = useState<{ id: number; name: string; code: string; unit: string } | null>(null);
@@ -1016,7 +1030,7 @@ const DueReportPage: React.FC = () => {
   // Client review — Joint Owner names by customer, for the badge in the list.
   const jointByCustomer = useMemo(() => new Map(customers.filter((c) => c.joint_owner_name).map((c) => [String(c.id), c.joint_owner_name as string])), [customers]);
   const [visibleCount, setVisibleCount] = useState(DUE_BATCH_SIZE);
-  useEffect(() => { setVisibleCount(DUE_BATCH_SIZE); }, [apCustomerId, filterBuilding, filterEmployee, statusFilter, categoryFilter, globalSearch]);
+  useEffect(() => { setVisibleCount(DUE_BATCH_SIZE); }, [apCustomerId, filterBuilding, filterEmployee, statusFilter, categoryFilter, globalSearch, buildingSort]);
   const pagedGroups = useMemo(() => groupedRows.slice(0, Math.min(visibleCount, groupedRows.length)), [groupedRows, visibleCount]);
   const hasMoreRows = pagedGroups.length < groupedRows.length;
   const loadNextBatch = useCallback(() => {
@@ -1729,7 +1743,9 @@ const DueReportPage: React.FC = () => {
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {['Customer Name', 'Location', 'Building Details', 'Phone Number',
                   ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Assigned Employee']), 'Total Amount', 'Details', 'Follow Up'].map((h) => (
-                  <th key={h} style={{ padding: '4px 8px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>{h}</th>
+                  <th key={h} style={{ padding: '4px 8px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    {h === 'Building Details' ? <SortHeaderButton label={h} dir={buildingSort} onClick={() => setBuildingSort((d) => nextSortDir(d))} /> : h}
+                  </th>
                 ))}
               </tr>
             </thead>

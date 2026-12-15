@@ -725,6 +725,8 @@ export interface CustomerListSummary {
 }
 
 export interface CustomerListFilters {
+  /** Client review — Building Details column sort. */
+  sort?: 'building_asc' | 'building_desc';
   /** V_31.0 — 'true' = Incomplete Customers only. */
   incomplete?: string;
   /** V_25.0 — employee view: 'by_admin' | 'by_head'. */

@@ -55,6 +55,7 @@ import { FetchBankAccount } from '../../../../services/bankAccountService';
 import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.lazy';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
+import SortHeaderButton, { nextSortDir, type SortDir } from '../../../../components/common/SortHeaderButton';
 import ReconcileModal from './ReconcileModal';
 import { Building, PaymentReceipt } from '../../../../types/index';
 import { showAlert, wingLabel, unitShort } from '../../../../utils';
@@ -1108,18 +1109,9 @@ const PaymentReceivedPage: React.FC = () => {
                       // Client review — sorts the whole list (server-side): ascending, descending, then back to newest first.
                       const k = h === 'Building Details' ? 'building' : 'received';
                       const asc = `${k}_asc` as const, desc = `${k}_desc` as const;
+                      const dir: SortDir = buildingSort === asc ? 'asc' : buildingSort === desc ? 'desc' : '';
                       return (
-                        <button type="button" onClick={() => setBuildingSort((s) => (s === asc ? desc : s === desc ? '' : asc))}
-                          title={buildingSort === asc ? 'Sorted ascending (click for descending)' : buildingSort === desc ? 'Sorted descending (click to clear)' : `Sort by ${h}`}
-                          aria-label={`Sort by ${h}`}
-                          className="inline-flex items-center gap-1" style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                          {h}
-                          {/* Client review — bright white arrows with a little space between; the active one is full white. */}
-                          <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, lineHeight: 0.7, fontSize: 8, color: '#ffffff' }} aria-hidden="true">
-                            <span style={{ opacity: buildingSort === asc || !buildingSort.startsWith(k) ? 1 : 0.55 }}>▲</span>
-                            <span style={{ opacity: buildingSort === desc || !buildingSort.startsWith(k) ? 1 : 0.55 }}>▼</span>
-                          </span>
-                        </button>
+                        <SortHeaderButton label={h} dir={dir} onClick={() => setBuildingSort(() => { const d = nextSortDir(dir); return d === 'asc' ? asc : d === 'desc' ? desc : ''; })} />
                       );
                     })() : h === 'Status' && paths.isAdmin ? (
                       // Client review — select every UnApproved payment on the page for "Approve Selected".

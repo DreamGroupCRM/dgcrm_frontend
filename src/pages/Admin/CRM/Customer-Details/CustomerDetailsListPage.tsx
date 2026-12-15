@@ -6,6 +6,7 @@ import { useListPageState, useOnChange } from '../../../../hooks/useListPageStat
 import { createPortal } from 'react-dom';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
+import SortHeaderButton, { nextSortDir, type SortDir } from '../../../../components/common/SortHeaderButton';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -788,6 +789,9 @@ const CustomerDetailsListPage: React.FC = () => {
   const flatsInScope = useMemo(() => selectedFloor?.flats ?? [], [selectedFloor]);
 
   // ── fetch the customer list itself ──────────────────────────────────
+  // Client review — Building Details column sort (server-side, whole list).
+  const [buildingSort, setBuildingSort] = useState<SortDir>('');
+
   // Shared by fetchCustomers (below) and handleExportCsv — both need the
   // SAME current-filter-chips-as-backend-params translation, building/
   // wing/flat resolved to ids (selectedBuilding/selectedWing/selectedFloor
@@ -809,6 +813,7 @@ const CustomerDetailsListPage: React.FC = () => {
     assignment_status: assignmentStatusFilter === 'all' ? undefined : assignmentStatusFilter,
     assigned_kind: assignedKindFilter === 'all' ? undefined : assignedKindFilter,
     incomplete: incompleteOnly ? 'true' : undefined,
+    sort: buildingSort ? `building_${buildingSort}` as const : undefined,
   });
 
   // Real server pagination + filtering (see customer.repository.ts's
@@ -828,7 +833,7 @@ const CustomerDetailsListPage: React.FC = () => {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, limit, debouncedCustomerNameFilter, selectedBuilding?.id, selectedWing?.id, flatNoFilter, selectedFloor, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly]);
+  }, [page, limit, debouncedCustomerNameFilter, selectedBuilding?.id, selectedWing?.id, flatNoFilter, selectedFloor, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly, buildingSort]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
@@ -910,7 +915,7 @@ const CustomerDetailsListPage: React.FC = () => {
   // do here. Resetting to page 1 on filter change still matters — a
   // filter narrowing the result set out from under an already-deep page
   // number would otherwise land on an empty or out-of-range page.
-  useOnChange(() => setPage(1), [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly]);
+  useOnChange(() => setPage(1), [debouncedCustomerNameFilter, buildingFilter, wingFilter, floorFilter, flatNoFilter, fromDate, toDate, assignmentStatusFilter, assignedKindFilter, incompleteOnly, buildingSort]);
 
   const pageRows = allCustomers;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -1519,7 +1524,9 @@ const CustomerDetailsListPage: React.FC = () => {
                       // Client review — 3-dot, Payment History, Scheme in that order, evenly spaced, centred.
                       ? { padding: '10px 6px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: ACTION_COL_W, minWidth: ACTION_COL_W }
                       : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {h}
+                    {h === 'Building Details'
+                      ? <SortHeaderButton label={h} dir={buildingSort} onClick={() => setBuildingSort((d) => nextSortDir(d))} />
+                      : h}
                   </th>
                 ))}
               </tr>
