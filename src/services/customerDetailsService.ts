@@ -393,6 +393,7 @@ const mapTransactionToPaymentRecord = (t: BackendAmountTransaction): CustomerPay
   is_after_possession_emi: !!(t as { is_after_possession_emi?: boolean | number }).is_after_possession_emi,
   payment_group: (t as { payment_group?: string | null }).payment_group ?? null,
   installment_no: (t as { installment_no?: number | null }).installment_no ?? null,
+  installment_nos: (t as { installment_nos?: number[] }).installment_nos ?? [],
   account_label: (t as { account_label?: string | null }).account_label ?? null,
 });
 

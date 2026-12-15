@@ -122,6 +122,7 @@ export interface PortalPaymentRow {
   created_at: string;
   payment_group?: string | null;
   installment_no?: number | null;
+  installment_nos?: number[];
   account_label?: string | null;
   cheque_number?: string | null;
 }

@@ -54,17 +54,18 @@ export const Ordinal: React.FC<{ n: number }> = ({ n }) => (
 );
 const emiNos = (months: { no?: number | null }[] | undefined): number[] =>
   (months ?? []).map((m) => m.no).filter((n): n is number => typeof n === 'number' && n > 0);
-/** Client review — "2nd EMI Before" (or "2nd–4th EMI Before" for several months), as text for tooltips. */
+const uniqueSorted = (nos: number[]): number[] => [...new Set(nos)].sort((a, b) => a - b);
+/** Client review — "2nd EMI Before", or every number for several months: "1st, 2nd, 3rd, 4th EMI Before" (as text, for tooltips). */
 export const ordinalLabelText = (label: string, nos: number[]): string => {
-  if (!nos.length) return label;
-  const lo = Math.min(...nos), hi = Math.max(...nos);
-  return `${lo}${ordinalSuffix(lo)}${hi !== lo ? `–${hi}${ordinalSuffix(hi)}` : ''} ${label}`;
+  const list = uniqueSorted(nos);
+  if (!list.length) return label;
+  return `${list.map((n) => `${n}${ordinalSuffix(n)}`).join(', ')} ${label}`;
 };
 /** The same, for a badge: the suffixes raised. */
 export const OrdinalLabel: React.FC<{ label: string; nos: number[] }> = ({ label, nos }) => {
-  if (!nos.length) return <>{label}</>;
-  const lo = Math.min(...nos), hi = Math.max(...nos);
-  return <><Ordinal n={lo} />{hi !== lo && <>–<Ordinal n={hi} /></>}{'\u00a0'}{label}</>;
+  const list = uniqueSorted(nos);
+  if (!list.length) return <>{label}</>;
+  return <>{list.map((n, i) => <React.Fragment key={n}>{i > 0 && ', '}<Ordinal n={n} /></React.Fragment>)}{'\u00a0'}{label}</>;
 };
 export const emiOrdinalText = (label: string, months: { no?: number | null }[] | undefined) => ordinalLabelText(label, emiNos(months));
 export const EmiOrdinal: React.FC<{ label: string; months: { no?: number | null }[] | undefined }> = ({ label, months }) => <OrdinalLabel label={label} nos={emiNos(months)} />;

@@ -20,7 +20,7 @@ import logoUrl from '../../assets/images/favicon_logo.png';
 import { PaymentReceipt, ReceiptIssuer } from '../../types/index';
 import { numberToIndianWords, toLocalYmd, wingShort } from '../../utils';
 import { paymentForLabel } from '../../services/paymentService';
-import { emiPaymentType } from '../../utils/emiMonths';
+import { emiPaymentType, emiMonthBadges } from '../../utils/emiMonths';
 import { ordinalLabelText } from './MultiPaymentParts';
 
 export const RECEIPT_SHEET_WIDTH = 840;
@@ -118,11 +118,7 @@ export const wingFlatText = (wing: string, flat: string): string => {
   const f = (flat || '').replace(/^\s*flat\s*(no\.?)?\s*/i, '').trim();
   return w && f ? `${w}/${f}` : f || w;
 };
-const emiMonthList = (months: { date: string | null }[] | undefined): string | null => {
-  const seen: string[] = [];
-  for (const m of months ?? []) { const t = m.date ? monthYear(m.date) : ''; if (t && !seen.includes(t)) seen.push(t); }
-  return seen.length ? seen.join(' | ') : null;
-};
+const firstMonth = (months: { date: string | null }[] | undefined): string => monthYear((months ?? []).find((m) => m.date)?.date ?? null);
 
 export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'payment') {
   const { transaction: tx, customer } = data;
@@ -148,9 +144,10 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
       : tx.payment_tag === 'Extra Pay' ? '' : partPaymentDate(isEmi ? data.emi_months : [], tx.inst_date),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
-    // Client review — every EMI month cleared, "Jan 2027 | Feb 2027 | Mar 2027".
-    emiMonth: isGroup ? (emiMonthList(group.flatMap((it) => it.emi_months ?? [])) || '')
-      : (isEmi && variant !== 'cancelled' && emiMonthList(data.emi_months)) || monthYear(tx.inst_date),
+    emiMonth: isGroup ? firstMonth(group.flatMap((it) => it.emi_months ?? []))
+      : (isEmi && variant !== 'cancelled' && firstMonth(data.emi_months)) || monthYear(tx.inst_date),
+    // Client review — several EMI months: one badge each ("JAN" "FEB" "MAR") in the EMI MONTH cell.
+    emiMonthBadges: variant === 'cancelled' ? [] : isGroup ? emiMonthBadges(group.flatMap((it) => it.emi_months ?? [])) : isEmi ? emiMonthBadges(data.emi_months) : [],
     // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
     // with how many EMI months it cleared.
     paymentType: variant === 'cancelled' ? 'Refund'
@@ -273,6 +270,14 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                   <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 10px' }}>
+                  {label === 'EMI MONTH' && f.emiMonthBadges.length > 1 ? (
+                    <span style={{ display: 'flex', flexWrap: 'wrap', gap: 3, padding: '4px 0' }}>
+                      {f.emiMonthBadges.map((m) => (
+                        <span key={m} style={{ display: 'inline-block', padding: '0 6px', borderRadius: 4, border: '1px solid #c7d2fe', background: '#eef2ff',
+                          color: '#1e3a8a', fontFamily: VALUE_FONT, fontSize: 11, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>{m}</span>
+                      ))}
+                    </span>
+                  ) : (<>
                   {/* V_31.0 — a long PAYMENT TYPE (EMI months, or a Multiple
                       Payment's types) wraps onto two smaller lines instead of
                       being cut off. */}
@@ -280,6 +285,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                     // Client review — up to 3-4 short lines for a Multiple Payment's names / dates.
                     ? { color: INK, fontWeight: 700, fontSize: value.length > 70 ? 10 : value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
                     : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{withOrdinals(value)}</span>
+                  </>)}
                 </div>
               </div>
             ))}

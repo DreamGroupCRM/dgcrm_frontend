@@ -41,3 +41,15 @@ export function emiCoverageTooltip(months: EmiCoverageMonth[] | undefined): stri
   for (const m of open) parts.push(`${rupee(m.applied)} of ${rupee(m.installment)} toward ${emiDateText(m.date)}`);
   return parts.join(' · ');
 }
+
+/** Client review — several EMI months as short badges: "JAN" "FEB" "MAR" (with the year, "DEC 26" "JAN 27",
+ *  only when they run into a second year). One month or none → []. Same as dgcrm_backend receiptEmail.ts. */
+const MON3 = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+export const emiMonthBadges = (months: { date: string | null }[] | undefined): string[] => {
+  const ym: string[] = [];
+  for (const m of months ?? []) { const k = m.date ? String(m.date).slice(0, 7) : ''; if (/^\d{4}-\d{2}$/.test(k) && !ym.includes(k)) ym.push(k); }
+  if (ym.length < 2) return [];
+  ym.sort();
+  const years = new Set(ym.map((k) => k.slice(0, 4)));
+  return ym.map((k) => `${MON3[Number(k.slice(5, 7)) - 1]}${years.size > 1 ? ` ${k.slice(2, 4)}` : ''}`);
+};

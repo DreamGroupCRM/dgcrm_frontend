@@ -840,6 +840,8 @@ export interface CustomerPaymentRecord {
   payment_group?: string | null;
   /** Client review — EMI Before-3 etc. (from the schedule) and the account (HDFC - XXXX1234). */
   installment_no?: number | null;
+  /** Client review — every EMI number an EMI payment cleared ("1st, 2nd, 3rd EMI Before"). */
+  installment_nos?: number[];
   account_label?: string | null;
 }
 

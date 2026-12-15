@@ -38,6 +38,8 @@ export interface PaymentHistoryRow {
   payment_group?: string | null;
   /** Client review — which installment of its kind, from the schedule (server). */
   installment_no?: number | null;
+  /** Client review — every EMI number an EMI payment cleared. */
+  installment_nos?: number[];
   /** Client review — the account credited, masked ("HDFC - XXXX1234"). */
   account_label?: string | null;
 }
@@ -49,7 +51,7 @@ export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow
   is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
   delete_requested: p.delete_requested, payment_group: p.payment_group ?? null,
-  installment_no: p.installment_no ?? null, account_label: p.account_label ?? null,
+  installment_no: p.installment_no ?? null, installment_nos: p.installment_nos ?? [], account_label: p.account_label ?? null,
 });
 
 /**
@@ -112,7 +114,7 @@ const typeLabel = (r: PaymentHistoryRow): string => {
 // comes from the customer's schedule on the server (installment_no).
 const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
 // Client review — "2nd EMI Before" (suffix raised in the badge), the number from the schedule.
-const nosOf = (p: PaymentHistoryRow): number[] => (NUMBERED.has(typeLabel(p)) && p.installment_no ? [p.installment_no] : []);
+const nosOf = (p: PaymentHistoryRow): number[] => (!NUMBERED.has(typeLabel(p)) ? [] : p.installment_nos?.length ? p.installment_nos : p.installment_no ? [p.installment_no] : []);
 const partName = (p: PaymentHistoryRow): string => ordinalLabelText(typeLabel(p), nosOf(p));
 const PartNode: React.FC<{ p: PaymentHistoryRow }> = ({ p }) => <OrdinalLabel label={typeLabel(p)} nos={nosOf(p)} />;
 

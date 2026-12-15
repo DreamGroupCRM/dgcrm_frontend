@@ -20,7 +20,7 @@
 // Approvals' (checkbox + Actions first) with View Receipt/Download
 // Receipt/Delete instead of View/Approve/Delete.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
+import { emiCoverageTooltip, emiDateText, emiMonthBadges } from '../../../../utils/emiMonths';
 import { HoverTip } from '../../../../components/common/HoverTip';
 import { PartsBadgeGrid, PartsDateBadge, EmiOrdinal, emiOrdinalText, ordinalSuffix } from '../../../../components/common/MultiPaymentParts';
 import { MultiSelectChips } from '../../../../components/common/MultiSelectChips';
@@ -1255,12 +1255,14 @@ const PaymentReceivedPage: React.FC = () => {
                             {r.payment_type === 'EMIAmount' ? <EmiOrdinal label={paymentTypeLabel(r)} months={r.emi_months} /> : paymentTypeLabel(r)}
                           </span>
                         )}
-                        {/* V_31.0 — how many EMI months this one payment cleared (hover for the dates). */}
-                        {(r.emi_months?.filter((m) => m.completes).length ?? 0) > 1 && (
-                          <HoverTip text={emiCoverageTooltip(r.emi_months)}>
-                            <span tabIndex={0} className="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold" title={emiCoverageTooltip(r.emi_months)}
-                              style={{ background: '#dbeafe', color: '#1d4ed8', fontSize: 10, whiteSpace: 'nowrap', cursor: 'help' }}>
-                              {r.emi_months!.filter((m) => m.completes).length} months
+                        {/* Client review — one small badge per EMI month this payment cleared ("JUL" "AUG" "SEP");
+                            hover: each EMI's number and date ("2nd EMI Before - 05/08/2026"). */}
+                        {emiMonthBadges(r.emi_months).length > 1 && (
+                          <HoverTip text={emiMonthsTip(paymentTypeLabel(r), r.emi_months)}>
+                            <span tabIndex={0} className="inline-flex items-center gap-0.5" style={{ cursor: 'help' }}>
+                              {emiMonthBadges(r.emi_months).map((m) => (
+                                <span key={m} style={{ padding: '0 5px', borderRadius: 4, background: '#dbeafe', color: '#1d4ed8', fontSize: 10, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>{m}</span>
+                              ))}
                             </span>
                           </HoverTip>
                         )}
