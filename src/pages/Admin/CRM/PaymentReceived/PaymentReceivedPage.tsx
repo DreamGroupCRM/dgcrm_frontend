@@ -112,8 +112,8 @@ const TOTALS_ROW_BG = '#0b3b3c';
 // Client review (#11) — compact rows (one line each) and the status dots.
 const CELL_PAD = '5px 8px';
 const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
-/** An UnApproved payment ticked for "Approve Selected" (not the green Approved tick). */
-const STATUS_SELECTED = '#2563eb';
+/** An UnApproved payment ticked for "Approve Selected": the same green tick (owner's choice — only green and red). */
+const STATUS_SELECTED = STATUS_DOT.approved;
 
 /** Client review — Status as an icon: green tick = Approved, red X = UnApproved. */
 const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (approved
@@ -1081,16 +1081,16 @@ const PaymentReceivedPage: React.FC = () => {
         <div className="flex items-center gap-4 flex-wrap" style={{ padding: '6px 12px', fontSize: 11, color: t.textSecondary }}>
           <span className="inline-flex items-center gap-1"><StatusMark approved size={16} />Approved</span>
           <span className="inline-flex items-center gap-1"><StatusMark approved={false} size={16} />UnApproved</span>
-          {paths.isAdmin && <span className="inline-flex items-center gap-1"><MdCheck size={16} color={STATUS_SELECTED} aria-hidden="true" />Selected to approve (tap ✕)</span>}
+          {paths.isAdmin && <span style={{ color: t.textSecondary }}>Tap ✕ to select for Approve Selected</span>}
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ padding: '0 6px', borderRadius: 999, background: '#e0f2f1', color: '#0f6b6b', fontSize: 10, fontWeight: 800, border: '1px solid #99d5cf' }}>+2</span>more Payment Types in one entry (click to open)</span>
         </div>
         <div className="master-table-scroll">
           <table className="pr-table pr-compact master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
-                {['Actions', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
+                {['Action', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
                   <th key={h}
-                    style={h === 'Actions'
+                    style={h === 'Action'
                       ? { padding: '8px 6px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 50, minWidth: 50, maxWidth: 50 }
                       : { padding: '8px 8px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {h === 'Building Details' || h === 'Received Date' ? (() => {
@@ -1172,12 +1172,12 @@ const PaymentReceivedPage: React.FC = () => {
                     <td style={{ padding: CELL_PAD, textAlign: 'center' }}>
                       {/* Client review — an icon instead of the word: green tick = Approved, red X = UnApproved (legend above the table). */}
                       <span className="inline-flex items-center gap-1">
-                        {/* Admin: tap the red X to select the payment for "Approve Selected" (blue tick); tap again to unselect. */}
+                        {/* Admin: tap the red X to select the payment for "Approve Selected" (green tick); tap again to unselect. */}
                         {!r.is_approved && paths.isAdmin ? (
                           <button type="button" onClick={() => toggleSelectRow(r.id)} aria-pressed={selectedIds.has(r.id)}
                             aria-label={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
                             title={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
-                            style={{ display: 'inline-flex', background: selectedIds.has(r.id) ? '#dbeafe' : 'transparent', border: 'none', borderRadius: 6, padding: 1, cursor: 'pointer' }}>
+                            style={{ display: 'inline-flex', background: 'transparent', border: 'none', borderRadius: 6, padding: 1, cursor: 'pointer' }}>
                             {selectedIds.has(r.id) ? <MdCheck size={20} color={STATUS_SELECTED} style={{ display: 'block' }} aria-hidden="true" /> : <StatusMark approved={false} />}
                           </button>
                         ) : (
