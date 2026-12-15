@@ -112,6 +112,8 @@ const TOTALS_ROW_BG = '#0b3b3c';
 // Client review (#11) — compact rows (one line each) and the status dots.
 const CELL_PAD = '5px 8px';
 const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
+/** An UnApproved payment ticked for "Approve Selected" (not the green Approved tick). */
+const STATUS_SELECTED = '#2563eb';
 
 /** Client review — Status as an icon: green tick = Approved, red X = UnApproved. */
 const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (approved
@@ -1079,21 +1081,13 @@ const PaymentReceivedPage: React.FC = () => {
         <div className="flex items-center gap-4 flex-wrap" style={{ padding: '6px 12px', fontSize: 11, color: t.textSecondary }}>
           <span className="inline-flex items-center gap-1"><StatusMark approved size={16} />Approved</span>
           <span className="inline-flex items-center gap-1"><StatusMark approved={false} size={16} />UnApproved</span>
+          {paths.isAdmin && <span className="inline-flex items-center gap-1"><MdCheck size={16} color={STATUS_SELECTED} aria-hidden="true" />Selected to approve (tap ✕)</span>}
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ padding: '0 6px', borderRadius: 999, background: '#e0f2f1', color: '#0f6b6b', fontSize: 10, fontWeight: 800, border: '1px solid #99d5cf' }}>+2</span>more Payment Types in one entry (click to open)</span>
         </div>
         <div className="master-table-scroll">
           <table className="pr-table pr-compact master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
-                {/* V_26.0 — the tick box is only for Admin's "Approve
-                    Selected", so only Admin sees it, on rows still waiting. */}
-                {paths.isAdmin && (
-                  <th style={{ padding: '8px 8px', width: 32 }}>
-                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} disabled={pendingRows.length === 0}
-                      title="Select every payment waiting for approval on this page"
-                      style={{ cursor: pendingRows.length === 0 ? 'not-allowed' : 'pointer' }} />
-                  </th>
-                )}
                 {['Actions', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
                   <th key={h}
                     style={h === 'Actions'
@@ -1115,25 +1109,28 @@ const PaymentReceivedPage: React.FC = () => {
                           </span>
                         </button>
                       );
-                    })() : h}
+                    })() : h === 'Status' && paths.isAdmin ? (
+                      // Client review — select every UnApproved payment on the page for "Approve Selected".
+                      <label className="inline-flex items-center gap-1.5" style={{ cursor: pendingRows.length === 0 ? 'not-allowed' : 'pointer' }}
+                        title="Select every payment waiting for approval on this page">
+                        <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} disabled={pendingRows.length === 0}
+                          aria-label="Select all UnApproved payments" style={{ cursor: 'inherit' }} />
+                        {h}
+                      </label>
+                    ) : h}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>Loading payments...</td></tr>
+                <tr><td colSpan={13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>Loading payments...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>No payments found.</td></tr>
+                <tr><td colSpan={13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>No payments found.</td></tr>
               ) : (
                 rows.map((r) => (
                   <React.Fragment key={r.id}>
                   <tr data-row className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}`, height: 36, background: expandedIds.has(r.id) ? (isDark ? 'rgba(15,107,107,0.22)' : '#e6f5f3') : undefined }}>
-                    {paths.isAdmin && (
-                      <td style={{ padding: CELL_PAD }}>
-                        {!r.is_approved && <input type="checkbox" checked={selectedIds.has(r.id)} onChange={() => toggleSelectRow(r.id)} style={{ cursor: 'pointer' }} />}
-                      </td>
-                    )}
                     <td style={{ padding: '4px 6px', width: 50, minWidth: 50, maxWidth: 50 }}>
                       {/* V_23.0 — the old inline View/Download/Delete icon
                           row is now one three-dot trigger; the menu itself
@@ -1175,9 +1172,19 @@ const PaymentReceivedPage: React.FC = () => {
                     <td style={{ padding: CELL_PAD, textAlign: 'center' }}>
                       {/* Client review — an icon instead of the word: green tick = Approved, red X = UnApproved (legend above the table). */}
                       <span className="inline-flex items-center gap-1">
-                        <span role="img" aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
-                          title={r.is_approved ? `Approved${r.approved_by_name ? ` by ${r.approved_by_name}` : ''}${r.approved_at ? ` on ${formatDMY(r.approved_at)}` : ''}` : 'UnApproved'}
-                          style={{ display: 'inline-flex' }}><StatusMark approved={!!r.is_approved} /></span>
+                        {/* Admin: tap the red X to select the payment for "Approve Selected" (blue tick); tap again to unselect. */}
+                        {!r.is_approved && paths.isAdmin ? (
+                          <button type="button" onClick={() => toggleSelectRow(r.id)} aria-pressed={selectedIds.has(r.id)}
+                            aria-label={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
+                            title={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
+                            style={{ display: 'inline-flex', background: selectedIds.has(r.id) ? '#dbeafe' : 'transparent', border: 'none', borderRadius: 6, padding: 1, cursor: 'pointer' }}>
+                            {selectedIds.has(r.id) ? <MdCheck size={20} color={STATUS_SELECTED} style={{ display: 'block' }} aria-hidden="true" /> : <StatusMark approved={false} />}
+                          </button>
+                        ) : (
+                          <span role="img" aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
+                            title={r.is_approved ? `Approved${r.approved_by_name ? ` by ${r.approved_by_name}` : ''}${r.approved_at ? ` on ${formatDMY(r.approved_at)}` : ''}` : 'UnApproved'}
+                            style={{ display: 'inline-flex' }}><StatusMark approved={!!r.is_approved} /></span>
+                        )}
                         {r.delete_requested && <span
                           role={paths.isAdmin ? 'button' : undefined}
                           style={{ cursor: paths.isAdmin ? 'pointer' : undefined }} title={paths.isAdmin ? 'Review the delete request' : undefined}
@@ -1310,7 +1317,7 @@ const PaymentReceivedPage: React.FC = () => {
                     const note = months.length ? `${cleared || months.length} EMI${(cleared || months.length) > 1 ? 's' : ''}${months.some((m) => !m.completes) ? ' (part)' : ''}` : p.payment_type === 'AnnualAmount' || p.payment_type === 'AnnualAmount1' ? 'Booster' : 'One-time';
                     return (
                       <tr key={`${r.id}-p${i}`} style={{ height: 28, background: isDark ? 'rgba(15,107,107,0.12)' : '#f0faf9', whiteSpace: 'nowrap' }}>
-                        <td colSpan={paths.isAdmin ? 6 : 5} style={{ padding: '2px 8px', textAlign: 'right', fontSize: 10.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
+                        <td colSpan={5} style={{ padding: '2px 8px', textAlign: 'right', fontSize: 10.5, fontWeight: 700, color: 'var(--brand-ink)' }}>
                           {i === 0 ? `${partsOf(r).length} types in this entry` : ''}
                         </td>
                         <td style={{ padding: '2px 8px', borderLeft: '2px solid #99d5cf' }}>
@@ -1330,7 +1337,7 @@ const PaymentReceivedPage: React.FC = () => {
               )}
               {/* Invisible sentinel row — scrolling near it loads the next 100. */}
               {!loading && hasMoreRows && (
-                <tr ref={lazyLoadSentinelRef} aria-hidden="true"><td colSpan={paths.isAdmin ? 14 : 13} style={{ padding: 0, border: 'none', height: pendingRowsHeight, verticalAlign: 'top' }} /></tr>
+                <tr ref={lazyLoadSentinelRef} aria-hidden="true"><td colSpan={13} style={{ padding: 0, border: 'none', height: pendingRowsHeight, verticalAlign: 'top' }} /></tr>
               )}
             </tbody>
           </table>
