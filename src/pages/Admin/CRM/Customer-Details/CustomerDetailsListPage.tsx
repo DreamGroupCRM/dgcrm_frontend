@@ -1469,8 +1469,8 @@ const CustomerDetailsListPage: React.FC = () => {
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {showCheckboxes && (
-                <th style={{ padding: '10px 12px', width: 40 }}>
-                  <input type="checkbox" title="Select all active customers on this page"
+                <th style={{ padding: '10px 6px', width: 36, textAlign: 'center' }}>
+                  <input type="checkbox" title="Select all active customers on this page" style={{ verticalAlign: 'middle' }}
                     checked={activePageRows.length > 0 && activePageRows.every((c) => selectedIds.has(c.id))} onChange={toggleSelectAllOnPage} />
                 </th>
                 )}
@@ -1487,7 +1487,8 @@ const CustomerDetailsListPage: React.FC = () => {
                       // squeezed below what 3 icons need, while still
                       // never forcing it wider than its content on a
                       // large screen.
-                      ? { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', minWidth: 120 }
+                      // Client review — as narrow as the three 26px icons allow, centred.
+                      ? { padding: '10px 4px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: 96, minWidth: 96 }
                       : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {h}
                   </th>
@@ -1517,13 +1518,13 @@ const CustomerDetailsListPage: React.FC = () => {
                   <tr key={c.id} className={`cust-divider-top master-table-row-hover${c.is_incomplete ? ' cust-row-incomplete' : ''}`}
                     title={c.is_incomplete ? 'Incomplete Customer — documents still missing (no portal login yet)' : undefined}>
                     {showCheckboxes && (
-                    <td style={{ padding: '10px 12px' }}>
-                      <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)}
+                    <td style={{ padding: '10px 6px', width: 36, textAlign: 'center' }}>
+                      <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} style={{ verticalAlign: 'middle' }}
                         disabled={c.status !== 'active'} title={c.status !== 'active' ? "Inactive customers can't be assigned" : undefined} />
                     </td>
                     )}
-                    <td style={{ padding: '10px 12px', minWidth: 120, whiteSpace: 'nowrap' }}>
-                      <div className="flex items-center gap-1.5" ref={openMenuId === c.id ? menuRef : undefined}>
+                    <td style={{ padding: '10px 4px', width: 96, minWidth: 96, whiteSpace: 'nowrap' }}>
+                      <div className="flex items-center justify-center gap-1" ref={openMenuId === c.id ? menuRef : undefined}>
                         <div style={{ position: 'relative' }}>
                           <button
                             type="button"
@@ -1533,7 +1534,7 @@ const CustomerDetailsListPage: React.FC = () => {
                               setMenuPos(computeCustomerMenuPos(r));
                               setOpenMenuId(c.id);
                             }}
-                            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: t.textSecondary, padding: 4 }}>
+                            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: t.textSecondary, padding: 0, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <MdMoreVert size={18} />
                           </button>
                           {openMenuId === c.id && menuPos && (
@@ -1548,10 +1549,10 @@ const CustomerDetailsListPage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <button type="button" title="Show Scheme" className="master-icon-btn" onClick={() => navigate(`${paths.customerDetails}/scheme/${c.id}`)}>
+                        <button type="button" title="Show Scheme" className="master-icon-btn" style={{ width: 26, height: 26, minWidth: 26, padding: 0 }} onClick={() => navigate(`${paths.customerDetails}/scheme/${c.id}`)}>
                           <MdCalendarMonth size={15} />
                         </button>
-                        <button type="button" title="Show Payment History" className="master-icon-btn" onClick={() => openPaymentHistory(c)}>
+                        <button type="button" title="Show Payment History" className="master-icon-btn" style={{ width: 26, height: 26, minWidth: 26, padding: 0 }} onClick={() => openPaymentHistory(c)}>
                           <MdHistory size={15} />
                         </button>
                       </div>
