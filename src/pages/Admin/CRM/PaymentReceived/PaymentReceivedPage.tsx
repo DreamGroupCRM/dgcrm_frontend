@@ -28,7 +28,7 @@ import { toast } from '@/utils/toast';
 import {
   MdPayments, MdRefresh, MdSearch, MdDownload, MdClose, MdKeyboardArrowDown,
   MdFilterAlt, MdVisibility, MdDelete,
-  MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
+  MdCheck, MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
   MdHomeWork, MdPendingActions, MdHistory, MdInsights, MdCompareArrows } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../../hooks';
@@ -111,7 +111,12 @@ const rowEmiMonths = <T extends { emi_months?: GroupPart['emi_months']; group_it
 const TOTALS_ROW_BG = '#0b3b3c';
 // Client review (#11) — compact rows (one line each) and the status dots.
 const CELL_PAD = '5px 8px';
-const STATUS_DOT = { approved: '#16a34a', pending: '#ea580c' } as const;
+const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
+
+/** Client review — Status as an icon: green tick = Approved, red X = UnApproved. */
+const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (approved
+  ? <MdCheck size={size} color={STATUS_DOT.approved} style={{ display: 'block' }} aria-hidden="true" />
+  : <MdClose size={size} color={STATUS_DOT.pending} style={{ display: 'block' }} aria-hidden="true" />);
 
 // Rows fetched per lazy-load batch (initial view and each scroll step).
 const PAYMENT_BATCH_SIZE = 100;
@@ -1072,8 +1077,8 @@ const PaymentReceivedPage: React.FC = () => {
       <div ref={tableCardRef} className="pr-table-card rounded-2xl" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: showRequests && paths.isAdmin ? 'none' : undefined }}>
         {/* Client review (#11) — what the status dots mean. */}
         <div className="flex items-center gap-4 flex-wrap" style={{ padding: '6px 12px', fontSize: 11, color: t.textSecondary }}>
-          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: STATUS_DOT.approved }} />Approved</span>
-          <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', background: STATUS_DOT.pending }} />UnApproved</span>
+          <span className="inline-flex items-center gap-1"><StatusMark approved size={16} />Approved</span>
+          <span className="inline-flex items-center gap-1"><StatusMark approved={false} size={16} />UnApproved</span>
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" style={{ padding: '0 6px', borderRadius: 999, background: '#e0f2f1', color: '#0f6b6b', fontSize: 10, fontWeight: 800, border: '1px solid #99d5cf' }}>+2</span>more Payment Types in one entry (click to open)</span>
         </div>
         <div className="master-table-scroll">
@@ -1168,11 +1173,11 @@ const PaymentReceivedPage: React.FC = () => {
                       )}
                     </td>
                     <td style={{ padding: CELL_PAD, textAlign: 'center' }}>
-                      {/* Client review (#11) — a dot instead of the word: green = Approved, orange = UnApproved (legend above the table). */}
+                      {/* Client review — an icon instead of the word: green tick = Approved, red X = UnApproved (legend above the table). */}
                       <span className="inline-flex items-center gap-1">
                         <span role="img" aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
                           title={r.is_approved ? `Approved${r.approved_by_name ? ` by ${r.approved_by_name}` : ''}${r.approved_at ? ` on ${formatDMY(r.approved_at)}` : ''}` : 'UnApproved'}
-                          style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: r.is_approved ? STATUS_DOT.approved : STATUS_DOT.pending }} />
+                          style={{ display: 'inline-flex' }}><StatusMark approved={!!r.is_approved} /></span>
                         {r.delete_requested && <span
                           role={paths.isAdmin ? 'button' : undefined}
                           style={{ cursor: paths.isAdmin ? 'pointer' : undefined }} title={paths.isAdmin ? 'Review the delete request' : undefined}
