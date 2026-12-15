@@ -458,3 +458,21 @@
 @media (max-width: 1300px) {
   .cust-list-table td.cust-name-cell { min-width: 120px; }
 }
+
+/* ---------- Phones (<=767px): Customer Details toolbar in aligned rows ----------
+   Search Employee + Assign on one row; then Grid view · Drafts · Add
+   Customer; then Export CSV · Refresh — refresh never on a row of its own. */
+@media (max-width: 767px) {
+  .cust-toolbar-row { display: flex !important; flex-direction: column; align-items: stretch !important; gap: 10px !important; }
+  .cust-toolbar-left { display: flex !important; align-items: flex-end !important; gap: 8px !important; width: 100%; }
+  .cust-assign-select { flex: 1 1 auto !important; width: auto !important; min-width: 0; }
+  .cust-assign-btn { flex: 0 0 auto; height: 39px; padding: 0 12px !important; font-size: 12px !important; }
+  .cust-toolbar-right { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; width: 100%; margin-left: 0 !important; justify-content: flex-start !important; }
+  .cust-toolbar-right > button {
+    flex: 1 1 0; min-width: 0; height: 40px; justify-content: center;
+    padding: 0 10px !important; font-size: 12.5px !important; white-space: nowrap;
+  }
+  .cust-toolbar-right > .cust-view-toggle-btn,
+  .cust-toolbar-right > .cust-refresh-btn { flex: 0 0 40px !important; width: 40px !important; height: 40px !important; padding: 0 !important; }
+  .cust-toolbar-right > .cust-export-btn { flex-basis: calc(100% - 48px); }
+}

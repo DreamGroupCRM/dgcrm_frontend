@@ -1528,7 +1528,7 @@ const DueReportPage: React.FC = () => {
                   title="Today or up to 4 days back, within the current month." />
               )}
             </div>
-            <div ref={setFieldRef('mode_of_payment')}>
+            <div ref={setFieldRef('mode_of_payment')} className="due-report-paymode">
               <label style={fieldLabelStyle}>Mode of Payment</label>
               <select value={apModeOfPayment} disabled={formLocked} onChange={(e) => setApModeOfPayment(e.target.value)} style={formLocked ? readOnlyInputStyle : fieldInputStyle(!!errorFor('mode_of_payment'))}>
                 <option value="">--Select--</option>

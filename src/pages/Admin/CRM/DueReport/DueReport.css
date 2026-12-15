@@ -213,3 +213,36 @@
   .due-report-cards-cell .due-summary { justify-content: flex-end; flex-wrap: wrap; }
   .due-report-cards-cell .due-summary-chips { justify-content: flex-end; }
 }
+
+/* ---------- Phones (<=767px): aligned rows, nothing outside the page ----------
+   Last in the file so it wins over the size rules above. */
+@media (max-width: 767px) {
+  /* Filters: two per row, each half the width. */
+  .due-report-toolbar-row { display: grid !important; grid-template-columns: minmax(0, 1fr); gap: 10px !important; }
+  .due-report-toolbar-filters { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; width: 100%; }
+  .due-report-toolbar-filters > * { width: auto !important; min-width: 0 !important; }
+  .due-report-scope-tabs { grid-column: 1 / -1; padding: 0 !important; min-width: 0 !important; }
+  /* Actions: Payment Upcoming | Take Follow Ups, then Export CSV | Refresh —
+     every button inside the card, same height. */
+  .due-report-toolbar-actions { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; width: 100%; margin-left: 0 !important; }
+  .due-report-toolbar-actions > button {
+    flex: 1 1 calc(50% - 4px); min-width: 0; height: 40px; justify-content: center;
+    padding: 0 10px !important; font-size: 12px !important; gap: 6px !important;
+  }
+  .due-report-toolbar-actions > button:nth-last-child(2) { flex-basis: calc(100% - 48px); }
+  .due-report-toolbar-actions > .due-report-refresh-btn { flex: 0 0 40px !important; width: 40px !important; height: 40px !important; padding: 0 !important; }
+  .due-report-toolbar-actions svg { width: 16px !important; height: 16px !important; flex-shrink: 0; }
+  .due-report-export-btn-text, .due-report-followup-badge-text { font-size: 12px !important; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Payment entry: customer and building on their own row, then pairs;
+     Mode of Payment takes the whole row when it has no partner (no cheque
+     number), and Submit + Clear share the last row. */
+  .due-report-form-grid > .due-report-mode,
+  .due-report-form-grid > .due-report-customer,
+  .due-report-form-grid > .due-report-bwf,
+  .due-report-form-grid > .due-report-paymode:nth-last-child(2),
+  .due-report-form-grid > .due-report-form-actions { grid-column: 1 / -1; }
+  .due-report-form-grid > .due-report-form-actions { display: flex !important; align-items: center; gap: 10px; }
+  .due-report-form-grid > .due-report-form-actions > button:not(.due-report-clear-btn) { flex: 1 1 auto; height: 42px; }
+  .due-report-form-grid > .due-report-form-actions > .due-report-clear-btn { flex: 0 0 42px !important; width: 42px !important; height: 42px !important; }
+}
