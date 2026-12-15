@@ -170,3 +170,19 @@
    on hover (title). */
 .master-table.fit-table.pr-compact > tbody > tr > td { white-space: nowrap !important; }
 .pr-compact .pr-ellip { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+/* Client review — Multiple Payment: one Payment Date per type, one under the
+   other, in one badge; each line is as tall as a Payment Type line (20px +
+   4px gap) so the dates sit next to their types. */
+.pr-date-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pr-date-stack > span { line-height: 20px; }

@@ -281,11 +281,11 @@ const dayOfMonthLabel = (ymd: string, day?: number | null): string => {
   return `${d}${suffix} of every month`;
 };
 
-// Client review — Payment Date column: the day stands out ("5th") with
-// "every month" beside it, inside one bordered badge with a calendar icon.
+// Client review — Monthly Installment Date column: the day stands out ("5th") with
+// "of every month" beside it, inside one bordered badge with a calendar icon.
 const PaymentDayBadge: React.FC<{ ymd: string; day?: number | null; isDark: boolean }> = ({ ymd, day, isDark }) => {
   const label = dayOfMonthLabel(ymd, day);
-  const m = /^(\d+\w{2}) of (every month)$/.exec(label);
+  const m = /^(\d+\w{2}) (of every month)$/.exec(label);
   const ink = isDark ? '#99f6e4' : '#0a5c5c';
   return (
     <span title={`Next EMI on ${formatDate(ymd)}`}
@@ -1493,7 +1493,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     checked={activePageRows.length > 0 && activePageRows.every((c) => selectedIds.has(c.id))} onChange={toggleSelectAllOnPage} />
                 </th>
                 )}
-                {['Action', 'Customer Details', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Payment Date'].map((h) => (
+                {['Action', 'Customer Details', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
                       // V_24.0 fix — this column holds 3 separate controls
