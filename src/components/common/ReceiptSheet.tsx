@@ -80,6 +80,25 @@ const SHORT_LABEL: Record<string, string> = {
 const groupItemLabel = (it: { payment_type: string; payment_tag: string | null }) =>
   (it.payment_tag === 'Extra Pay' ? 'Extra Pay' : SHORT_LABEL[it.payment_type] ?? it.payment_type);
 
+// Client review — a Multiple Payment's parts by their full names
+// ("Booking Amount + Remaining Booking Amount + EMI Before"), and each
+// part's own Payment Date. Same wording as the emailed PDF (receiptEmail.ts).
+type GroupPartLike = { payment_type: string; payment_tag: string | null; is_after_possession_emi?: boolean; emi_months?: { date: string | null; completes: boolean; applied: number; installment: number }[]; inst_date?: string | null };
+const partBaseLabel = (it: GroupPartLike): string => (it.payment_tag === 'Extra Pay' ? 'Extra Pay'
+  : it.payment_type === 'EMIAmount' ? (it.is_after_possession_emi ? 'EMI After' : 'EMI Before')
+  : paymentForLabel(it.payment_type));
+const partFullLabel = (it: GroupPartLike): string =>
+  (it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
+const partPaymentDate = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string =>
+  formatDMY((months ?? []).find((m) => m.date)?.date ?? instDate ?? null);
+/** "A-Wing/401" — the wing is named "…Wing" once; no wing → just the flat. */
+export const wingFlatText = (wing: string, flat: string): string => {
+  const w = (wing || '').trim(), f = (flat || '').trim();
+  if (!w) return f;
+  const wt = /wing/i.test(w) ? w : `${w}-Wing`;
+  return f ? `${wt}/${f}` : wt;
+};
+
 export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'payment') {
   const { transaction: tx, customer } = data;
   const group = variant === 'cancelled' ? [] : (data.group_items ?? []);
@@ -94,6 +113,11 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     building: customer.building_name || '',
     flatNo: customer.flat_no || '',
     wing: customer.wing_name || '',
+    // Client review — Wing and Flat in one cell ("A-Wing/401"); the freed row shows PAYMENT DATE.
+    wingFlat: wingFlatText(customer.wing_name || '', customer.flat_no || ''),
+    paymentDate: variant === 'cancelled' ? ''
+      : isGroup ? group.map((it) => `${partBaseLabel(it)}: ${partPaymentDate(it.emi_months, it.inst_date) || '-'}`).join(' | ')
+      : tx.payment_tag === 'Extra Pay' ? '' : partPaymentDate(isEmi ? data.emi_months : [], tx.inst_date),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
     emiMonth: isGroup ? (emiMonthRange(group.flatMap((it) => it.emi_months ?? [])) || '')
@@ -102,7 +126,7 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     // with how many EMI months it cleared.
     paymentType: variant === 'cancelled' ? 'Refund'
       // V_31.0 — a Multiple Payment: every type paid in this one entry.
-      : isGroup ? group.map((it) => (it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType('EMI', it.emi_months) : groupItemLabel(it))).join(' + ')
+      : isGroup ? group.map(partFullLabel).join(' + ')
       : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
@@ -165,7 +189,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
   const infoRows: [string, string][] = [
-    ['BUILDING', f.building], ['FLAT NO.', f.flatNo], ['WING', f.wing], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType],
+    ['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate],
   ];
   return (
     <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box', position: 'relative' }}>
@@ -218,7 +242,8 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                       Payment's types) wraps onto two smaller lines instead of
                       being cut off. */}
                   <span title={value} style={value.length > 22
-                    ? { color: INK, fontWeight: 700, fontSize: value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
+                    // Client review — up to 3-4 short lines for a Multiple Payment's names / dates.
+                    ? { color: INK, fontWeight: 700, fontSize: value.length > 70 ? 10 : value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
                     : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
                 </div>
               </div>

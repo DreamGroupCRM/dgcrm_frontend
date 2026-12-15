@@ -20,7 +20,7 @@ export const HoverTip: React.FC<{ text: string; children: React.ReactNode }> = (
         <span role="tooltip" style={{
           position: 'fixed', left: pos.x, top: pos.y - 8, transform: 'translate(-50%, -100%)', zIndex: 10000,
           maxWidth: 320, padding: '7px 10px', borderRadius: 8, background: '#1e293b', color: '#fff',
-          fontSize: 11.5, fontWeight: 600, lineHeight: 1.45, boxShadow: '0 6px 20px rgba(0,0,0,0.25)', pointerEvents: 'none', whiteSpace: 'normal',
+          fontSize: 11.5, fontWeight: 600, lineHeight: 1.45, boxShadow: '0 6px 20px rgba(0,0,0,0.25)', pointerEvents: 'none', whiteSpace: 'pre-line', textAlign: 'left',
         }}>{text}</span>,
         document.body,
       )}

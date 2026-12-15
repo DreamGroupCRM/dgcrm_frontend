@@ -22,6 +22,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
 import { HoverTip } from '../../../../components/common/HoverTip';
+import { PartsBadgeGrid, PartsDateBadge } from '../../../../components/common/MultiPaymentParts';
 import { MultiSelectChips } from '../../../../components/common/MultiSelectChips';
 import { AccordionSection } from '../../../../components/common/Accordion';
 import { toast } from '@/utils/toast';
@@ -1232,20 +1233,9 @@ const PaymentReceivedPage: React.FC = () => {
                     </td>
                     <td style={{ padding: CELL_PAD }}>
                       {partsOf(r).length > 0 ? (
-                        // Client review — Multiple Payment: every Payment Type
-                        // on its own line in the same row, as the usual blue
-                        // badge, then "– amount" outside the badge.
-                        <div className="flex flex-col" style={{ gap: 4, padding: '3px 0' }} title={`Multiple Payment — one receipt: ${rowTypeText(r)}`}>
-                          {partsOf(r).map((p, i) => (
-                            <span key={i} className="inline-flex items-center gap-1.5" style={{ whiteSpace: 'nowrap', height: 20 }}>
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" title={emiCoverageTooltip(p.emi_months as never) || undefined}
-                                style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                                {partLabel(p)}
-                              </span>
-                              <span style={{ fontSize: 11.5, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>– {rupee(p.amount)}</span>
-                            </span>
-                          ))}
-                        </div>
+                        // Client review — Multiple Payment: one badge per payment
+                        // (type, amount below), two per line, two lines at most.
+                        <PartsBadgeGrid parts={partsOf(r).map((p) => ({ label: partLabel(p), amount: p.amount }))} />
                       ) : (
                       <div className="flex items-center gap-1">
                         {r.payment_tag === 'Extra Pay' ? (
@@ -1278,13 +1268,9 @@ const PaymentReceivedPage: React.FC = () => {
                     <td style={{ padding: CELL_PAD, fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
                     <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
                       {partsOf(r).length > 0 ? (
-                        // Client review — one date per Payment Type, one under
-                        // the other, inside a single badge (lined up with the
-                        // types in the Payment Type cell).
-                        <span className="pr-date-stack" title={rowEmiMonths(r).map((m) => `${emiDateText(m.date)} · ${rupee(m.applied)}`).join('\n') || undefined}
-                          style={{ background: isDark ? 'rgba(37,99,235,0.18)' : '#eff6ff', border: `1px solid ${isDark ? 'rgba(147,197,253,0.35)' : '#bfdbfe'}`, color: isDark ? '#bfdbfe' : '#1e3a8a' }}>
-                          {partsOf(r).map((p, i) => <span key={i}>{partDateText(p, r)}</span>)}
-                        </span>
+                        // Client review — first Payment Date + how many payments;
+                        // hover lists each payment's own date.
+                        <PartsDateBadge isDark={isDark} parts={partsOf(r).map((p) => ({ label: partLabel(p), amount: p.amount, date: partDateText(p, r) }))} />
                       ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
                           // V_31.0 — Approval: each EMI month this payment

@@ -1231,6 +1231,8 @@ export interface PaymentGroupItem {
   is_after_possession_emi: boolean;
   amount: number;
   emi_months: EmiCoverageMonth[];
+  /** Client review — the part's own installment date (receipt PAYMENT DATE). */
+  inst_date?: string | null;
 }
 
 // V_31.0 — one EMI a payment went to (GET /payments, /payments/:id/receipt).

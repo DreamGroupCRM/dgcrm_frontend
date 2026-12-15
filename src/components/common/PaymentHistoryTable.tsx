@@ -15,6 +15,7 @@ import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
 import { BackdatedDot } from './BackdatedDot';
+import { PartsBadgeGrid, PartsDateBadge } from './MultiPaymentParts';
 import type { CustomerPaymentRecord } from '../../types';
 
 export interface PaymentHistoryRow {
@@ -110,6 +111,7 @@ const typeLabel = (r: PaymentHistoryRow): string => {
 // Client review — "EMI Before-3", "Booster After-1": the installment number
 // comes from the customer's schedule on the server (installment_no).
 const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
+const partName = (p: PaymentHistoryRow): string => `${typeLabel(p)}${NUMBERED.has(typeLabel(p)) && p.installment_no ? `-${p.installment_no}` : ''}`;
 
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
@@ -153,16 +155,14 @@ const PaymentHistoryTable: React.FC<{
               </td>
               <td style={{ ...td, fontWeight: 600 }}>{r.receipt_number || '—'}</td>
               <td style={{ padding: '8px 12px' }}>
-                <div className="flex flex-col gap-1">
-                  {parts.map((p) => (
-                    <span key={p.id} className="inline-flex items-center gap-1.5" style={{ whiteSpace: 'nowrap' }}>
-                      <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5 }}>
-                        {typeLabel(p)}{NUMBERED.has(typeLabel(p)) && p.installment_no ? `-${p.installment_no}` : ''}
-                      </span>
-                      {multi && <span style={{ fontSize: 11, fontWeight: 700, color: t.textPrimary }}>₹{(p.amount || 0).toLocaleString('en-IN')}</span>}
-                    </span>
-                  ))}
-                </div>
+                {multi ? (
+                  // Client review — one badge per payment (type, amount below), two per line.
+                  <PartsBadgeGrid parts={parts.map((p) => ({ label: partName(p), amount: p.amount }))} />
+                ) : (
+                  <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
+                    {partName(r)}
+                  </span>
+                )}
               </td>
               <td style={{ padding: '8px 12px' }}>
                 <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0,0,255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
@@ -173,8 +173,10 @@ const PaymentHistoryTable: React.FC<{
               {/* Extra Pay is its own payment, separate from EMIs, so it
                   settles no installment — no Payment Date. */}
               <td style={{ ...td, color: t.textSecondary }}>
-                {instDates.length === 0 ? '—' : formatDate(instDates[0])}
-                {instDates.length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }} title={instDates.map((d) => formatDate(d)).join(', ')}> +{instDates.length - 1}</span>}
+                {multi ? (
+                  // Client review — first date + number of payments; hover lists each payment's date.
+                  <PartsDateBadge isDark={isDark} parts={parts.map((p) => ({ label: partName(p), amount: p.amount, date: p.payment_tag !== 'Extra Pay' && p.inst_date ? formatDate(p.inst_date) : '—' }))} />
+                ) : instDates.length === 0 ? '—' : formatDate(instDates[0])}
               </td>
               <td style={{ ...td, color: t.textSecondary }}>
                 <div className="flex items-center gap-1.5">
