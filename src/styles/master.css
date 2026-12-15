@@ -802,3 +802,31 @@ html.dark .danger-outline-btn { color: #fca5a5 !important; border-color: #fca5a5
   overflow-wrap: break-word;
   word-break: normal;
 }
+
+/* Client review — Customer ID badge ("C002"), see CustomerCodeBadge.tsx. */
+.cust-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.cust-code-badge--link { cursor: pointer; font-family: inherit; }
+.cust-code-badge--link:hover { background: #e0e7ff; border-color: #a5b4fc; }
+.cust-code-badge--link:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+html.dark .cust-code-badge {
+  border-color: rgba(165, 180, 252, 0.35);
+  background: rgba(99, 102, 241, 0.18);
+  color: #c7d2fe;
+}
+html.dark .cust-code-badge--link:hover { background: rgba(99, 102, 241, 0.28); }

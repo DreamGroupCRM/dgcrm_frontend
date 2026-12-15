@@ -54,6 +54,7 @@ import { companyService } from '../../../../services/companyService';
 import { FetchBankAccount } from '../../../../services/bankAccountService';
 import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.lazy';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
+import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
 import ReconcileModal from './ReconcileModal';
 import { Building, PaymentReceipt } from '../../../../types/index';
 import { showAlert, wingLabel, unitShort } from '../../../../utils';
@@ -1212,7 +1213,7 @@ const PaymentReceivedPage: React.FC = () => {
                       <div className="flex items-center gap-1.5" style={{ fontWeight: 600 }}>
                         {/* The name may end with …; the customer code always shows in full. */}
                         <span className="pr-ellip" style={{ maxWidth: 128 }} title={`${r.customer_name || '—'} · ${r.customer_code || '—'}`}>{r.customer_name || '—'}</span>
-                        <span style={{ fontWeight: 400, color: t.textSecondary, whiteSpace: 'nowrap' }}>· {r.customer_code || '—'}</span>
+                        {r.customer_code ? <CustomerCodeBadge code={r.customer_code} /> : <span style={{ fontWeight: 400, color: t.textSecondary }}>—</span>}
                         <JointOwnerBadge name={(r as { joint_owner_name?: string | null }).joint_owner_name} />
                         {/* Cancelled customer — not counted in the header totals. */}
                         {r.customer_cancelled && (

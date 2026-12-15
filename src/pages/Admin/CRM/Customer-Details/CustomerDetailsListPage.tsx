@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useListPageState, useOnChange } from '../../../../hooks/useListPageState';
 import { createPortal } from 'react-dom';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
+import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
@@ -409,10 +410,7 @@ const CustomerCard: React.FC<{
               </span>
             )}
             {c.customer_code ? (
-              <button type="button" onClick={onView}
-                style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: '#7c3aed' }}>
-                {c.customer_code}
-              </button>
+              <CustomerCodeBadge code={c.customer_code} onClick={onView} />
             ) : (
               <span style={{ fontSize: 11, fontWeight: 600, color: '#7c3aed' }}>—</span>
             )}
@@ -1597,10 +1595,9 @@ const CustomerDetailsListPage: React.FC = () => {
                           {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
                           {/* Client review — Customer ID sits under the name (its own column is gone). */}
                           {c.customer_code && (
-                            <button type="button" onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)} title="Open customer"
-                              style={{ display: 'block', background: 'transparent', border: 'none', padding: 0, marginTop: 1, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: 'var(--brand-ink)', whiteSpace: 'nowrap' }}>
-                              {c.customer_code}
-                            </button>
+                            <span style={{ display: 'block', marginTop: 3 }}>
+                              <CustomerCodeBadge code={c.customer_code} onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)} />
+                            </span>
                           )}
                           {c.is_incomplete && c.incomplete_since && (
                             <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#f87171' : '#dc2626', marginTop: 1 }}>

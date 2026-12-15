@@ -44,6 +44,7 @@ import { ROUTES } from '../../../../constants';
 import { toLocalYmd, formatDate, resolveThumbUrl, unitShort } from '../../../../utils';
 import CustomerEmiScheduleModal from '../../../../components/common/CustomerEmiScheduleModal';
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
+import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
 import { DataScope, setDataScope } from '../../../../utils/dataScope';
 import { employeeBackdateMinYmd, serverTodayYmd, serverYmdPlusDays } from '../../../../utils/serverTime';
 import { cssRect } from '../../../../utils/appZoom';
@@ -1768,7 +1769,7 @@ const DueReportPage: React.FC = () => {
                             <span>
                               <span style={{ fontWeight: 600 }}>{g.customer_name}</span>
                               <JointOwnerBadge name={jointByCustomer.get(String(g.customer_id))} />
-                              {g.customer_code && <span style={{ fontSize: 10.5, color: t.textSecondary }}> · {g.customer_code}</span>}
+                              <CustomerCodeBadge code={g.customer_code} style={{ marginLeft: 6 }} />
                             </span>
                           </span>
                         </td>
@@ -1915,7 +1916,7 @@ const DueReportPage: React.FC = () => {
             <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: `1px solid ${t.divider}` }}>
               <div>
                 <div style={{ fontSize: 14.5, fontWeight: 800, color: t.textPrimary }}>{followUpEditing ? 'Change Follow-up' : 'Schedule Follow-up'}</div>
-                <div style={{ fontSize: 11, color: t.textSecondary }}>{followUpRow.customer_name} · {followUpRow.customer_code}</div>
+                <div className="flex items-center gap-1.5" style={{ fontSize: 11, color: t.textSecondary }}>{followUpRow.customer_name} <CustomerCodeBadge code={followUpRow.customer_code} /></div>
               </div>
               <button type="button" onClick={closeFollowUp} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: t.textSecondary }}>
                 <MdClose size={20} />
@@ -2001,7 +2002,7 @@ const DueReportPage: React.FC = () => {
                 </div>
                 <div>
                   <div style={{ fontSize: 14.5, fontWeight: 800, color: '#14532d' }}>Follow-up History</div>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: '#166534' }}>{historyTarget.customer_name} · {historyTarget.customer_code}</div>
+                  <div className="flex items-center gap-1.5" style={{ fontSize: 11, fontWeight: 600, color: '#166534' }}>{historyTarget.customer_name} <CustomerCodeBadge code={historyTarget.customer_code} /></div>
                 </div>
               </div>
               <button type="button" onClick={() => setHistoryTarget(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#14532d' }}>
