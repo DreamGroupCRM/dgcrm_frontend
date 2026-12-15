@@ -465,7 +465,7 @@ const CustomerCard: React.FC<{
 
 // Client review — the red "i" badge marks an Incomplete customer; hovering it lists, as bullets,
 // what this customer still needs before they become a normal customer.
-const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ missing, color = '#dc2626' }) => {
+const IncompleteInfo: React.FC<{ missing?: string[]; since?: string | null; color?: string }> = ({ missing, since, color = '#dc2626' }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const show = () => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ left: Math.min(r.left, window.innerWidth - 290), top: r.bottom + 6 }); };
@@ -490,6 +490,15 @@ const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ miss
             </ul>
           ) : (
             <div>Saved before every document was uploaded.</div>
+          )}
+          {/* Client review — "Incomplete since" lives here now (was a red line under the name). */}
+          {since && (
+            <div style={{ marginTop: 6, fontWeight: 700, color: '#fca5a5' }}>
+              Incomplete since {formatDate(since)}{(() => {
+                const days = Math.floor((Date.now() - new Date(since).getTime()) / 86400000);
+                return days >= 1 ? ` · ${days} day${days === 1 ? '' : 's'}` : '';
+              })()}
+            </div>
           )}
           <div style={{ marginTop: 6, opacity: 0.8, fontSize: 11 }}>No portal login yet — it is created and e-mailed automatically once all of these are in.</div>
         </div>,
@@ -1592,19 +1601,11 @@ const CustomerDetailsListPage: React.FC = () => {
                           {/* V_31.0 — saved before every document was in. */}
                           <JointOwnerBadge name={c.joint_owner_name} />
                           {/* Client review — a red "i" badge instead of the word Incomplete; hover lists what is missing. */}
-                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
+                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} since={c.incomplete_since} />}
                           {/* Client review — Customer ID sits under the name (its own column is gone). */}
                           {c.customer_code && (
                             <span style={{ display: 'block', marginTop: 3 }}>
                               <CustomerCodeBadge code={c.customer_code} onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)} />
-                            </span>
-                          )}
-                          {c.is_incomplete && c.incomplete_since && (
-                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#f87171' : '#dc2626', marginTop: 1 }}>
-                              Incomplete since {formatDate(c.incomplete_since)}{(() => {
-                                const days = Math.floor((Date.now() - new Date(c.incomplete_since).getTime()) / 86400000);
-                                return days >= 1 ? ` · ${days} day${days === 1 ? '' : 's'}` : '';
-                              })()}
                             </span>
                           )}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (
