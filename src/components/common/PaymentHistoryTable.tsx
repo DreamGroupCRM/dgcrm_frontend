@@ -10,12 +10,12 @@
 // look the same. Each caller supplies its own Actions (what an office user
 // may do differs from what a customer may do).
 import React from 'react';
-import { MdDeleteOutline, MdHourglassEmpty } from 'react-icons/md';
+import { MdCheck, MdClose, MdDeleteOutline } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
 import { BackdatedDot } from './BackdatedDot';
-import { PartsBadgeGrid, PartsDateBadge } from './MultiPaymentParts';
+import { PartsBadgeGrid } from './MultiPaymentParts';
 import type { CustomerPaymentRecord } from '../../types';
 
 export interface PaymentHistoryRow {
@@ -111,7 +111,7 @@ const typeLabel = (r: PaymentHistoryRow): string => {
 // Client review — "EMI Before-3", "Booster After-1": the installment number
 // comes from the customer's schedule on the server (installment_no).
 const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
-const partName = (p: PaymentHistoryRow): string => `${typeLabel(p)}${NUMBERED.has(typeLabel(p)) && p.installment_no ? `-${p.installment_no}` : ''}`;
+const partName = (p: PaymentHistoryRow): string => `${typeLabel(p)}${NUMBERED.has(typeLabel(p)) && p.installment_no ? ` - ${p.installment_no}` : ''}`;
 
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
@@ -127,7 +127,7 @@ const PaymentHistoryTable: React.FC<{
         <thead>
           <tr className="master-table-header-gradient">
             {HEADERS.map((h) => (
-              <th key={h} style={{ padding: '9px 12px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>{h}</th>
+              <th key={h} style={{ padding: '9px 12px', textAlign: h === 'Status' ? 'center' : 'left', fontSize: 10.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -141,22 +141,18 @@ const PaymentHistoryTable: React.FC<{
             return (
             <tr key={r.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
               <td style={{ padding: '8px 12px' }}>{renderActions(r)}</td>
-              <td style={{ padding: '8px 12px' }}>
-                {r.is_approved ? (
-                  // Client review — a small green dot instead of the "Approved" text.
-                  <span title="Approved" aria-label="Approved" role="img"
-                    style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#16a34a', boxShadow: '0 0 0 3px rgba(22,163,74,0.18)' }} />
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold" style={{ background: '#b45309', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    <MdHourglassEmpty size={12} /> UnApproved
-                  </span>
-                )}
+              <td style={{ padding: '8px 12px', textAlign: 'center' }}>
+                {/* Client review — same as Payment Received: green tick = Approved, red X = UnApproved, centred. */}
+                <span role="img" title={r.is_approved ? 'Approved' : 'UnApproved'} aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
+                  style={{ display: 'inline-flex', justifyContent: 'center' }}>
+                  {r.is_approved ? <MdCheck size={20} color="#16a34a" aria-hidden="true" /> : <MdClose size={20} color="#dc2626" aria-hidden="true" />}
+                </span>
                 {r.delete_requested && <div><DeleteRequestedTag /></div>}
               </td>
               <td style={{ ...td, fontWeight: 600 }}>{r.receipt_number || '—'}</td>
               <td style={{ padding: '8px 12px' }}>
                 {multi ? (
-                  // Client review — one badge per payment (type, amount below), two per line.
+                  // Client review — one thin badge per payment ("Booking Amount - ₹2,00,000"), two per line.
                   <PartsBadgeGrid parts={parts.map((p) => ({ label: partName(p), amount: p.amount }))} />
                 ) : (
                   <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
@@ -174,8 +170,12 @@ const PaymentHistoryTable: React.FC<{
                   settles no installment — no Payment Date. */}
               <td style={{ ...td, color: t.textSecondary }}>
                 {multi ? (
-                  // Client review — first date + number of payments; hover lists each payment's date.
-                  <PartsDateBadge isDark={isDark} parts={parts.map((p) => ({ label: partName(p), amount: p.amount, date: p.payment_tag !== 'Extra Pay' && p.inst_date ? formatDate(p.inst_date) : '—' }))} />
+                  // Client review — every payment's own date, one under the other (no "+2").
+                  <div className="flex flex-col" style={{ gap: 2 }}>
+                    {parts.map((p) => (
+                      <span key={p.id} title={partName(p)} style={{ lineHeight: '18px' }}>{p.payment_tag !== 'Extra Pay' && p.inst_date ? formatDate(p.inst_date) : '—'}</span>
+                    ))}
+                  </div>
                 ) : instDates.length === 0 ? '—' : formatDate(instDates[0])}
               </td>
               <td style={{ ...td, color: t.textSecondary }}>

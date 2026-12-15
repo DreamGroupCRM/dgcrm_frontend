@@ -1241,6 +1241,8 @@ export interface EmiCoverageMonth {
   applied    : number;        // part of this payment that went to this EMI
   installment: number;        // the EMI's full amount
   completes  : boolean;       // this payment finished paying this EMI
+  /** Client review — which EMI of the schedule this is (1 = first); from GET /payments. */
+  no?        : number | null;
 }
 
 export interface PaymentReceiptResponse {

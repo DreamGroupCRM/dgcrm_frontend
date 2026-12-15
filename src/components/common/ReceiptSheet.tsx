@@ -70,15 +70,6 @@ const monthYear = (iso: string | null | undefined): string => {
 };
 
 /** The filled-in values for the receipt's blanks, from the API data. */
-// V_31.0 — short names for a Multiple Payment's parts, so every type fits
-// the one PAYMENT TYPE cell ("Booking + EMI (2 months) + Booster"). Same
-// wording as the emailed PDF (dgcrm_backend receiptEmail.ts).
-const SHORT_LABEL: Record<string, string> = {
-  EMIAmount: 'EMI', BookingAmount: 'Booking', PayAfterbooking: 'Rem. Booking', PossessionAmount: 'Possession',
-  AnnualAmount: 'Booster', AnnualAmount1: 'Booster',
-};
-const groupItemLabel = (it: { payment_type: string; payment_tag: string | null }) =>
-  (it.payment_tag === 'Extra Pay' ? 'Extra Pay' : SHORT_LABEL[it.payment_type] ?? it.payment_type);
 
 // Client review — a Multiple Payment's parts by their full names
 // ("Booking Amount + Remaining Booking Amount + EMI Before"), and each
@@ -91,6 +82,11 @@ const partFullLabel = (it: GroupPartLike): string =>
   (it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
 const partPaymentDate = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string =>
   formatDMY((months ?? []).find((m) => m.date)?.date ?? instDate ?? null);
+const dmyShort = (iso: string | null | undefined): string => { const d = formatDMY(iso); return d ? `${d.slice(0, 6)}${d.slice(8)}` : ''; };
+const partDetailText = (it: GroupPartLike & { amount: number }): string => {
+  const date = dmyShort((it.emi_months ?? []).find((m) => m.date)?.date ?? it.inst_date ?? null);
+  return [partBaseLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' - ');
+};
 /** "A-Wing/401" — the wing is named "…Wing" once; no wing → just the flat. */
 export const wingFlatText = (wing: string, flat: string): string => {
   const w = (wing || '').trim(), f = (flat || '').trim();
@@ -137,7 +133,9 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     customerCode: customer.customer_code || '',
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
-    breakdown: isGroup ? group.map((it) => `${groupItemLabel(it)} ${amountText(Number(it.amount))}`).join(' + ') : '',
+    // Client review — the sum line shows only the total; a Multiple
+    // Payment's parts are badges under PAYMENT DETAILS ("Booking Amount - ₹2,00,000 - 15/12/26").
+    paymentParts: isGroup ? group.map(partDetailText) : [],
     total: amountText(total),
     inWords: total ? numberToIndianWords(total) : '',
     cashOrCheque: isCheque ? (tx.cheque_number || 'Cheque') : (mode || ''),
@@ -188,9 +186,12 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const cancelled = variant === 'cancelled';
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
-  const infoRows: [string, string][] = [
-    ['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate],
-  ];
+  // Client review — a Multiple Payment: PAYMENT TYPE and PAYMENT DATE give
+  // way to one PAYMENT DETAILS block under EMI MONTH, one badge per payment.
+  const multi = f.paymentParts.length > 1;
+  const infoRows: [string, string][] = multi
+    ? [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', f.emiMonth]]
+    : [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', f.emiMonth], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate]];
   return (
     <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box', position: 'relative' }}>
       {/* UAT test copy only: never on the live site. */}
@@ -248,6 +249,17 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                 </div>
               </div>
             ))}
+            {multi && (
+              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap' }}>PAYMENT DETAILS</span>
+                {f.paymentParts.map((text) => (
+                  <span key={text} style={{ display: 'inline-block', padding: '1px 9px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',
+                    color: '#1e3a8a', fontFamily: VALUE_FONT, fontSize: text.length > 40 ? 10 : 11, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>
+                    {text}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -266,7 +278,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
           <Row>
             {/* V_29.0 (18 Nov) — one amount, written as "1,50,000/-" like the ₹ box. */}
             <Label>THE SUM OF RUPEES</Label>
-            <Blank value={f.sum ? `${f.sum}/-${f.breakdown ? `   (${f.breakdown})` : ''}` : ''} />
+            <Blank value={f.sum ? `${f.sum}/-` : ''} />
           </Row>
           <Row>
             <Label>IN WORDS</Label>

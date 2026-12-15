@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import CustomerCodeBadge from './CustomerCodeBadge';
+import { unitShort } from '../../utils';
 
 export interface HistoryInfoItem {
   label: string;
@@ -49,9 +50,11 @@ export const propertyInfoItems = (p: {
 }): HistoryInfoItem[] => [
   { label: 'Project', value: p.project || '—' },
   ...(p.location ? [{ label: 'Location', value: p.location }] : []),
-  // V_29.0 — "Wing 1" stays "Wing 1" (it read "Wing 1 Wing").
-  { label: 'Building', value: [p.building, p.wing && (/\bwing\b/i.test(p.wing) ? p.wing : `${p.wing} Wing`)].filter(Boolean).join(' · ') || '—' },
-  { label: p.unitType === 'shop' ? 'Shop No.' : 'Flat No.', value: p.unitNo || '—' },
+  // Client review — building and flat in one line, as on the lists:
+  // "DAISY - A/401" (a shop: "DAISY - Shop 3").
+  { label: 'Building Details', value: p.unitType === 'shop'
+    ? [p.building, p.unitNo && `Shop ${p.unitNo}`].filter(Boolean).join(' - ') || '—'
+    : unitShort(p.building, p.wing, p.unitNo) },
   { label: 'Flat Amount', value: rupee(p.flatAmount), tone: 'green' },
   { label: 'Paid Amount', value: rupee(p.paid), tone: 'green' },
   ...(p.pending !== undefined ? [{ label: 'Pending Amount', value: rupee(p.pending), tone: 'red' as const }] : []),

@@ -22,7 +22,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
 import { HoverTip } from '../../../../components/common/HoverTip';
-import { PartsBadgeGrid, PartsDateBadge } from '../../../../components/common/MultiPaymentParts';
+import { PartsBadgeGrid, PartsDateBadge, emiNoText } from '../../../../components/common/MultiPaymentParts';
 import { MultiSelectChips } from '../../../../components/common/MultiSelectChips';
 import { AccordionSection } from '../../../../components/common/Accordion';
 import { toast } from '@/utils/toast';
@@ -101,8 +101,11 @@ const paymentTypeLabel = (r: { payment_type: string; is_after_possession_emi: bo
 
 // V_31.0 — a Multiple Payment row: every Payment Type paid in that one
 // entry. A single payment has no parts.
-type GroupPart = { payment_type: string; payment_tag: string | null; is_after_possession_emi: boolean; amount: number; inst_date?: string | null; emi_months?: { date: string | null; applied: number; installment: number; completes: boolean }[] };
+type GroupPart = { payment_type: string; payment_tag: string | null; is_after_possession_emi: boolean; amount: number; inst_date?: string | null; emi_months?: { date: string | null; applied: number; installment: number; completes: boolean; no?: number | null }[] };
 const partLabel = (p: GroupPart): string => (p.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(p));
+/** Client review — "EMI Before - 3": the EMI's number in the schedule (from when payments started). */
+const withEmiNo = (label: string, months: GroupPart['emi_months']): string => { const n = emiNoText(months); return n ? `${label} - ${n}` : label; };
+const partBadgeLabel = (p: GroupPart): string => (p.payment_type === 'EMIAmount' && p.payment_tag !== 'Extra Pay' ? withEmiNo(partLabel(p), p.emi_months) : partLabel(p));
 const partsOf = (r: { group_items?: GroupPart[] }): GroupPart[] => ((r.group_items?.length ?? 0) > 1 ? r.group_items! : []);
 const rowTypeText = (r: { payment_type: string; is_after_possession_emi: boolean; payment_tag: string | null; group_items?: GroupPart[] }): string =>
   partsOf(r).length ? partsOf(r).map((p) => `${partLabel(p)} ${p.amount}`).join(' + ') : (r.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(r));
@@ -1235,7 +1238,7 @@ const PaymentReceivedPage: React.FC = () => {
                       {partsOf(r).length > 0 ? (
                         // Client review — Multiple Payment: one badge per payment
                         // (type, amount below), two per line, two lines at most.
-                        <PartsBadgeGrid parts={partsOf(r).map((p) => ({ label: partLabel(p), amount: p.amount }))} />
+                        <PartsBadgeGrid parts={partsOf(r).map((p) => ({ label: partBadgeLabel(p), amount: p.amount }))} />
                       ) : (
                       <div className="flex items-center gap-1">
                         {r.payment_tag === 'Extra Pay' ? (
@@ -1245,7 +1248,7 @@ const PaymentReceivedPage: React.FC = () => {
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}
                             title={emiCoverageTooltip(r.emi_months) || undefined}>
-                            {paymentTypeLabel(r)}
+                            {r.payment_type === 'EMIAmount' ? withEmiNo(paymentTypeLabel(r), r.emi_months) : paymentTypeLabel(r)}
                           </span>
                         )}
                         {/* V_31.0 — how many EMI months this one payment cleared (hover for the dates). */}
@@ -1270,7 +1273,7 @@ const PaymentReceivedPage: React.FC = () => {
                       {partsOf(r).length > 0 ? (
                         // Client review — first Payment Date + how many payments;
                         // hover lists each payment's own date.
-                        <PartsDateBadge isDark={isDark} parts={partsOf(r).map((p) => ({ label: partLabel(p), amount: p.amount, date: partDateText(p, r) }))} />
+                        <PartsDateBadge isDark={isDark} parts={partsOf(r).map((p) => ({ label: partBadgeLabel(p), amount: p.amount, date: partDateText(p, r) }))} />
                       ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
                           // V_31.0 — Approval: each EMI month this payment

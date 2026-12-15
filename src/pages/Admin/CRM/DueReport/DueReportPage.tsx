@@ -1802,7 +1802,8 @@ const DueReportPage: React.FC = () => {
                         ).map((a, idx) => (
                           <td key={idx} style={{ padding: '4px 8px', fontSize: 11, color: t.textPrimary, whiteSpace: 'nowrap' }}>
                             <span style={{ fontWeight: 600 }}>{a?.name || '—'}</span>
-                            {a?.code && <span style={{ fontSize: 10.5, color: t.textSecondary }}> · {a.code}</span>}
+                            {/* Client review — the Employee ID as a badge, like the Customer ID. */}
+                            {a?.code && <CustomerCodeBadge code={a.code} title="Employee ID" style={{ marginLeft: 6 }} />}
                             {/* V_26.0 — who made the assignment, at a glance. */}
                             {showSplitAssign && idx === 0 && a && <span title="Assigned by Admin" style={{ marginLeft: 6, padding: '0 6px', borderRadius: 999, fontSize: 9.5, fontWeight: 800, lineHeight: 1.6, color: isDark ? '#bfdbfe' : '#1d4ed8', background: isDark ? 'rgba(59,130,246,0.25)' : '#dbeafe', whiteSpace: 'nowrap' }}>by Admin</span>}
                           </td>
