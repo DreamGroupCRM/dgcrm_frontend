@@ -115,6 +115,14 @@ const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
 /** An UnApproved payment ticked for "Approve Selected": the same green tick (owner's choice — only green and red). */
 const STATUS_SELECTED = STATUS_DOT.approved;
 
+/** Client review — "+3" after the first Payment Date, as a small round badge. */
+const MoreBadge: React.FC<{ n: number }> = ({ n }) => (
+  <span aria-label={`${n} more`} style={{
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 20, height: 20, padding: '0 5px',
+    marginLeft: 5, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', fontSize: 10.5, fontWeight: 800, verticalAlign: 'middle',
+  }}>+{n}</span>
+);
+
 /** Client review — Status as an icon: green tick = Approved, red X = UnApproved. */
 const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (approved
   ? <MdCheck size={size} color={STATUS_DOT.approved} style={{ display: 'block' }} aria-hidden="true" />
@@ -1091,7 +1099,9 @@ const PaymentReceivedPage: React.FC = () => {
                 {['Action', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
-                      ? { padding: '8px 6px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 50, minWidth: 50, maxWidth: 50 }
+                      ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 44, minWidth: 44, maxWidth: 44 }
+                      : h === 'Status'
+                      ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 58, minWidth: 58, maxWidth: 58 }
                       : { padding: '8px 8px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {h === 'Building Details' || h === 'Received Date' ? (() => {
                       // Client review — sorts the whole list (server-side): ascending, descending, then back to newest first.
@@ -1131,7 +1141,7 @@ const PaymentReceivedPage: React.FC = () => {
                 rows.map((r) => (
                   <React.Fragment key={r.id}>
                   <tr data-row className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}`, height: 36, background: expandedIds.has(r.id) ? (isDark ? 'rgba(15,107,107,0.22)' : '#e6f5f3') : undefined }}>
-                    <td style={{ padding: '4px 6px', width: 50, minWidth: 50, maxWidth: 50 }}>
+                    <td style={{ padding: '4px 4px', width: 44, minWidth: 44, maxWidth: 44, textAlign: 'center' }}>
                       {/* V_23.0 — the old inline View/Download/Delete icon
                           row is now one three-dot trigger; the menu itself
                           is a document.body portal (see RowActionMenu) so
@@ -1141,7 +1151,7 @@ const PaymentReceivedPage: React.FC = () => {
                         ref={rowMenu.openId === r.id ? rowMenu.buttonRef : undefined}
                         onClick={rowMenu.toggle(r.id, (r.is_approved ? 2 : 1) + (paths.isAdmin ? (r.is_approved ? 1 : 2) : canRequestDelete && !r.is_approved ? 1 : 0))}
                         className="flex items-center justify-center rounded-lg"
-                        style={{ width: 28, height: 28, background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer' }}>
+                        style={{ width: 28, height: 28, margin: '0 auto', background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer' }}>
                         <MdMoreVert size={18} />
                       </button>
                       {rowMenu.openId === r.id && rowMenu.pos && (
@@ -1169,7 +1179,7 @@ const PaymentReceivedPage: React.FC = () => {
                         ]} />
                       )}
                     </td>
-                    <td style={{ padding: CELL_PAD, textAlign: 'center' }}>
+                    <td style={{ padding: '4px 4px', textAlign: 'center', width: 58, minWidth: 58, maxWidth: 58 }}>
                       {/* Client review — an icon instead of the word: green tick = Approved, red X = UnApproved (legend above the table). */}
                       <span className="inline-flex items-center gap-1">
                         {/* Admin: tap the red X to select the payment for "Approve Selected" (green tick); tap again to unselect. */}
@@ -1273,7 +1283,7 @@ const PaymentReceivedPage: React.FC = () => {
                         // open rows below show each type's own dates.
                         <span title={rowEmiMonths(r).map((m) => `${emiDateText(m.date)} · ${rupee(m.applied)}`).join('\n') || undefined}>
                           {rowEmiMonths(r).length ? emiDateText(rowEmiMonths(r)[0].date) : formatDMY(r.inst_date)}
-                          {partsOf(r).length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{partsOf(r).length - 1}</span>}
+                          {partsOf(r).length > 1 && <MoreBadge n={partsOf(r).length - 1} />}
                         </span>
                       ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
@@ -1293,7 +1303,7 @@ const PaymentReceivedPage: React.FC = () => {
                         ) : (
                           <span title={emiCoverageTooltip(r.emi_months) || undefined}>
                             {(r.emi_months?.length ?? 0) > 0 ? emiDateText(r.emi_months![0].date) : formatDMY(r.inst_date)}
-                            {(r.emi_months?.length ?? 0) > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{r.emi_months!.length - 1}</span>}
+                            {(r.emi_months?.length ?? 0) > 1 && <MoreBadge n={r.emi_months!.length - 1} />}
                           </span>
                         )}
                     </td>
@@ -1326,7 +1336,7 @@ const PaymentReceivedPage: React.FC = () => {
                         <td style={{ padding: '2px 8px', fontSize: 11, color: t.textSecondary }}>{note}</td>
                         <td style={{ padding: '2px 8px', fontSize: 12, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</td>
                         <td style={{ padding: '2px 8px', fontSize: 11.5, color: t.textPrimary }} title={months.map((m) => `${emiDateText(m.date)} · ${rupee(m.applied)}`).join('\n') || undefined}>
-                          {months.length ? <>{emiDateText(months[0].date)}{months.length > 1 && <span style={{ color: '#1d4ed8', fontWeight: 700 }}> +{months.length - 1}</span>}</> : '—'}
+                          {months.length ? <>{emiDateText(months[0].date)}{months.length > 1 && <MoreBadge n={months.length - 1} />}</> : '—'}
                         </td>
                         <td colSpan={4} />
                       </tr>

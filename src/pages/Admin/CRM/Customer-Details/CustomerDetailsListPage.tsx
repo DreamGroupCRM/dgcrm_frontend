@@ -442,9 +442,9 @@ const CustomerCard: React.FC<{
   );
 };
 
-// Client review — hovering the "i" next to Incomplete lists, as bullets,
+// Client review — the red "i" badge marks an Incomplete customer; hovering it lists, as bullets,
 // what this customer still needs before they become a normal customer.
-const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ missing, color = '#b45309' }) => {
+const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ missing, color = '#dc2626' }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const show = () => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ left: Math.min(r.left, window.innerWidth - 290), top: r.bottom + 6 }); };
@@ -453,8 +453,10 @@ const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ miss
   return (
     <span ref={ref} tabIndex={0} aria-label={items.length ? `Still missing: ${items.join(', ')}` : 'About Incomplete Customer'}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
-      style={{ display: 'inline-flex', verticalAlign: 'middle', marginLeft: 4, color, cursor: 'help' }}>
-      <MdInfoOutline size={15} />
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', marginLeft: 6,
+        width: 17, height: 17, borderRadius: 999, background: color, color: '#fff', fontSize: 11, fontWeight: 900,
+        fontFamily: 'Georgia, \'Times New Roman\', serif', fontStyle: 'italic', lineHeight: 1, cursor: 'help' }}>
+      i
       {pos && createPortal(
         <div role="tooltip" style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 9999, width: 280, background: '#1f2937', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 12, lineHeight: 1.45, boxShadow: '0 8px 24px rgba(0,0,0,0.25)', pointerEvents: 'none' }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>{items.length ? 'Still missing for this customer:' : 'Incomplete Customer'}</div>
@@ -1573,19 +1575,15 @@ const CustomerDetailsListPage: React.FC = () => {
                         <span style={{ overflowWrap: 'anywhere', lineHeight: 1.35 }}>
                           {c.customer_name}
                           {/* V_31.0 — saved before every document was in. */}
-                          {c.is_incomplete && (
-                            // Client review — bright amber with dark text, so it stays clear on
-                            // the amber-tinted row in both themes (it looked black in dark mode).
-                            <span className="inline-flex items-center rounded-full px-2 ml-1.5"
-                              style={{ background: '#f59e0b', color: '#1f1300', fontSize: 9.5, fontWeight: 800, lineHeight: '16px', verticalAlign: 'middle' }}>
-                              Incomplete
-                            </span>
-                          )}
                           <JointOwnerBadge name={c.joint_owner_name} />
-                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} color={isDark ? '#fbbf24' : '#b45309'} />}
+                          {/* Client review — a red "i" badge instead of the word Incomplete; hover lists what is missing. */}
+                          {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
                           {c.is_incomplete && c.incomplete_since && (
-                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#fbbf24' : '#b45309', marginTop: 1 }}>
-                              Incomplete since {formatDate(c.incomplete_since)}
+                            <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#f87171' : '#dc2626', marginTop: 1 }}>
+                              Incomplete since {formatDate(c.incomplete_since)}{(() => {
+                                const days = Math.floor((Date.now() - new Date(c.incomplete_since).getTime()) / 86400000);
+                                return days >= 1 ? ` · ${days} day${days === 1 ? '' : 's'}` : '';
+                              })()}
                             </span>
                           )}
                           {(pendingByCustomer.get(c.id) ?? []).map((r) => (
