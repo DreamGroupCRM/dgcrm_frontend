@@ -43,7 +43,7 @@ import {
   Customer, Building, CustomerPaymentRecord, CustomerListSummary, CustomerListFilters,
   PaymentFor, PaymentReceipt, CollectPaymentPayload, isAdminRole,
 } from '../../../../types/index';
-import { formatDate, showAlert, resolveFileUrl, resolveThumbUrl } from '../../../../utils';
+import { formatDate, showAlert, resolveFileUrl, resolveThumbUrl, unitShort } from '../../../../utils';
 import { fetchMyChangeRequests, ChangeRequestRow } from '../../../../services/changeRequestsService';
 import './CustomerDetails.css';
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
@@ -276,11 +276,13 @@ const dayOfMonthLabel = (ymd: string, day?: number | null): string => {
   return `${d}${suffix} of every month`;
 };
 
+// Client review — same short form as Payment Due / Received / Upcoming:
+// "Daisy - B/401" (a shop: "Daisy - Shop 12").
 const unitLabel = (c: Customer): string => {
   if (!c.building_name) return '—';
   return c.unit_type === 'shop'
-    ? `${c.building_name}, Shop ${c.shop_no || '—'}`
-    : `${c.building_name}, ${/\bwing\b/i.test(c.wing_name || '') ? c.wing_name : `${c.wing_name || '—'} Wing`}, ${c.flat_no || '—'}`;
+    ? `${c.building_name} - Shop ${c.shop_no || '—'}`
+    : unitShort(c.building_name, c.wing_name, c.flat_no);
 };
 
 const RowActionMenu: React.FC<{
@@ -454,9 +456,12 @@ const IncompleteInfo: React.FC<{ missing?: string[]; color?: string }> = ({ miss
     <span ref={ref} tabIndex={0} aria-label={items.length ? `Still missing: ${items.join(', ')}` : 'About Incomplete Customer'}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}
       style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', marginLeft: 6,
-        width: 17, height: 17, borderRadius: 999, background: color, color: '#fff', fontSize: 11, fontWeight: 900,
-        fontFamily: 'Georgia, \'Times New Roman\', serif', fontStyle: 'italic', lineHeight: 1, cursor: 'help' }}>
-      i
+        width: 16, height: 16, borderRadius: 999, background: color, boxShadow: '0 1px 2px rgba(0,0,0,0.25)', cursor: 'help' }}>
+      {/* A plain "i": dot + stem, white on the red circle. */}
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style={{ display: 'block' }}>
+        <circle cx="5" cy="1.9" r="1.25" fill="#fff" />
+        <rect x="3.95" y="4" width="2.1" height="5.2" rx="1.05" fill="#fff" />
+      </svg>
       {pos && createPortal(
         <div role="tooltip" style={{ position: 'fixed', left: pos.left, top: pos.top, zIndex: 9999, width: 280, background: '#1f2937', color: '#fff', borderRadius: 10, padding: '10px 12px', fontSize: 12, lineHeight: 1.45, boxShadow: '0 8px 24px rgba(0,0,0,0.25)', pointerEvents: 'none' }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>{items.length ? 'Still missing for this customer:' : 'Incomplete Customer'}</div>
@@ -1628,14 +1633,9 @@ const CustomerDetailsListPage: React.FC = () => {
                       <div style={{ fontWeight: 700 }}>{c.company_name || '—'}</div>
                       <div>{c.project_name || '—'}</div>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000', maxWidth: 150 }}>
-                      <div style={{ fontWeight: 700 }}>{c.building_name}</div>
-                      {/* A shop booking has no wing/flat (mutually exclusive
-                          with a flat booking) — show its own Shop No instead
-                          of an empty "undefined Wing," line. */}
-                      {c.unit_type === 'shop'
-                        ? <div>Shop {c.shop_no || '—'}</div>
-                        : <div>{/\bwing\b/i.test(c.wing_name || '') ? c.wing_name : `${c.wing_name} Wing`}, {c.flat_no}</div>}
+                    <td style={{ padding: '10px 12px', fontSize: 11, color: isDark ? '#ffffff' : '#000000', minWidth: 110 }}>
+                      {/* Client review — "Daisy - B/401", like the payment pages. */}
+                      <div style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{unitLabel(c)}</div>
                       {c.location && <div style={{ opacity: 0.75 }}>{c.location}</div>}
                     </td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>
