@@ -249,6 +249,8 @@ const openPicker = (e: React.SyntheticEvent<HTMLInputElement>) => {
 // the row) so it stays visually attached to the icon that opened it —
 // flips to the left when there isn't enough room on the right, and clamps
 // vertically so it never runs off the bottom of the screen.
+// Checkbox column width (header + rows).
+const CHECK_COL_W = 40;
 // Action column: three 26px buttons + two 8px gaps + 6px padding each side.
 const ACTION_COL_W = 108;
 const CUSTOMER_MENU_WIDTH = 186;
@@ -276,6 +278,23 @@ const dayOfMonthLabel = (ymd: string, day?: number | null): string => {
   const v = d % 100;
   const suffix = v >= 11 && v <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[d % 10] ?? 'th';
   return `${d}${suffix} of every month`;
+};
+
+// Client review — Payment Date column: the day stands out ("5th") with
+// "every month" beside it, inside one bordered badge with a calendar icon.
+const PaymentDayBadge: React.FC<{ ymd: string; day?: number | null; isDark: boolean }> = ({ ymd, day, isDark }) => {
+  const label = dayOfMonthLabel(ymd, day);
+  const m = /^(\d+\w{2}) of (every month)$/.exec(label);
+  const ink = isDark ? '#99f6e4' : '#0a5c5c';
+  return (
+    <span title={`Next EMI on ${formatDate(ymd)}`}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px 3px 8px', borderRadius: 999, fontSize: 11, lineHeight: 1.4,
+        background: isDark ? 'rgba(20,184,166,0.16)' : '#eef7f7', border: `1px solid ${isDark ? 'rgba(153,246,228,0.35)' : '#b9dede'}`, color: ink, whiteSpace: 'nowrap' }}>
+      <MdCalendarMonth size={13} style={{ flexShrink: 0 }} />
+      {m ? (<><span style={{ fontWeight: 800 }}>{m[1]}</span><span style={{ fontWeight: 600, opacity: 0.85 }}>{m[2]}</span></>)
+        : <span style={{ fontWeight: 700 }}>{label}</span>}
+    </span>
+  );
 };
 
 // Client review — same short form as Payment Due / Received / Upcoming:
@@ -930,7 +949,7 @@ const CustomerDetailsListPage: React.FC = () => {
   const canAssignCustomers = legacyAssignPermission || headTeam.length > 0;
   // Executives (and anyone who can't assign) get no selection checkboxes.
   const showCheckboxes = paths.isAdmin || canAssignCustomers;
-  const tableCols = 11 + (showCheckboxes ? 1 : 0) + (showSplitAssign ? 1 : 0);
+  const tableCols = 10 + (showCheckboxes ? 1 : 0) + (showSplitAssign ? 1 : 0);
 
   // Self-healing retry: if the mount-time fetch above ever failed (or is
   // still in flight when the user checks a customer), pick it back up the
@@ -1471,12 +1490,12 @@ const CustomerDetailsListPage: React.FC = () => {
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
                 {showCheckboxes && (
-                <th style={{ padding: '10px 6px', width: 36, textAlign: 'center' }}>
-                  <input type="checkbox" title="Select all active customers on this page" style={{ verticalAlign: 'middle' }}
+                <th style={{ padding: '10px 0', width: CHECK_COL_W, minWidth: CHECK_COL_W, textAlign: 'center' }}>
+                  <input type="checkbox" title="Select all active customers on this page" style={{ display: 'block', margin: '0 auto' }}
                     checked={activePageRows.length > 0 && activePageRows.every((c) => selectedIds.has(c.id))} onChange={toggleSelectAllOnPage} />
                 </th>
                 )}
-                {['Action', 'Cust ID', 'Customer Name', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
+                {['Action', 'Customer Details', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Payment Date'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
                       // V_24.0 fix — this column holds 3 separate controls
@@ -1492,10 +1511,8 @@ const CustomerDetailsListPage: React.FC = () => {
                       // Client review — as narrow as the three 26px icons allow, centred.
                       // Client review — 3-dot, Payment History, Scheme in that order, evenly spaced, centred.
                       ? { padding: '10px 6px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: ACTION_COL_W, minWidth: ACTION_COL_W }
-                      : h === 'Cust ID'
-                      ? { padding: '10px 8px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }
                       : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {h === 'Cust ID' ? 'Cust\u00a0ID' : h}
+                    {h}
                   </th>
                 ))}
               </tr>
@@ -1512,9 +1529,8 @@ const CustomerDetailsListPage: React.FC = () => {
                     <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                       <span style={{ display: 'inline-flex', padding: '2px 10px', borderRadius: 20, fontSize: 10.5, fontWeight: 600, background: '#fef3c7', color: '#92400e' }}>Waiting for Admin approval</span>
                     </td>
-                    <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary }}>—</td>
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: t.textPrimary, fontWeight: 600 }}>{pendingName(r)}</td>
-                    <td colSpan={tableCols - (showCheckboxes ? 4 : 3)} style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary }}>
+                    <td colSpan={tableCols - (showCheckboxes ? 3 : 2)} style={{ padding: '10px 12px', fontSize: 11.5, color: t.textSecondary }}>
                       {[pendingMobile(r), r.new_values?.booking_date ? `Booking ${formatDate(String(r.new_values.booking_date))}` : '', `Sent ${formatDate(r.requested_at)}`].filter(Boolean).join(' · ')}
                     </td>
                   </tr>
@@ -1523,8 +1539,8 @@ const CustomerDetailsListPage: React.FC = () => {
                   <tr key={c.id} className={`cust-divider-top master-table-row-hover${c.is_incomplete ? ' cust-row-incomplete' : ''}`}
                     title={c.is_incomplete ? 'Incomplete Customer — documents still missing (no portal login yet)' : undefined}>
                     {showCheckboxes && (
-                    <td style={{ padding: '10px 6px', width: 36, textAlign: 'center' }}>
-                      <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} style={{ verticalAlign: 'middle' }}
+                    <td style={{ padding: '10px 0', width: CHECK_COL_W, minWidth: CHECK_COL_W, textAlign: 'center' }}>
+                      <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleSelect(c.id)} style={{ display: 'block', margin: '0 auto' }}
                         disabled={c.status !== 'active'} title={c.status !== 'active' ? "Inactive customers can't be assigned" : undefined} />
                     </td>
                     )}
@@ -1562,16 +1578,6 @@ const CustomerDetailsListPage: React.FC = () => {
                         </button>
                       </div>
                     </td>
-                    <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                      {c.customer_code ? (
-                        <button type="button" onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)}
-                          style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: 11.5, fontWeight: 600, color: 'var(--brand-ink)' }}>
-                          {c.customer_code}
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: 11.5, fontWeight: 600, color: isDark ? '#ffffff' : '#000000' }}>—</span>
-                      )}
-                    </td>
                     {/* V_26.0 — long names wrap inside a fixed band instead of
                         stretching the table; the badge drops below the name. */}
                     <td className="cust-name-cell" style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'normal', maxWidth: 240 }}>
@@ -1589,6 +1595,13 @@ const CustomerDetailsListPage: React.FC = () => {
                           <JointOwnerBadge name={c.joint_owner_name} />
                           {/* Client review — a red "i" badge instead of the word Incomplete; hover lists what is missing. */}
                           {c.is_incomplete && <IncompleteInfo missing={c.missing_items} />}
+                          {/* Client review — Customer ID sits under the name (its own column is gone). */}
+                          {c.customer_code && (
+                            <button type="button" onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)} title="Open customer"
+                              style={{ display: 'block', background: 'transparent', border: 'none', padding: 0, marginTop: 1, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: 'var(--brand-ink)', whiteSpace: 'nowrap' }}>
+                              {c.customer_code}
+                            </button>
+                          )}
                           {c.is_incomplete && c.incomplete_since && (
                             <span style={{ display: 'block', fontSize: 10.5, fontWeight: 600, color: isDark ? '#f87171' : '#dc2626', marginTop: 1 }}>
                               Incomplete since {formatDate(c.incomplete_since)}{(() => {
@@ -1668,10 +1681,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     <td style={{ padding: '10px 12px', fontSize: 11.5, color: isDark ? '#ffffff' : '#000000', whiteSpace: 'nowrap' }}>
                       {/* V_26.0 — the EMI falls on the same day each month: "5th of every month". */}
                       {c.monthly_installment_date ? (
-                        <span title={`Next EMI on ${formatDate(c.monthly_installment_date)}`} className="rounded-full"
-                          style={{ display: 'inline-block', padding: '2px 10px', fontSize: 11, fontWeight: 800, background: isDark ? 'rgba(20,184,166,0.2)' : '#e6f2f2', color: isDark ? '#99f6e4' : '#0a5c5c' }}>
-                          {dayOfMonthLabel(c.monthly_installment_date, c.installment_day)}
-                        </span>
+                        <PaymentDayBadge ymd={c.monthly_installment_date} day={c.installment_day} isDark={isDark} />
                       ) : '—'}
                     </td>
                   </tr>
