@@ -959,7 +959,7 @@ const PaymentReceivedPage: React.FC = () => {
             )}
           </div>
           {/* Client review — one-click date ranges (same as the Date Range filter). */}
-          <div className="flex items-center gap-1 rounded-xl" role="group" aria-label="Quick date range" style={{ padding: 3, background: t.insetBg, border: `1px solid ${t.inputBorder}`, flexShrink: 0 }}>
+          <div className="pr-quick-range flex items-center gap-1 rounded-xl" role="group" aria-label="Quick date range" style={{ padding: 3, background: t.insetBg, border: `1px solid ${t.inputBorder}`, flexShrink: 0 }}>
             {[['', 'All'], ['today', 'Today'], ['this_month', 'This Month'], ['last_month', 'Last Month']].map(([key, label]) => {
               const active = draftDateRange === key && (key !== '' || (!appliedFilters.date_from && !appliedFilters.date_to));
               return (
@@ -999,7 +999,7 @@ const PaymentReceivedPage: React.FC = () => {
           </div>
           {paths.isAdmin && (
             <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests}
-              className="flex items-center gap-2 rounded-xl" title="Payment delete requests waiting for your approval"
+              className="pr-delete-req flex items-center gap-2 rounded-xl" title="Payment delete requests waiting for your approval"
               style={{ padding: '7px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
                 background: showRequests ? '#b91c1c' : t.inputBg, color: showRequests ? '#fff' : t.textPrimary, border: `1px solid ${showRequests ? '#b91c1c' : '#fca5a5'}` }}>
               Delete requests

@@ -28,11 +28,28 @@
   .pr-filter-actions button { padding: 0 10px !important; font-size: 11.5px !important; height: 34px !important; }
 
   .pr-toolbar { padding: 10px !important; }
-  .pr-toolbar-row { flex-wrap: wrap !important; }
-  .pr-toolbar-search { width: 100% !important; order: 1; }
-  .pr-toolbar-actions { width: 100%; order: 2; justify-content: space-between !important; }
-  .pr-export-btn { padding: 8px 12px !important; font-size: 12px !important; }
-  .pr-refresh-btn { width: 34px !important; height: 34px !important; }
+  /* Phones: the toolbar is one column of full-width rows, each row split
+     into equal parts, so nothing sits higher, lower or wider than its
+     neighbours: search · date range · approval views · delete requests ·
+     actions. */
+  .pr-toolbar-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px !important;
+    overflow-x: visible !important;
+  }
+  .pr-toolbar-row > * { width: 100% !important; min-width: 0 !important; flex: none !important; }
+  .pr-toolbar-search { order: 1; }
+  .pr-quick-range { order: 2; display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pr-quick-range > button { padding: 7px 4px !important; text-align: center; }
+  .pr-approval-views { order: 3; display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px !important; }
+  .pr-approval-views > button { justify-content: center; padding: 7px 6px !important; gap: 6px !important; min-width: 0; }
+  .pr-delete-req { order: 4; justify-content: center; }
+  .pr-toolbar-search, .pr-approval-views > button, .pr-delete-req { min-height: 38px; }
+  .pr-toolbar-actions { order: 5; display: flex !important; flex-wrap: wrap !important; gap: 8px !important; }
+  .pr-toolbar-actions > * { flex: 1 1 0; justify-content: center; min-width: 0; }
+  .pr-toolbar-actions > .pr-refresh-btn { flex: 0 0 40px !important; width: 40px !important; height: 40px !important; }
+  .pr-export-btn { padding: 0 12px !important; height: 40px; font-size: 12.5px !important; }
 
   .pr-table th { padding: 7px 6px !important; font-size: 10.5px !important; }
   .pr-table td { padding: 5px 6px !important; font-size: 11px !important; }
@@ -56,11 +73,13 @@
 
   .pr-toolbar-search { padding: 6px 8px !important; }
   .pr-toolbar-actions { gap: 6px !important; }
-  .pr-export-btn { padding: 7px 10px !important; font-size: 11px !important; gap: 4px !important; }
-  .pr-export-btn svg { width: 13px !important; height: 13px !important; }
-  .pr-export-btn-text { font-size: 11px !important; }
-  .pr-refresh-btn { width: 30px !important; height: 30px !important; }
-  .pr-refresh-btn svg { width: 15px !important; height: 15px !important; }
+  /* Same height for every toolbar button on small phones. */
+  .pr-export-btn { padding: 0 10px !important; height: 38px; font-size: 11.5px !important; gap: 5px !important; }
+  .pr-export-btn svg { width: 14px !important; height: 14px !important; }
+  .pr-export-btn-text { font-size: 11.5px !important; }
+  .pr-toolbar-actions > .pr-refresh-btn { flex: 0 0 38px !important; width: 38px !important; height: 38px !important; }
+  .pr-refresh-btn svg { width: 16px !important; height: 16px !important; }
+  .pr-quick-range > button, .pr-approval-views > button, .pr-delete-req { font-size: 11.5px !important; }
 
   .pr-row-actions { gap: 4px !important; }
   .pr-row-actions button { width: 22px !important; height: 22px !important; }
@@ -76,7 +95,7 @@
 /* ---------- xs (small phones): <=359px ---------- */
 @media (max-width: 359px) {
   .pr-export-btn-text { font-size: 10px !important; }
-  .pr-export-btn { padding: 6px 8px !important; }
+  .pr-export-btn { padding: 0 8px !important; }
 }
 
 /* Stat boxes: no hover-expand here — with only 3 boxes each label/value

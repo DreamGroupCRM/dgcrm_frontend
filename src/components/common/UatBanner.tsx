@@ -31,9 +31,9 @@ export const UatBanner: React.FC = () => {
 
   if (!uat) return null;
   // Desktop: a slim ribbon at the top centre (over the header's empty middle).
-  // Phones / tablets (< 1024px) have no free space in the header, so there
-  // it is a small "UAT" tag in the bottom-left corner instead, and never
-  // covers the page's own header. Clicks always pass through it.
+  // Phones / tablets (< 1024px): the same spot with just "UAT" (the
+  // header's middle is empty there too). It used to sit bottom-left, where
+  // it covered the Payment Received totals bar. Clicks always pass through.
   return (
     <>
       <style>{`
@@ -42,8 +42,7 @@ export const UatBanner: React.FC = () => {
           padding: 3px 14px; border-radius: 0 0 8px 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.25); white-space: nowrap; }
         .uat-ribbon .uat-short { display: none; }
         @media (max-width: 1023px) {
-          .uat-ribbon { top: auto; bottom: 8px; left: 8px; transform: none; padding: 2px 8px; border-radius: 6px;
-            font-size: 10.5px; opacity: 0.9; }
+          .uat-ribbon { padding: 2px 10px; font-size: 10.5px; }
           .uat-ribbon .uat-long { display: none; }
           .uat-ribbon .uat-short { display: inline; }
         }
