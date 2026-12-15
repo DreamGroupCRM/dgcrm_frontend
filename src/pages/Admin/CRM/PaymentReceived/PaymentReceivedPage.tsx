@@ -112,6 +112,8 @@ const TOTALS_ROW_BG = '#0b3b3c';
 // Client review (#11) — compact rows (one line each) and the status dots.
 const CELL_PAD = '5px 8px';
 const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
+/** Status column width: the header's select-all box + "Status" fit centred. */
+const STATUS_COL_W = 70;
 /** An UnApproved payment ticked for "Approve Selected": the same green tick (owner's choice — only green and red). */
 const STATUS_SELECTED = STATUS_DOT.approved;
 
@@ -1101,7 +1103,7 @@ const PaymentReceivedPage: React.FC = () => {
                     style={h === 'Action'
                       ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 44, minWidth: 44, maxWidth: 44 }
                       : h === 'Status'
-                      ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 58, minWidth: 58, maxWidth: 58 }
+                      ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: STATUS_COL_W, minWidth: STATUS_COL_W, maxWidth: STATUS_COL_W }
                       : { padding: '8px 8px', textAlign: 'left', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {h === 'Building Details' || h === 'Received Date' ? (() => {
                       // Client review — sorts the whole list (server-side): ascending, descending, then back to newest first.
@@ -1121,10 +1123,10 @@ const PaymentReceivedPage: React.FC = () => {
                       );
                     })() : h === 'Status' && paths.isAdmin ? (
                       // Client review — select every UnApproved payment on the page for "Approve Selected".
-                      <label className="inline-flex items-center gap-1.5" style={{ cursor: pendingRows.length === 0 ? 'not-allowed' : 'pointer' }}
+                      <label className="inline-flex items-center justify-center gap-1" style={{ cursor: pendingRows.length === 0 ? 'not-allowed' : 'pointer', width: '100%' }}
                         title="Select every payment waiting for approval on this page">
                         <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} disabled={pendingRows.length === 0}
-                          aria-label="Select all UnApproved payments" style={{ cursor: 'inherit' }} />
+                          aria-label="Select all UnApproved payments" style={{ cursor: 'inherit', margin: 0 }} />
                         {h}
                       </label>
                     ) : h}
@@ -1179,9 +1181,13 @@ const PaymentReceivedPage: React.FC = () => {
                         ]} />
                       )}
                     </td>
-                    <td style={{ padding: '4px 4px', textAlign: 'center', width: 58, minWidth: 58, maxWidth: 58 }}>
+                    {/* Client review — a payment ticked for "Approve Selected" keeps its cell highlighted. */}
+                    <td style={{
+                      padding: '4px 4px', textAlign: 'center', width: STATUS_COL_W, minWidth: STATUS_COL_W, maxWidth: STATUS_COL_W,
+                      ...(selectedIds.has(r.id) && !r.is_approved ? { background: isDark ? 'rgba(22,163,74,0.22)' : '#dcfce7', boxShadow: 'inset 0 0 0 2px #16a34a' } : {}),
+                    }}>
                       {/* Client review — an icon instead of the word: green tick = Approved, red X = UnApproved (legend above the table). */}
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center justify-center gap-1" style={{ width: '100%' }}>
                         {/* Admin: tap the red X to select the payment for "Approve Selected" (green tick); tap again to unselect. */}
                         {!r.is_approved && paths.isAdmin ? (
                           <button type="button" onClick={() => toggleSelectRow(r.id)} aria-pressed={selectedIds.has(r.id)}
