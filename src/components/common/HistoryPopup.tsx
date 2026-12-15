@@ -11,6 +11,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
+import CustomerCodeBadge from './CustomerCodeBadge';
 
 export interface HistoryInfoItem {
   label: string;
@@ -27,7 +28,8 @@ export const customerInfoItems = (c: {
   /** Client review — the booking's Joint Owner, shown under the (Primary) name. */
   joint?: string | null;
 }): HistoryInfoItem[] => [
-  { label: c.joint ? 'Primary Owner' : 'Name', value: `${c.name}${c.code ? ` (${c.code})` : ''}` },
+  // Client review — the Customer ID as a badge after the name.
+  { label: c.joint ? 'Primary Owner' : 'Name', value: c.code ? <>{c.name}<CustomerCodeBadge code={c.code} style={{ marginLeft: 6 }} /></> : c.name },
   ...(c.joint ? [{ label: 'Joint Owner', value: c.joint }] : []),
   { label: 'Mobile No.', value: c.mobile || '—' },
   { label: 'Email', value: c.email || '—' },

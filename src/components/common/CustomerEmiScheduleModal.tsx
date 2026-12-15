@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { MdClose, MdCalendarMonth } from 'react-icons/md';
 import { AppTheme } from '../../styles/theme';
 import CustomerSchemeViewPage from '../../pages/Admin/CRM/Customer-Details/CustomerSchemeViewPage';
+import CustomerCodeBadge from './CustomerCodeBadge';
 
 export const CustomerEmiScheduleModal: React.FC<{
   t: AppTheme;
@@ -28,7 +29,7 @@ export const CustomerEmiScheduleModal: React.FC<{
           <div className="flex items-center gap-2.5">
             <span className="flex items-center justify-center rounded-lg" style={{ width: 32, height: 32, background: 'var(--brand-gradient)', color: '#fff' }}><MdCalendarMonth size={17} /></span>
             <div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: t.textPrimary }}>EMI Scheme &amp; Schedule — {customer.name}{customer.code ? ` (${customer.code})` : ''}</div>
+              <div className="flex items-center flex-wrap gap-1.5" style={{ fontSize: 14, fontWeight: 800, color: t.textPrimary }}>EMI Scheme &amp; Schedule — {customer.name}<CustomerCodeBadge code={customer.code} /></div>
               {customer.unit && <div style={{ fontSize: 11.5, color: t.textSecondary }}>{customer.unit}</div>}
             </div>
           </div>

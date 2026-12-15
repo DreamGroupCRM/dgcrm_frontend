@@ -108,6 +108,9 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     date: formatDMY(tx.payment_date || tx.date || tx.created_at),
     // Client review — both owners: "Primary & Joint (C001)".
     receivedFrom: `${customer.customer_name || ''}${customer.joint_owner_name ? ` & ${customer.joint_owner_name}` : ''}${customer.customer_code ? `  (${customer.customer_code})` : ''}`.trim(),
+    // Client review — the sheet draws the name, then the Customer ID as a badge.
+    receivedFromName: `${customer.customer_name || ''}${customer.joint_owner_name ? ` & ${customer.joint_owner_name}` : ''}`.trim(),
+    customerCode: customer.customer_code || '',
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
     breakdown: isGroup ? group.map((it) => `${groupItemLabel(it)} ${amountText(Number(it.amount))}`).join(' + ') : '',
@@ -126,14 +129,25 @@ const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 // A filled-in blank: the value sits on the receipt's ruled line. V_29.0 —
 // the line is its own filled bar (not a border on the clipped text), so it
 // is also there in the downloaded PDF, where the border was dropped.
-const Blank: React.FC<{ value: string; flex?: number; big?: boolean }> = ({ value, flex = 1, big }) => (
+// Client review — the Customer ID as a small rounded (5px) badge on the
+// receipt, same colours as the app's CustomerCodeBadge. Inline styles only:
+// the PDF download captures this sheet with html2canvas.
+const ReceiptCodeBadge: React.FC<{ code: string }> = ({ code }) => (
+  <span style={{
+    display: 'inline-block', marginLeft: 10, padding: '1px 8px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',
+    color: '#3730a3', fontFamily: VALUE_FONT, fontSize: 13, fontWeight: 700, lineHeight: '18px', letterSpacing: 0.3, verticalAlign: 2,
+  }}>{code}</span>
+);
+const Blank: React.FC<{ value: string; flex?: number; big?: boolean; badge?: string }> = ({ value, flex = 1, big, badge }) => (
   <span style={{ flex, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+    {/* The badge sits inline after the text: the value keeps the full line
+        width, so the PDF capture (html2canvas) never cuts the text short. */}
     <span style={{
       display: 'block', padding: '0 6px 2px', color: INK, fontFamily: VALUE_FONT,
       // V_31.0 — a long value (a Multiple Payment's split) gets smaller
       // rather than cut off.
       fontWeight: 700, fontSize: big ? 18 : value.length > 62 ? 12.5 : value.length > 50 ? 14 : 16, lineHeight: 1.25, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-    }}>{value || '\u00A0'}</span>
+    }}>{value || '\u00A0'}{badge && <ReceiptCodeBadge code={badge} />}</span>
     <span style={{ display: 'block', height: 2, background: BLUE }} />
   </span>
 );
@@ -222,7 +236,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
           </Row>
           <Row>
             <Label>{cancelled ? 'REFUNDED TO' : 'RECEIVED WITH THANKS FROM'}</Label>
-            <Blank value={f.receivedFrom} big />
+            <Blank value={f.receivedFromName} badge={f.customerCode} big />
           </Row>
           <Row>
             {/* V_29.0 (18 Nov) — one amount, written as "1,50,000/-" like the ₹ box. */}
