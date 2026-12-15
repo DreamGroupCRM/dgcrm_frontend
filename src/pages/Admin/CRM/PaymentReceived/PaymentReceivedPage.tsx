@@ -20,7 +20,7 @@
 // Approvals' (checkbox + Actions first) with View Receipt/Download
 // Receipt/Delete instead of View/Approve/Delete.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { emiCoverageTooltip, emiDateText, emiMonthBadges } from '../../../../utils/emiMonths';
+import { emiCoverageTooltip, emiDateText } from '../../../../utils/emiMonths';
 import { HoverTip } from '../../../../components/common/HoverTip';
 import { PartsBadgeGrid, PartsDateBadge, EmiOrdinal, emiOrdinalText, ordinalSuffix } from '../../../../components/common/MultiPaymentParts';
 import { MultiSelectChips } from '../../../../components/common/MultiSelectChips';
@@ -107,9 +107,11 @@ const partLabel = (p: GroupPart): string => (p.payment_tag === 'Extra Pay' ? 'Ex
 const isEmiPart = (p: GroupPart): boolean => p.payment_type === 'EMIAmount' && p.payment_tag !== 'Extra Pay';
 const partBadgeLabel = (p: GroupPart): string => (isEmiPart(p) ? emiOrdinalText(partLabel(p), p.emi_months) : partLabel(p));
 const partBadgeNode = (p: GroupPart): React.ReactNode => (isEmiPart(p) ? <EmiOrdinal label={partLabel(p)} months={p.emi_months} /> : partLabel(p));
-/** One tooltip line per EMI month: "2nd EMI Before - 05/08/2026". */
+const MON_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthOf = (d: string | null): string => (d && /^\d{4}-\d{2}/.test(d) ? `${MON_NAMES[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : '');
+/** One tooltip line per EMI month: "2nd EMI Before - Aug 2026 - 05/08/2026". */
 const emiMonthsTip = (label: string, months: GroupPart['emi_months']): string =>
-  (months ?? []).map((m) => `${m.no ? `${m.no}${ordinalSuffix(m.no)} ` : ''}${label} - ${emiDateText(m.date)}`).join('\n');
+  (months ?? []).map((m) => [`${m.no ? `${m.no}${ordinalSuffix(m.no)} ` : ''}${label}`, monthOf(m.date), emiDateText(m.date)].filter(Boolean).join(' - ')).join('\n');
 const partsOf = (r: { group_items?: GroupPart[] }): GroupPart[] => ((r.group_items?.length ?? 0) > 1 ? r.group_items! : []);
 const rowTypeText = (r: { payment_type: string; is_after_possession_emi: boolean; payment_tag: string | null; group_items?: GroupPart[] }): string =>
   partsOf(r).length ? partsOf(r).map((p) => `${partLabel(p)} ${p.amount}`).join(' + ') : (r.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(r));
@@ -1250,19 +1252,10 @@ const PaymentReceivedPage: React.FC = () => {
                             Extra Pay
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}
-                            title={emiCoverageTooltip(r.emi_months) || undefined}>
-                            {r.payment_type === 'EMIAmount' ? <EmiOrdinal label={paymentTypeLabel(r)} months={r.emi_months} /> : paymentTypeLabel(r)}
-                          </span>
-                        )}
-                        {/* Client review — one small badge per EMI month this payment cleared ("JUL" "AUG" "SEP");
-                            hover: each EMI's number and date ("2nd EMI Before - 05/08/2026"). */}
-                        {emiMonthBadges(r.emi_months).length > 1 && (
-                          <HoverTip text={emiMonthsTip(paymentTypeLabel(r), r.emi_months)}>
-                            <span tabIndex={0} className="inline-flex items-center gap-0.5" style={{ cursor: 'help' }}>
-                              {emiMonthBadges(r.emi_months).map((m) => (
-                                <span key={m} style={{ padding: '0 5px', borderRadius: 4, background: '#dbeafe', color: '#1d4ed8', fontSize: 10, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>{m}</span>
-                              ))}
+                          // Client review — no month badges here: hover the EMI badge for each EMI, its month and date.
+                          <HoverTip text={(r.emi_months?.length ?? 0) > 0 ? emiMonthsTip(paymentTypeLabel(r), r.emi_months) : ''}>
+                            <span tabIndex={(r.emi_months?.length ?? 0) > 0 ? 0 : undefined} className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}>
+                              {r.payment_type === 'EMIAmount' ? <EmiOrdinal label={paymentTypeLabel(r)} months={r.emi_months} /> : paymentTypeLabel(r)}
                             </span>
                           </HoverTip>
                         )}
