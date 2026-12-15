@@ -249,6 +249,8 @@ const openPicker = (e: React.SyntheticEvent<HTMLInputElement>) => {
 // the row) so it stays visually attached to the icon that opened it —
 // flips to the left when there isn't enough room on the right, and clamps
 // vertically so it never runs off the bottom of the screen.
+// Action column: three 26px buttons + two 8px gaps + 6px padding each side.
+const ACTION_COL_W = 108;
 const CUSTOMER_MENU_WIDTH = 186;
 const CUSTOMER_MENU_HEIGHT = 240; // up to 6 rows incl. borders/padding (V_23.0 added Cancel Booking)
 const computeCustomerMenuPos = (rect: DOMRect): { top: number; left: number } => {
@@ -1474,7 +1476,7 @@ const CustomerDetailsListPage: React.FC = () => {
                     checked={activePageRows.length > 0 && activePageRows.every((c) => selectedIds.has(c.id))} onChange={toggleSelectAllOnPage} />
                 </th>
                 )}
-                {['Action', 'Customer ID', 'Customer Name', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
+                {['Action', 'Cust ID', 'Customer Name', ...(showSplitAssign ? ['Assigned by Admin', 'Assigned by Head'] : ['Employee Name']), 'Contact Details', 'Company / Project', 'Building Details', 'Unit Type / Flat Total', 'Booking Date', 'Monthly EMI Amount', 'Monthly Installment Date'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
                       // V_24.0 fix — this column holds 3 separate controls
@@ -1488,9 +1490,12 @@ const CustomerDetailsListPage: React.FC = () => {
                       // never forcing it wider than its content on a
                       // large screen.
                       // Client review — as narrow as the three 26px icons allow, centred.
-                      ? { padding: '10px 4px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: 96, minWidth: 96 }
+                      // Client review — 3-dot, Payment History, Scheme in that order, evenly spaced, centred.
+                      ? { padding: '10px 6px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', width: ACTION_COL_W, minWidth: ACTION_COL_W }
+                      : h === 'Cust ID'
+                      ? { padding: '10px 8px', textAlign: 'center', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }
                       : { padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                    {h}
+                    {h === 'Cust ID' ? 'Cust\u00a0ID' : h}
                   </th>
                 ))}
               </tr>
@@ -1523,8 +1528,8 @@ const CustomerDetailsListPage: React.FC = () => {
                         disabled={c.status !== 'active'} title={c.status !== 'active' ? "Inactive customers can't be assigned" : undefined} />
                     </td>
                     )}
-                    <td style={{ padding: '10px 4px', width: 96, minWidth: 96, whiteSpace: 'nowrap' }}>
-                      <div className="flex items-center justify-center gap-1" ref={openMenuId === c.id ? menuRef : undefined}>
+                    <td style={{ padding: '10px 6px', width: ACTION_COL_W, minWidth: ACTION_COL_W, whiteSpace: 'nowrap', textAlign: 'center' }}>
+                      <div className="flex items-center justify-center" style={{ gap: 8 }} ref={openMenuId === c.id ? menuRef : undefined}>
                         <div style={{ position: 'relative' }}>
                           <button
                             type="button"
@@ -1549,15 +1554,15 @@ const CustomerDetailsListPage: React.FC = () => {
                             />
                           )}
                         </div>
-                        <button type="button" title="Show Scheme" className="master-icon-btn" style={{ width: 26, height: 26, minWidth: 26, padding: 0 }} onClick={() => navigate(`${paths.customerDetails}/scheme/${c.id}`)}>
-                          <MdCalendarMonth size={15} />
-                        </button>
                         <button type="button" title="Show Payment History" className="master-icon-btn" style={{ width: 26, height: 26, minWidth: 26, padding: 0 }} onClick={() => openPaymentHistory(c)}>
                           <MdHistory size={15} />
                         </button>
+                        <button type="button" title="Show Scheme" className="master-icon-btn" style={{ width: 26, height: 26, minWidth: 26, padding: 0 }} onClick={() => navigate(`${paths.customerDetails}/scheme/${c.id}`)}>
+                          <MdCalendarMonth size={15} />
+                        </button>
                       </div>
                     </td>
-                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', textAlign: 'center' }}>
                       {c.customer_code ? (
                         <button type="button" onClick={() => navigate(`${paths.customerDetails}/view/${c.id}`)}
                           style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontSize: 11.5, fontWeight: 600, color: 'var(--brand-ink)' }}>
