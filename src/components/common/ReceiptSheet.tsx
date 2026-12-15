@@ -18,9 +18,9 @@ import React from 'react';
 // has a black background that shows as a box on a white receipt).
 import logoUrl from '../../assets/images/favicon_logo.png';
 import { PaymentReceipt, ReceiptIssuer } from '../../types/index';
-import { numberToIndianWords, toLocalYmd } from '../../utils';
+import { numberToIndianWords, toLocalYmd, wingShort } from '../../utils';
 import { paymentForLabel } from '../../services/paymentService';
-import { emiMonthRange, emiPaymentType } from '../../utils/emiMonths';
+import { emiPaymentType } from '../../utils/emiMonths';
 
 export const RECEIPT_SHEET_WIDTH = 840;
 
@@ -87,12 +87,16 @@ const partDetailText = (it: GroupPartLike & { amount: number }): string => {
   const date = dmyShort((it.emi_months ?? []).find((m) => m.date)?.date ?? it.inst_date ?? null);
   return [partBaseLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' - ');
 };
-/** "A-Wing/401" — the wing is named "…Wing" once; no wing → just the flat. */
+/** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
-  const w = (wing || '').trim(), f = (flat || '').trim();
-  if (!w) return f;
-  const wt = /wing/i.test(w) ? w : `${w}-Wing`;
-  return f ? `${wt}/${f}` : wt;
+  const w = wingShort(wing);
+  const f = (flat || '').replace(/^\s*flat\s*(no\.?)?\s*/i, '').trim();
+  return w && f ? `${w}/${f}` : f || w;
+};
+const emiMonthList = (months: { date: string | null }[] | undefined): string | null => {
+  const seen: string[] = [];
+  for (const m of months ?? []) { const t = m.date ? monthYear(m.date) : ''; if (t && !seen.includes(t)) seen.push(t); }
+  return seen.length ? seen.join(' | ') : null;
 };
 
 export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'payment') {
@@ -116,8 +120,9 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
       : tx.payment_tag === 'Extra Pay' ? '' : partPaymentDate(isEmi ? data.emi_months : [], tx.inst_date),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
-    emiMonth: isGroup ? (emiMonthRange(group.flatMap((it) => it.emi_months ?? [])) || '')
-      : (isEmi && variant !== 'cancelled' && emiMonthRange(data.emi_months)) || monthYear(tx.inst_date),
+    // Client review — every EMI month cleared, "Jan 2027 | Feb 2027 | Mar 2027".
+    emiMonth: isGroup ? (emiMonthList(group.flatMap((it) => it.emi_months ?? [])) || '')
+      : (isEmi && variant !== 'cancelled' && emiMonthList(data.emi_months)) || monthYear(tx.inst_date),
     // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
     // with how many EMI months it cleared.
     paymentType: variant === 'cancelled' ? 'Refund'
@@ -250,7 +255,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
               </div>
             ))}
             {multi && (
-              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                 <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap' }}>PAYMENT DETAILS</span>
                 {f.paymentParts.map((text) => (
                   <span key={text} style={{ display: 'inline-block', padding: '1px 9px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',

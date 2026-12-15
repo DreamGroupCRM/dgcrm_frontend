@@ -15,7 +15,7 @@ import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
 import { BackdatedDot } from './BackdatedDot';
-import { PartsBadgeGrid } from './MultiPaymentParts';
+import { PartsBadgeGrid, OrdinalLabel, ordinalLabelText } from './MultiPaymentParts';
 import type { CustomerPaymentRecord } from '../../types';
 
 export interface PaymentHistoryRow {
@@ -111,7 +111,10 @@ const typeLabel = (r: PaymentHistoryRow): string => {
 // Client review — "EMI Before-3", "Booster After-1": the installment number
 // comes from the customer's schedule on the server (installment_no).
 const NUMBERED = new Set(['EMI Before', 'EMI After', 'Booster Before', 'Booster After']);
-const partName = (p: PaymentHistoryRow): string => `${typeLabel(p)}${NUMBERED.has(typeLabel(p)) && p.installment_no ? ` - ${p.installment_no}` : ''}`;
+// Client review — "2nd EMI Before" (suffix raised in the badge), the number from the schedule.
+const nosOf = (p: PaymentHistoryRow): number[] => (NUMBERED.has(typeLabel(p)) && p.installment_no ? [p.installment_no] : []);
+const partName = (p: PaymentHistoryRow): string => ordinalLabelText(typeLabel(p), nosOf(p));
+const PartNode: React.FC<{ p: PaymentHistoryRow }> = ({ p }) => <OrdinalLabel label={typeLabel(p)} nos={nosOf(p)} />;
 
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
@@ -153,10 +156,10 @@ const PaymentHistoryTable: React.FC<{
               <td style={{ padding: '8px 12px' }}>
                 {multi ? (
                   // Client review — one thin badge per payment ("Booking Amount - ₹2,00,000"), two per line.
-                  <PartsBadgeGrid parts={parts.map((p) => ({ label: partName(p), amount: p.amount }))} />
+                  <PartsBadgeGrid parts={parts.map((p) => ({ label: partName(p), node: <PartNode p={p} />, amount: p.amount }))} />
                 ) : (
                   <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
-                    {partName(r)}
+                    <PartNode p={r} />
                   </span>
                 )}
               </td>

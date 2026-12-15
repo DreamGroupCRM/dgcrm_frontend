@@ -9,7 +9,7 @@
 import React from 'react';
 import { HoverTip } from './HoverTip';
 
-export interface PaymentPart { label: string; amount: number; date?: string }
+export interface PaymentPart { label: string; amount: number; date?: string; /** Shown in the badge instead of label (e.g. with a raised "st"). */ node?: React.ReactNode }
 
 const rupee = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const MAX_SHOWN = 4; // 2 per line × 2 lines
@@ -28,7 +28,7 @@ export const PartsBadgeGrid: React.FC<{ parts: PaymentPart[] }> = ({ parts }) =>
       title={parts.map((p) => `${p.label} - ${rupee(p.amount)}`).join('\n')}>
       {shown.map((p, i) => (
         <span key={i} style={cellStyle}>
-          {p.label} - <span style={{ fontWeight: 800, marginLeft: 3, fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</span>
+          {p.node ?? p.label} - <span style={{ fontWeight: 800, marginLeft: 3, fontVariantNumeric: 'tabular-nums' }}>{rupee(p.amount)}</span>
         </span>
       ))}
       {rest.length > 0 && (
@@ -41,6 +41,33 @@ export const PartsBadgeGrid: React.FC<{ parts: PaymentPart[] }> = ({ parts }) =>
     </div>
   );
 };
+
+/** "st" / "nd" / "rd" / "th" for 1, 2, 3, 4 … (11th, 12th, 13th). */
+export const ordinalSuffix = (n: number): string => {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return 'th';
+  return ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+};
+/** Client review — "2nd" with the suffix raised: 2<sup>nd</sup>. */
+export const Ordinal: React.FC<{ n: number }> = ({ n }) => (
+  <>{n}<sup style={{ fontSize: '0.68em', marginLeft: 0.5, verticalAlign: 'super', lineHeight: 0 }}>{ordinalSuffix(n)}</sup></>
+);
+const emiNos = (months: { no?: number | null }[] | undefined): number[] =>
+  (months ?? []).map((m) => m.no).filter((n): n is number => typeof n === 'number' && n > 0);
+/** Client review — "2nd EMI Before" (or "2nd–4th EMI Before" for several months), as text for tooltips. */
+export const ordinalLabelText = (label: string, nos: number[]): string => {
+  if (!nos.length) return label;
+  const lo = Math.min(...nos), hi = Math.max(...nos);
+  return `${lo}${ordinalSuffix(lo)}${hi !== lo ? `–${hi}${ordinalSuffix(hi)}` : ''} ${label}`;
+};
+/** The same, for a badge: the suffixes raised. */
+export const OrdinalLabel: React.FC<{ label: string; nos: number[] }> = ({ label, nos }) => {
+  if (!nos.length) return <>{label}</>;
+  const lo = Math.min(...nos), hi = Math.max(...nos);
+  return <><Ordinal n={lo} />{hi !== lo && <>–<Ordinal n={hi} /></>}{'\u00a0'}{label}</>;
+};
+export const emiOrdinalText = (label: string, months: { no?: number | null }[] | undefined) => ordinalLabelText(label, emiNos(months));
+export const EmiOrdinal: React.FC<{ label: string; months: { no?: number | null }[] | undefined }> = ({ label, months }) => <OrdinalLabel label={label} nos={emiNos(months)} />;
 
 /** Client review — the EMI number(s) a payment cleared: "3", or "3–5" for several months. */
 export const emiNoText = (months: { no?: number | null }[] | undefined): string => {
