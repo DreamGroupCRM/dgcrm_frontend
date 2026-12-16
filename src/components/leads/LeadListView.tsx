@@ -30,6 +30,7 @@ import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
 import LeadPipelineBoard from './LeadPipelineBoard';
 import { fetchTodayWork, TodayWork, fetchMissedCalls, MissedCallLead } from '../../services/leadService';
 import LeadMissedCallsPanel from './LeadMissedCallsPanel';
+import AppDownloadButton from './AppDownloadButton';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 
@@ -316,6 +317,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdCallMissed size={17} /> Missed calls
             {missed.length > 0 && <span style={{ background: showMissed ? '#fff' : '#c2410c', color: showMissed ? '#c2410c' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{missed.length}</span>}
           </button>
+          <AppDownloadButton t={t} accent={accent} />
           <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
             <MdAdd size={18} /> Add Lead
           </button>
