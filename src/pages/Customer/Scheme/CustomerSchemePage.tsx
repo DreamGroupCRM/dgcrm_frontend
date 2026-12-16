@@ -29,7 +29,8 @@ import { CustomerSchemeData, CustomerSchemeSummaryRow } from '../../../types/ind
 import { exportPaymentSchedulePdf } from '../../Admin/CRM/Customer-Details/paymentPdfExport.lazy';
 import { useCustomerPortal } from '../CustomerPortalContext';
 import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../utils/scheduleCombine';
-import { schemeChangeNotes, notesByRow } from '../../../utils/schemeChanges';
+import { schemePeriods, periodOf } from '../../../utils/schemeChanges';
+import SchemeChangeSummary from '../../../components/common/SchemeChangeSummary';
 import { PageHead, Stat, STAT_GRADIENTS, STATUS_META, AwaitingNote, rupee, totalsFromDueGrid, BookingTotals } from '../CustomerPortalUi';
 
 
@@ -91,8 +92,16 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
     ...scheme.scheduleB.map((r, j) => ({ ...r, sr: scheme.scheduleA.length + r.sr, phase: 'B' as const, gi: scheme.scheduleA.length + j })),
   ].filter((r) => r.amount !== 0), [scheme]);
   const visibleCount = expanded ? all.length : Math.min(all.length, SCHEDULE_PREVIEW_ROWS);
-  // Client review — a scheme change: one short note in the row it starts from.
-  const notes = useMemo(() => notesByRow(all, schemeChangeNotes(scheme.versions)), [all, scheme.versions]);
+  // Client review — a scheme change: a red band where the new scheme starts (same as the office's Show Scheme).
+  const periods = useMemo(() => schemePeriods(scheme.versions), [scheme.versions]);
+  const bandAt = useMemo(() => {
+    const m = new Map<number, (typeof periods)[number]>();
+    for (const p of periods.slice(1)) {
+      const i = all.findIndex((r) => !!r.date && r.date.slice(0, 10) >= (p.from ?? ''));
+      if (i >= 0) m.set(i, p);
+    }
+    return m;
+  }, [all, periods]);
   const lastA = all.filter((r) => r.phase === 'A').length - 1;
 
   if (all.length === 0) return <div className="cp-empty">No installments scheduled.</div>;
@@ -117,16 +126,27 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
                     <td colSpan={5} className={`cp-tone-ink-${r.phase}`}>{r.phase === 'A' ? 'A) Before Possession' : 'B) After Possession'}</td>
                   </tr>
                 )}
-                <tr>
+                {bandAt.get(i) && (() => {
+                  const b = bandAt.get(i)!;
+                  return (
+                    <tr>
+                      <td colSpan={5} style={{ padding: 0 }}>
+                        <div style={{ background: 'rgba(220,38,38,0.08)', borderLeft: '4px solid #dc2626', padding: '8px 12px' }}>
+                          <div style={{ fontSize: 12, fontWeight: 800, color: '#dc2626' }}>
+                            Earlier scheme frozen above · New scheme{b.isCurrent ? ' (current)' : ''} from {formatDate(b.from ?? '')}
+                          </div>
+                          {b.changes && <div style={{ fontSize: 11, fontWeight: 600, color: '#dc2626', marginTop: 1 }}>{b.changes}</div>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })()}
+                <tr style={periods.length > 1 && !periodOf(periods, r.date)?.isCurrent ? { opacity: 0.85 } : undefined}>
                   <td style={strike}>{r.sr}</td>
                   <td className="cp-nowrap" style={strike}>{r.date ? formatDate(r.date) : '—'}</td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={strike}>{r.label}</span>
-                      {/* Client review — the scheme change, on the same line, in the middle, in red. */}
-                      {(notes.get(i) ?? []).length > 0 && (
-                        <span style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#dc2626' }}>{(notes.get(i) ?? []).join(' · ')}</span>
-                      )}
                     </div>
                   </td>
                   <td className="cp-num" style={{ fontWeight: 600 }}>
@@ -237,6 +257,9 @@ const CustomerSchemePage: React.FC = () => {
           theme={t} icon={<MdListAlt size={16} />} title="EMI Scheme" gradient="var(--brand-gradient)"
           open={openScheme} onToggle={() => setOpenScheme((v) => !v)}
         >
+          {/* Client review — after a scheme change: at booking, each change, the current scheme, EMIs paid at each amount. */}
+          <SchemeChangeSummary periods={schemePeriods(scheme.versions)} scheduleA={scheme.scheduleA} scheduleB={scheme.scheduleB} gridRows={gridRows}
+            textPrimary={t.textPrimary} textSecondary={t.textSecondary} border={t.surfaceBorder} />
           <SchemeSection heading="A) Before Possession" rows={scheme.summaryA} total={scheme.totalA} totalLabel="Total (A) — Before Possession" tone="A" />
           <SchemeSection heading="B) After Possession" rows={scheme.summaryB} total={scheme.totalB} totalLabel="Total (B) — After Possession" tone="B" />
           <TotalBand label="Grand Total (A + B)" value={scheme.grandTotal} tone="grand" />

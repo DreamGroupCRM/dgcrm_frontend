@@ -110,7 +110,8 @@ const partPaymentDate = (months: { date: string | null }[] | undefined, instDate
 const dmyShort = (iso: string | null | undefined): string => { const d = formatDMY(iso); return d ? `${d.slice(0, 6)}${d.slice(8)}` : ''; };
 const partDetailText = (it: GroupPartLike & { amount: number }): string => {
   const date = dmyShort((it.emi_months ?? []).find((m) => m.date)?.date ?? it.inst_date ?? null);
-  return [partLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' - ');
+  // Client review — "Booking Amount | ₹2,00,000 | 10/12/26", one badge per payment.
+  return [partLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' | ');
 };
 /** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
@@ -165,7 +166,7 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
     // Client review — the sum line shows only the total; a Multiple
-    // Payment's parts are lines under PAYMENT DETAILS ("Booking Amount - ₹2,00,000 - 15/12/26").
+    // Payment's parts are badges under PAYMENT DETAILS ("Booking Amount | ₹2,00,000 | 15/12/26").
     paymentParts: isGroup ? group.map(partDetailText) : [],
     total: amountText(total),
     inWords: total ? numberToIndianWords(total) : '',
@@ -209,7 +210,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
   // Client review — a Multiple Payment: PAYMENT TYPE and PAYMENT DATE give
-  // way to one PAYMENT DETAILS block under EMI MONTH, one line per payment.
+  // way to one PAYMENT DETAILS block under EMI MONTH, one badge per payment.
   const multi = f.paymentParts.length > 1;
   const emiMonthText = f.emiMonthBadges.length > 1 ? f.emiMonthBadges.join(' | ') : f.emiMonth;
   const infoRows: [string, string][] = multi
@@ -274,11 +275,12 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
               </div>
             ))}
             {multi && (
-              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', marginBottom: 2 }}>PAYMENT DETAILS</span>
+              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', marginBottom: 1 }}>PAYMENT DETAILS</span>
                 {f.paymentParts.map((text) => (
-                  // Client review — plain text, same font as the other values (no badge), left-aligned.
-                  <span key={text} style={{ display: 'block', color: INK, fontFamily: VALUE_FONT, fontSize: text.length > 40 ? 11 : 12, fontWeight: 700, lineHeight: '17px', whiteSpace: 'nowrap' }}>
+                  // Client review — one badge per payment, left-aligned, pipe-separated inside.
+                  <span key={text} style={{ display: 'inline-block', padding: '1px 9px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',
+                    color: '#1e3a8a', fontFamily: VALUE_FONT, fontSize: text.length > 40 ? 10.5 : 11.5, fontWeight: 700, lineHeight: '18px', whiteSpace: 'nowrap' }}>
                     {withOrdinals(text)}
                   </span>
                 ))}
