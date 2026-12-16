@@ -19,12 +19,12 @@ const cellStyle: React.CSSProperties = {
   background: '#2563eb', color: '#ffffff', fontSize: 10.5, fontWeight: 600, lineHeight: '18px', whiteSpace: 'nowrap', justifySelf: 'start',
 };
 
-export const PartsBadgeGrid: React.FC<{ parts: PaymentPart[] }> = ({ parts }) => {
+export const PartsBadgeGrid: React.FC<{ parts: PaymentPart[]; columns?: 1 | 2 }> = ({ parts, columns = 2 }) => {
   const overflow = parts.length > MAX_SHOWN;
   const shown = overflow ? parts.slice(0, MAX_SHOWN - 1) : parts;
   const rest = overflow ? parts.slice(MAX_SHOWN - 1) : [];
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: parts.length > 1 ? 'repeat(2, max-content)' : 'max-content', gap: 3 }}
+    <div style={{ display: 'grid', gridTemplateColumns: parts.length > 1 && columns === 2 ? 'repeat(2, max-content)' : 'max-content', gap: 3 }}
       title={parts.map((p) => `${p.label} - ${rupee(p.amount)}`).join('\n')}>
       {shown.map((p, i) => (
         <span key={i} style={cellStyle}>

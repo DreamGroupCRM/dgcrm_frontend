@@ -394,6 +394,7 @@ const mapTransactionToPaymentRecord = (t: BackendAmountTransaction): CustomerPay
   payment_group: (t as { payment_group?: string | null }).payment_group ?? null,
   installment_no: (t as { installment_no?: number | null }).installment_no ?? null,
   installment_nos: (t as { installment_nos?: number[] }).installment_nos ?? [],
+  installment_dates: (t as { installment_dates?: string[] }).installment_dates ?? [],
   account_label: (t as { account_label?: string | null }).account_label ?? null,
 });
 

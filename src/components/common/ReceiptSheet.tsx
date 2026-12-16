@@ -107,12 +107,8 @@ const withOrdinals = (text: string): React.ReactNode => {
 };
 const partPaymentDate = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string =>
   formatDMY((months ?? []).find((m) => m.date)?.date ?? instDate ?? null);
-const dmyShort = (iso: string | null | undefined): string => { const d = formatDMY(iso); return d ? `${d.slice(0, 6)}${d.slice(8)}` : ''; };
-const partDetailText = (it: GroupPartLike & { amount: number }): string => {
-  const date = dmyShort((it.emi_months ?? []).find((m) => m.date)?.date ?? it.inst_date ?? null);
-  // Client review — "Booking Amount | ₹2,00,000 | 10/12/26", one badge per payment.
-  return [partLabel(it), `₹${amountText(Number(it.amount))}`, date].filter(Boolean).join(' | ');
-};
+/** Client review — one part of a Multiple Payment after the sum: "₹2,00,000 - Booking Amount". */
+const partSumText = (it: GroupPartLike & { amount: number }): string => `₹${amountText(Number(it.amount))} - ${partLabel(it)}`;
 /** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
   const w = wingShort(wing);
@@ -165,9 +161,8 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     customerCode: customer.customer_code || '',
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
-    // Client review — the sum line shows only the total; a Multiple
-    // Payment's parts are badges under PAYMENT DETAILS ("Booking Amount | ₹2,00,000 | 15/12/26").
-    paymentParts: isGroup ? group.map(partDetailText) : [],
+    // Client review — a Multiple Payment's parts, shown in brackets after the sum.
+    paymentParts: isGroup ? group.map(partSumText) : [],
     total: amountText(total),
     inWords: total ? numberToIndianWords(total) : '',
     cashOrCheque: isCheque ? (tx.cheque_number || 'Cheque') : (mode || ''),
@@ -209,8 +204,8 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const cancelled = variant === 'cancelled';
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
-  // Client review — a Multiple Payment: PAYMENT TYPE and PAYMENT DATE give
-  // way to one PAYMENT DETAILS block under EMI MONTH, one badge per payment.
+  // Client review — a Multiple Payment: the box stops at EMI MONTH; its parts
+  // are listed after THE SUM OF RUPEES instead.
   const multi = f.paymentParts.length > 1;
   const emiMonthText = f.emiMonthBadges.length > 1 ? f.emiMonthBadges.join(' | ') : f.emiMonth;
   const infoRows: [string, string][] = multi
@@ -274,18 +269,6 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                 </div>
               </div>
             ))}
-            {multi && (
-              <div style={{ borderTop: `2px solid ${BLUE}`, padding: '5px 8px 7px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
-                <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', marginBottom: 1 }}>PAYMENT DETAILS</span>
-                {f.paymentParts.map((text) => (
-                  // Client review — one badge per payment, left-aligned, pipe-separated inside.
-                  <span key={text} style={{ display: 'inline-block', padding: '1px 9px', borderRadius: 5, border: '1px solid #c7d2fe', background: '#eef2ff',
-                    color: '#1e3a8a', fontFamily: VALUE_FONT, fontSize: text.length > 40 ? 10.5 : 11.5, fontWeight: 700, lineHeight: '18px', whiteSpace: 'nowrap' }}>
-                    {withOrdinals(text)}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
@@ -305,7 +288,17 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
           <Row>
             {/* V_29.0 (18 Nov) — one amount, written as "1,50,000/-" like the ₹ box. */}
             <Label>THE SUM OF RUPEES</Label>
-            <Blank value={f.sum ? `${f.sum}/-` : ''} />
+            {/* Client review — a Multiple Payment: the total, then each part in brackets
+                ("3,10,000/- (₹2,00,000 - Booking Amount, ₹1,00,000 - Remaining Booking Amount, ₹10,000 - 1st EMI Before)"). */}
+            {multi ? (
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <span style={{ display: 'block', padding: '0 6px 2px', color: INK, fontFamily: VALUE_FONT, fontWeight: 700, lineHeight: 1.3 }}>
+                  <span style={{ fontSize: 16 }}>{f.sum}/-</span>
+                  <span style={{ fontSize: f.paymentParts.join(', ').length > 90 ? 11 : 12.5, marginLeft: 8 }}>({withOrdinals(f.paymentParts.join(', '))})</span>
+                </span>
+                <span style={{ display: 'block', height: 2, background: BLUE }} />
+              </span>
+            ) : <Blank value={f.sum ? `${f.sum}/-` : ''} />}
           </Row>
           <Row>
             <Label>IN WORDS</Label>

@@ -15,7 +15,8 @@ import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
 import { BackdatedDot } from './BackdatedDot';
-import { PartsBadgeGrid, OrdinalLabel, ordinalLabelText } from './MultiPaymentParts';
+import { PartsBadgeGrid, OrdinalLabel, ordinalLabelText, ordinalSuffix } from './MultiPaymentParts';
+import { HoverTip } from './HoverTip';
 import type { CustomerPaymentRecord } from '../../types';
 
 export interface PaymentHistoryRow {
@@ -40,6 +41,8 @@ export interface PaymentHistoryRow {
   installment_no?: number | null;
   /** Client review — every EMI number an EMI payment cleared. */
   installment_nos?: number[];
+  /** Client review — every EMI date an EMI payment cleared. */
+  installment_dates?: string[];
   /** Client review — the account credited, masked ("HDFC - XXXX1234"). */
   account_label?: string | null;
 }
@@ -51,7 +54,7 @@ export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow
   is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
   delete_requested: p.delete_requested, payment_group: p.payment_group ?? null,
-  installment_no: p.installment_no ?? null, installment_nos: p.installment_nos ?? [], account_label: p.account_label ?? null,
+  installment_no: p.installment_no ?? null, installment_nos: p.installment_nos ?? [], installment_dates: p.installment_dates ?? [], account_label: p.account_label ?? null,
 });
 
 /**
@@ -125,14 +128,16 @@ const PaymentHistoryTable: React.FC<{
   renderActions: (row: PaymentHistoryRow) => React.ReactNode;
   emptyText?: string;
 }> = ({ t, isDark, rows, renderActions, emptyText = 'No payment history found.' }) => {
-  const td: React.CSSProperties = { padding: '9px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' };
+  // Client review — fits the popup (no horizontal scroll bar): tighter cells, long texts wrap.
+  const td: React.CSSProperties = { padding: '8px 8px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap' };
+  const wrap: React.CSSProperties = { ...td, whiteSpace: 'normal', overflowWrap: 'anywhere' };
   return (
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
-      <table className="master-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
+      <table className="master-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
           <tr className="master-table-header-gradient">
             {HEADERS.map((h) => (
-              <th key={h} style={{ padding: '9px 12px', textAlign: h === 'Status' ? 'center' : 'left', fontSize: 10.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>{h}</th>
+              <th key={h} style={{ padding: '9px 8px', textAlign: h === 'Status' ? 'center' : 'left', fontSize: 10.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -145,8 +150,8 @@ const PaymentHistoryTable: React.FC<{
             const instDates = parts.filter((p) => p.payment_tag !== 'Extra Pay' && p.inst_date).map((p) => p.inst_date as string).sort();
             return (
             <tr key={r.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
-              <td style={{ padding: '8px 12px' }}>{renderActions(r)}</td>
-              <td style={{ padding: '8px 12px', textAlign: 'center' }}>
+              <td style={{ padding: '8px 8px' }}>{renderActions(r)}</td>
+              <td style={{ padding: '8px 8px', textAlign: 'center' }}>
                 {/* Client review — same as Payment Received: green tick = Approved, red X = UnApproved, centred. */}
                 <span role="img" title={r.is_approved ? 'Approved' : 'UnApproved'} aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
                   style={{ display: 'inline-flex', justifyContent: 'center' }}>
@@ -155,17 +160,17 @@ const PaymentHistoryTable: React.FC<{
                 {r.delete_requested && <div><DeleteRequestedTag /></div>}
               </td>
               <td style={{ ...td, fontWeight: 600 }}>{r.receipt_number || '—'}</td>
-              <td style={{ padding: '8px 12px' }}>
+              <td style={{ padding: '8px 8px' }}>
                 {multi ? (
                   // Client review — one thin badge per payment ("Booking Amount - ₹2,00,000"), two per line.
-                  <PartsBadgeGrid parts={parts.map((p) => ({ label: partName(p), node: <PartNode p={p} />, amount: p.amount }))} />
+                  <PartsBadgeGrid columns={1} parts={parts.map((p) => ({ label: partName(p), node: <PartNode p={p} />, amount: p.amount }))} />
                 ) : (
                   <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                     <PartNode p={r} />
                   </span>
                 )}
               </td>
-              <td style={{ padding: '8px 12px' }}>
+              <td style={{ padding: '8px 8px' }}>
                 <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: isDark ? 'rgba(0,0,255,0.18)' : '#efebe9', color: 'var(--brand-ink)', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                   {r.mode || '—'}{r.mode === 'Cheque' && r.cheque_number ? ` · ${r.cheque_number}` : ''}
                 </span>
@@ -181,7 +186,20 @@ const PaymentHistoryTable: React.FC<{
                       <span key={p.id} title={partName(p)} style={{ lineHeight: '18px' }}>{p.payment_tag !== 'Extra Pay' && p.inst_date ? formatDate(p.inst_date) : '—'}</span>
                     ))}
                   </div>
-                ) : instDates.length === 0 ? '—' : formatDate(instDates[0])}
+                ) : instDates.length === 0 ? '—' : (
+                  <span className="inline-flex items-center gap-1">
+                    {formatDate(instDates[0])}
+                    {/* Client review — several EMIs in one payment: "+N", hover lists each EMI and its date (as on Payment Received). */}
+                    {(r.installment_dates?.length ?? 0) > 1 && (
+                      <HoverTip text={r.installment_dates!.map((d, k) => { const n = r.installment_nos?.[k]; return `${n ? `${n}${ordinalSuffix(n)} ` : ''}${typeLabel(r)} - ${formatDate(d)}`; }).join('\n')}>
+                        <span tabIndex={0} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 20, height: 20, padding: '0 5px', borderRadius: 999,
+                          background: isDark ? 'rgba(59,130,246,0.25)' : '#dbeafe', color: isDark ? '#bfdbfe' : '#1d4ed8', fontSize: 10.5, fontWeight: 800, cursor: 'help' }}>
+                          +{r.installment_dates!.length - 1}
+                        </span>
+                      </HoverTip>
+                    )}
+                  </span>
+                )}
               </td>
               <td style={{ ...td, color: t.textSecondary }}>
                 <div className="flex items-center gap-1.5">
@@ -189,8 +207,8 @@ const PaymentHistoryTable: React.FC<{
                   <BackdatedDot paymentDate={r.payment_date ?? null} createdAt={r.created_at ?? undefined} />
                 </div>
               </td>
-              <td style={td}>{r.company || '—'}</td>
-              <td style={{ ...td, color: r.account_label ? t.textPrimary : t.textSecondary }}>{r.account_label || '—'}</td>
+              <td style={{ ...wrap, minWidth: 90 }}>{r.company || '—'}</td>
+              <td style={{ ...wrap, minWidth: 90, color: r.account_label ? t.textPrimary : t.textSecondary }}>{r.account_label || '—'}</td>
             </tr>
             );
           })}

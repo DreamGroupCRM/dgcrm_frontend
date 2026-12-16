@@ -104,9 +104,11 @@ const paymentTypeLabel = (r: { payment_type: string; is_after_possession_emi: bo
 type GroupPart = { payment_type: string; payment_tag: string | null; is_after_possession_emi: boolean; amount: number; inst_date?: string | null; emi_months?: { date: string | null; applied: number; installment: number; completes: boolean; no?: number | null }[] };
 const partLabel = (p: GroupPart): string => (p.payment_tag === 'Extra Pay' ? 'Extra Pay' : paymentTypeLabel(p));
 /** Client review — "2nd EMI Before": the EMI's number in the schedule (from when payments started), suffix raised in the badge. */
+/** Client review — Payment Received table only: shorter names ("Booking", "Remaining Booking"). Everywhere else keeps the full names. */
+const tableLabel = (label: string): string => (label === 'Booking Amount' ? 'Booking' : label === 'Remaining Booking Amount' ? 'Remaining Booking' : label);
 const isEmiPart = (p: GroupPart): boolean => p.payment_type === 'EMIAmount' && p.payment_tag !== 'Extra Pay';
 const partBadgeLabel = (p: GroupPart): string => (isEmiPart(p) ? emiOrdinalText(partLabel(p), p.emi_months) : partLabel(p));
-const partBadgeNode = (p: GroupPart): React.ReactNode => (isEmiPart(p) ? <EmiOrdinal label={partLabel(p)} months={p.emi_months} /> : partLabel(p));
+const partBadgeNode = (p: GroupPart): React.ReactNode => (isEmiPart(p) ? <EmiOrdinal label={partLabel(p)} months={p.emi_months} /> : tableLabel(partLabel(p)));
 const MON_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthOf = (d: string | null): string => (d && /^\d{4}-\d{2}/.test(d) ? `${MON_NAMES[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : '');
 /** One tooltip line per EMI month: "2nd EMI Before - Aug 2026 - 05/08/2026". */
@@ -990,19 +992,6 @@ const PaymentReceivedPage: React.FC = () => {
               </button>
             )}
           </div>
-          {/* Client review — one-click date ranges (same as the Date Range filter). */}
-          <div className="pr-quick-range flex items-center gap-1 rounded-xl" role="group" aria-label="Quick date range" style={{ padding: 3, background: t.insetBg, border: `1px solid ${t.inputBorder}`, flexShrink: 0 }}>
-            {[['', 'All'], ['today', 'Today'], ['this_month', 'This Month'], ['last_month', 'Last Month']].map(([key, label]) => {
-              const active = draftDateRange === key && (key !== '' || (!appliedFilters.date_from && !appliedFilters.date_to));
-              return (
-                <button key={key || 'all'} type="button" aria-pressed={active} onClick={() => applyDateRangePreset(key)}
-                  style={{ padding: '5px 10px', borderRadius: 9, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: 'none',
-                    background: active ? 'var(--brand-gradient)' : 'transparent', color: active ? '#fff' : t.textPrimary }}>
-                  {label}
-                </button>
-              );
-            })}
-          </div>
           <div className="pr-approval-views flex items-center justify-center gap-2" style={{ flex: 1, minWidth: 'max-content' }}>
             {APPROVAL_VIEWS.map((v) => {
               const active = approvalView === v.key;
@@ -1134,8 +1123,10 @@ const PaymentReceivedPage: React.FC = () => {
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {loading ? (
+            <tbody style={{ opacity: loading && rows.length > 0 ? 0.55 : 1, transition: 'opacity 120ms' }}>
+              {/* Client review — a filter change keeps the current rows on screen (dimmed) until the
+                  new ones arrive, so the table never empties and the page does not jump. */}
+              {loading && rows.length === 0 ? (
                 <tr><td colSpan={13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>Loading payments...</td></tr>
               ) : rows.length === 0 ? (
                 <tr><td colSpan={13} style={{ padding: 28, textAlign: 'center', color: t.textSecondary }}>No payments found.</td></tr>
@@ -1253,7 +1244,7 @@ const PaymentReceivedPage: React.FC = () => {
                           // Client review — no month badges here: hover the EMI badge for each EMI, its month and date.
                           <HoverTip text={(r.emi_months?.length ?? 0) > 0 ? emiMonthsTip(paymentTypeLabel(r), r.emi_months) : ''}>
                             <span tabIndex={(r.emi_months?.length ?? 0) > 0 ? 0 : undefined} className="inline-flex items-center px-2 py-0.5 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap', cursor: (r.emi_months?.length ?? 0) > 0 ? 'help' : undefined }}>
-                              {r.payment_type === 'EMIAmount' ? <EmiOrdinal label={paymentTypeLabel(r)} months={r.emi_months} /> : paymentTypeLabel(r)}
+                              {r.payment_type === 'EMIAmount' ? <EmiOrdinal label={paymentTypeLabel(r)} months={r.emi_months} /> : tableLabel(paymentTypeLabel(r))}
                             </span>
                           </HoverTip>
                         )}
@@ -1326,7 +1317,7 @@ const PaymentReceivedPage: React.FC = () => {
             card width, always one line (see TotalsBar). ── */}
         {/* V_31.0 — the totals stay in view at the bottom of the screen
             while the list scrolls (sticky), not only after the last row. */}
-        {!loading && rows.length > 0 && (
+        {rows.length > 0 && (
           <div className="pr-totals-sticky">
           {categorySummaryError ? (
             <div style={{ padding: '10px 12px', background: TOTALS_ROW_BG, color: '#fff', fontSize: 13, fontWeight: 800 }}>
