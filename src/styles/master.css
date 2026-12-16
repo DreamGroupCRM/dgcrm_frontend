@@ -830,3 +830,7 @@ html.dark .cust-code-badge {
   color: #c7d2fe;
 }
 html.dark .cust-code-badge--link:hover { background: rgba(99, 102, 241, 0.28); }
+
+/* Client review — Payment History popup: scrolls without a visible scroll bar. */
+.history-popup-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.history-popup-scroll::-webkit-scrollbar { display: none; }

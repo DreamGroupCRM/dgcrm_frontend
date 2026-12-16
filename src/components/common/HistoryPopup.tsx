@@ -129,7 +129,8 @@ export const HistoryPopup: React.FC<{
   vars?: React.CSSProperties;
 }> = ({ t, title, onClose, loading, customer, property, extra, children, vars }) => createPortal(
   <div className="fixed inset-0 flex items-center justify-center p-4" style={{ ...vars, zIndex: 1300, background: 'rgba(0,0,0,0.45)' }} onClick={onClose}>
-    <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 1000, maxHeight: '88vh', overflowY: 'auto', borderRadius: 16 }}>
+    {/* Client review — no visible vertical scroll bar (a long history still scrolls with the wheel / touch). */}
+    <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} className="history-popup-scroll" style={{ width: '100%', maxWidth: 1000, maxHeight: '94vh', overflowY: 'auto', borderRadius: 16 }}>
       <HistoryCard t={t} title={title} onClose={onClose} loading={loading} customer={customer} property={property} extra={extra}>{children}</HistoryCard>
     </div>
   </div>,
