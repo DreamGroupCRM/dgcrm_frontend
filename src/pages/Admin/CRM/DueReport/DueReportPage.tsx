@@ -1439,23 +1439,27 @@ const DueReportPage: React.FC = () => {
             {/* V_31.0 — Single / Multiple: one Payment Type, or several in
                 one entry (one receipt); see the checklist under this row. */}
             <div className="due-report-mode">
-              <label style={fieldLabelStyle}>Payment Entry</label>
-              <div role="group" aria-label="Payment entry type" className="inline-flex" style={{ height: 24, marginTop: 6, padding: 2, gap: 1, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 7 }}>
-                {([['single', 'Single', MdCreditCard], ['multi', 'Multiple', MdGridView]] as const).map(([mode, label, Icon]) => {
+              {/* Client review — a small S / M switch (name in the tooltip),
+                  so the other fields get the room and their boxes stay in
+                  one line. */}
+              <label style={fieldLabelStyle} title="Payment Entry: Single or Multiple">Entry</label>
+              <div role="group" aria-label="Payment entry type" className="inline-flex"
+                style={{ height: 37, padding: 2, gap: 2, boxSizing: 'border-box', background: t.insetBg, border: `1px solid ${t.inputBorder}`, borderRadius: 10 }}>
+                {([['single', 'S', 'Single — one Payment Type', MdCreditCard], ['multi', 'M', 'Multiple — several Payment Types, one receipt', MdGridView]] as const).map(([mode, letter, name, Icon]) => {
                   const on = apMode === mode;
                   return (
-                    <button key={mode} type="button" aria-pressed={on} onClick={() => switchApMode(mode)}
-                      className="flex items-center gap-0.5"
-                      style={{ border: 'none', borderRadius: 5, padding: '0 5px', fontSize: 10, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                    <button key={mode} type="button" aria-pressed={on} aria-label={name} title={name} onClick={() => switchApMode(mode)}
+                      className="flex items-center justify-center"
+                      style={{ border: 'none', borderRadius: 7, width: 30, gap: 2, fontSize: 12, fontWeight: 800, cursor: 'pointer',
                         background: on ? t.surfaceBg : 'transparent', color: on ? '#4f46e5' : t.textSecondary, boxShadow: on ? '0 1px 2px rgba(16,32,48,0.18)' : 'none' }}>
-                      <Icon size={10} />{label}
+                      <Icon size={11} aria-hidden />{letter}
                     </button>
                   );
                 })}
               </div>
             </div>
             <div ref={setFieldRef('customer')} className="due-report-customer">
-              <label style={fieldLabelStyle}>Customer Name</label>
+              <label style={fieldLabelStyle} title="Customer Name">Customer Name</label>
               {/* Selecting a customer here also filters the table below to
                   that customer's own dues (see filteredDueRows) — Reset
                   clears both. */}
@@ -1472,7 +1476,7 @@ const DueReportPage: React.FC = () => {
                 (see .due-report-bwf in DueReport.css); the full text is
                 also in the tooltip. */}
             <div className="due-report-bwf">
-              <label style={fieldLabelStyle}>Building / Wing / Flat</label>
+              <label style={fieldLabelStyle} title="Building / Wing / Flat">Building / Wing / Flat</label>
               {(() => {
                 const buildingText = apSelectedCustomer ? [
                   apSelectedCustomer.building_name,
@@ -1489,7 +1493,7 @@ const DueReportPage: React.FC = () => {
             </div>
             {apMode === 'single' && (<>
             <div ref={setFieldRef('payment_for')}>
-              <label style={fieldLabelStyle}>Payment For</label>
+              <label style={fieldLabelStyle} title="Payment For">Payment For</label>
               <select value={apPaymentForKey} disabled={formLocked} onChange={(e) => handlePaymentForChange(e.target.value)} style={formLocked ? readOnlyInputStyle : fieldInputStyle(!!errorFor('payment_for'))}>
                 <option value="">-- Select --</option>
                 {paymentForOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
@@ -1527,7 +1531,7 @@ const DueReportPage: React.FC = () => {
                 hidden rather than shown blank/disabled. */}
             {!apSelectedPaymentFor?.isAdvance && (
               <div>
-                <label style={fieldLabelStyle}>Payment Date</label>
+                <label style={fieldLabelStyle} title="Payment Date">Payment Date</label>
                 {/* Read-only — auto-filled from the suggested default date
                     for the selected Payment For. Not employee-editable. */}
                 <DateInput t={t} readOnly value={apInstDate} style={readOnlyInputStyle} />
@@ -1542,7 +1546,7 @@ const DueReportPage: React.FC = () => {
                 is never allowed (max = the server's today; the backend
                 rejects it too). */}
             <div>
-              <label style={fieldLabelStyle}>Received Date</label>
+              <label style={fieldLabelStyle} title="Received Date">Received Date</label>
               {isAdmin ? (
                 <DateInput t={t} value={apPaymentDate} max={serverTodayYmd()} disabled={formLocked} onChange={(v) => setApPaymentDate(v)} style={formLocked ? readOnlyInputStyle : fieldInputStyle()} />
               ) : (
@@ -1552,7 +1556,7 @@ const DueReportPage: React.FC = () => {
               )}
             </div>
             <div ref={setFieldRef('mode_of_payment')} className="due-report-paymode">
-              <label style={fieldLabelStyle}>Mode of Payment</label>
+              <label style={fieldLabelStyle} title="Mode of Payment">Mode of Payment</label>
               <select value={apModeOfPayment} disabled={formLocked} onChange={(e) => setApModeOfPayment(e.target.value)} style={formLocked ? readOnlyInputStyle : fieldInputStyle(!!errorFor('mode_of_payment'))}>
                 <option value="">--Select--</option>
                 {MODE_OF_PAYMENT_OPTIONS.map((m) => <option key={m} value={m}>{m}</option>)}

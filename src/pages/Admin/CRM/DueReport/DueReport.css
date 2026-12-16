@@ -160,13 +160,20 @@
   .due-report-form-grid > .due-report-customer {
     flex-grow: 1.4;
   }
-  /* Client review (#19) — room for the "× EMIs" box beside the amount. */
+  /* The amount and its "2.5 EMIs · Dec 26 → Oct 26" line. */
   .due-report-form-grid > .due-report-amount {
-    flex-grow: 1.5;
+    flex-grow: 1.3;
   }
-  /* V_31.0 — Single / Multiple toggle: its own width. */
+  /* V_31.0 — Single / Multiple toggle (S / M): its own width. */
   .due-report-form-grid > .due-report-mode {
     flex: 0 0 auto;
+  }
+  /* Client review — every label stays on one line ("…" + the field's own
+     name when cut), so no field's box drops below the others. */
+  .due-report-form-grid > * > label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .due-report-form-grid > .due-report-bwf {
     flex: 0 0 auto;      /* never shrinks: the full text always shows */
