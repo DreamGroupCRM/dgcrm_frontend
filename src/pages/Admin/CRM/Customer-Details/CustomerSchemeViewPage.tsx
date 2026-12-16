@@ -11,13 +11,14 @@
 // customer's own info at the top. Nothing here is editable — it's a report.
 import React, { useEffect, useState } from 'react';
 import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../../utils/scheduleCombine';
-import { schemeChangeNotes, notesByRow } from '../../../../utils/schemeChanges';
+import { schemePeriods, periodOf, SchemePeriod } from '../../../../utils/schemeChanges';
+import SchemeHistoryPanel from './SchemeHistoryPanel';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
   MdArrowBack, MdCalculate, MdListAlt, MdPerson, MdApartment, MdPhone,
   MdEmail, MdChat, MdLocationOn, MdBadge, MdExpandMore, MdExpandLess,
-  MdTrendingUp, MdAccountBalanceWallet, MdHourglassEmpty, MdWarningAmber,
+  MdTrendingUp, MdAccountBalanceWallet, MdHourglassEmpty, MdWarningAmber, MdLock,
 } from 'react-icons/md';
 // V_26.0 — the portal's own summary tiles and totals (scoped .cp- styles).
 import { Stat, STAT_GRADIENTS, StatusChip, AwaitingNote, totalsFromDueGrid } from '../../../Customer/CustomerPortalUi';
@@ -133,7 +134,7 @@ const SummaryTable: React.FC<{ t: Theme; accent: string; heading: string; rows: 
 // (from generateCustomerSchedule) always stay the source of truth for what
 // renders, matching by array position rather than a second network shape.
 
-const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; marks?: Map<number, string[]> }> = ({ t, accent, section, rows, total, totalLabel, gridRows, marks }) => (
+const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; rows: CustomerScheduleRow[]; total: number; totalLabel: string; gridRows?: DueGridRow[]; periods?: SchemePeriod[]; bannerAt?: Map<number, SchemePeriod>; isDark?: boolean }> = ({ t, accent, section, rows, total, totalLabel, gridRows, periods, bannerAt, isDark }) => (
   <div className="mb-5">
     <div style={{ overflowX: 'auto', border: `1px solid ${t.surfaceBorder}`, borderRadius: 10 }}>
       <table className="csv-table csv-sched" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -155,10 +156,31 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
             const settled = !!gridRows?.[i]?.settled_via_extra_pay;
             const dueAmount = gridRows?.[i]?.due_amount;
             const partiallyCredited = !settled && typeof dueAmount === 'number' && dueAmount > 0 && dueAmount < r.amount;
+            // Client review — scheme history: each row carries its scheme (grey edge = frozen, green = current);
+            // a red band opens each new scheme where it starts.
+            const per = periods && periods.length > 1 ? periodOf(periods, r.date) : null;
+            const band = bannerAt?.get(i);
+            const prev = band ? periods?.[band.n - 2] : undefined;
+            const cols = gridRows ? 5 : 4;
             return (
               <React.Fragment key={r.sr}>
-              <tr style={{ borderTop: `1px solid ${t.divider}` }}>
-                <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textSecondary, textDecoration: settled ? 'line-through' : 'none' }}>{r.sr}</td>
+              {band && (
+                <tr>
+                  <td colSpan={cols} style={{ padding: 0, borderTop: `1px solid ${t.divider}` }}>
+                    <div className="flex items-start gap-2.5 px-3 py-2.5 flex-wrap" style={{ background: isDark ? 'rgba(220,38,38,0.12)' : '#fef2f2', borderLeft: '4px solid #dc2626' }}>
+                      <span className="flex items-center justify-center rounded-md flex-shrink-0" style={{ width: 24, height: 24, background: '#dc2626', color: '#fff' }}><MdLock size={14} /></span>
+                      <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: isDark ? '#f87171' : '#b91c1c' }}>
+                          Scheme {prev?.n ?? band.n - 1} frozen above · Scheme {band.n}{band.isCurrent ? ' (current)' : ''} applies from {formatDMY(band.from)}
+                        </div>
+                        {band.changes && <div style={{ fontSize: 11, fontWeight: 600, color: isDark ? '#fca5a5' : '#dc2626', marginTop: 1 }}>{band.changes}</div>}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              <tr style={{ borderTop: `1px solid ${t.divider}`, background: per && !per.isCurrent ? (isDark ? 'rgba(148,163,184,0.06)' : '#f8fafc') : undefined }}>
+                <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textSecondary, textDecoration: settled ? 'line-through' : 'none', borderLeft: per ? `3px solid ${per.isCurrent ? '#10b981' : '#94a3b8'}` : undefined }}>{r.sr}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary, whiteSpace: 'nowrap', textDecoration: settled ? 'line-through' : 'none' }}>{formatDMY(r.date)}</td>
                 <td style={{ padding: '7px 12px', fontSize: 11.5, color: t.textPrimary }}>
                   <div className="flex items-center gap-2">
@@ -168,9 +190,13 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
                         Settled via Extra Pay
                       </span>
                     )}
-                    {/* Client review — the scheme change, on the same line, in the middle of the row, in red. */}
-                    {(marks?.get(i) ?? []).length > 0 && (
-                      <span style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#dc2626' }}>{(marks?.get(i) ?? []).join(' · ')}</span>
+                    {per && (
+                      <span title={per.isCurrent ? 'Current scheme' : 'Frozen — an earlier scheme'} className="inline-flex items-center gap-0.5"
+                        style={{ marginLeft: 'auto', padding: '1px 7px', borderRadius: 999, fontSize: 9.5, fontWeight: 800, whiteSpace: 'nowrap',
+                          background: per.isCurrent ? (isDark ? 'rgba(16,185,129,0.18)' : '#dcfce7') : (isDark ? 'rgba(148,163,184,0.18)' : '#e2e8f0'),
+                          color: per.isCurrent ? (isDark ? '#6ee7b7' : '#047857') : (isDark ? '#cbd5e1' : '#475569') }}>
+                        {!per.isCurrent && <MdLock size={10} />}Scheme {per.n}
+                      </span>
                     )}
                   </div>
                 </td>
@@ -225,6 +251,8 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // exactly as before until the viewer chooses to collapse one.
   const [schemeExpanded, setSchemeExpanded] = useState(true);
   const [scheduleExpanded, setScheduleExpanded] = useState(true);
+  // Client review — EMI Scheme tab: 0 = the scheme in force, n = Scheme n as saved.
+  const [schemeTab, setSchemeTab] = useState(0);
   // Extra Pay-settled overlay is a non-critical enhancement on top of the
   // plain schedule above — fetched separately, never blocks the page's own
   // loading/error state, and silently stays null (no strikethrough shown)
@@ -304,7 +332,7 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // has rows (scheduleB is the later phase when it exists at all).
   // Client review — a scheme change shows as one short note inside the first
   // installment it applies to (see utils/schemeChanges.ts).
-  const changeNotes = schemeChangeNotes(data.versions);
+  const periods = schemePeriods(data.versions);
 
   const finalScheduleRow = data.scheduleB.length > 0
     ? data.scheduleB[data.scheduleB.length - 1]
@@ -406,6 +434,9 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
           onChangeScheme={paths.isAdmin && from !== 'cancelled' ? () => navigate(`${paths.customerDetails}/edit/${id}`) : undefined} />
       )}
 
+      {/* Client review — every scheme the customer has been on: frozen ones and the current one. */}
+      <SchemeHistoryPanel t={t} isDark={isDark} periods={periods} rows={[...data.scheduleA, ...data.scheduleB]} gridRows={gridRows} flatAmount={c.flat_amount} />
+
       {/* ── EMI Scheme summary — accordion, background now matches EMI
           Schedule's green (was its own blue). ──────────────────────── */}
       <SectionCard t={t} isDark={isDark}>
@@ -417,12 +448,58 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
         />
         {schemeExpanded && (
           <div className="p-5 sm:p-6">
-            <SummaryTable t={t} accent={accent} heading="A) Mode of Payment (Before Possession)" rows={data.summaryA} total={data.totalA} totalLabel="Total (A) (Before Possession)" />
-            <SummaryTable t={t} accent={accent} heading="B) After Possession" rows={data.summaryB} total={data.totalB} totalLabel="Total (B) (After Possession)" />
-            <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total Cost of Flat (A + B)</span>
-              <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>
-            </div>
+            {/* Client review — after a scheme change: one tab for the scheme in
+                force (frozen installments + current scheme together) and one
+                per scheme, each as it was saved. */}
+            {periods.length > 1 && (
+              <div className="flex items-center gap-2 flex-wrap mb-4">
+                {[{ key: 0, label: 'In force (all schemes)' }, ...periods.map((p) => ({ key: p.n, label: `Scheme ${p.n}${p.isCurrent ? ' · Current' : ' · Frozen'}` }))].map((tab) => {
+                  const on = schemeTab === tab.key;
+                  const p = periods.find((x) => x.n === tab.key);
+                  return (
+                    <button key={tab.key} type="button" onClick={() => setSchemeTab(tab.key)} className="inline-flex items-center gap-1 rounded-full"
+                      style={{ padding: '5px 12px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                        border: `1.5px solid ${on ? (p ? (p.isCurrent ? '#10b981' : '#64748b') : accent) : t.surfaceBorder}`,
+                        background: on ? (p ? (p.isCurrent ? '#10b981' : '#64748b') : accent) : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
+                      {p && !p.isCurrent && <MdLock size={12} />}{tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {(() => {
+              const p = periods.find((x) => x.n === schemeTab);
+              if (!p) return (<>
+                {periods.length > 1 && (
+                  <div className="rounded-xl px-4 py-2.5 mb-4" style={{ background: isDark ? 'rgba(220,38,38,0.1)' : '#fef2f2', border: `1px solid ${isDark ? 'rgba(248,113,113,0.3)' : '#fecaca'}`, fontSize: 11.5, fontWeight: 700, color: isDark ? '#f87171' : '#b91c1c' }}>
+                    This customer's scheme was changed {periods.length - 1} time{periods.length > 2 ? 's' : ''}. The lines below are the scheme in force: installments of Scheme {periods.slice(0, -1).map((x) => x.n).join(', ')} stay frozen as they were, and Scheme {periods[periods.length - 1].n} (current) applies from {formatDMY(periods[periods.length - 1].from)}.
+                  </div>
+                )}
+                <SummaryTable t={t} accent={accent} heading="A) Mode of Payment (Before Possession)" rows={data.summaryA} total={data.totalA} totalLabel="Total (A) (Before Possession)" />
+                <SummaryTable t={t} accent={accent} heading="B) After Possession" rows={data.summaryB} total={data.totalB} totalLabel="Total (B) (After Possession)" />
+                <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total Cost of Flat (A + B)</span>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(data.grandTotal)}</span>
+                </div>
+              </>);
+              const sch = p.version.schedule;
+              const nextP = periods.find((x) => x.n === p.n + 1);
+              return (<>
+                <div className="rounded-xl px-4 py-2.5 mb-4" style={p.isCurrent
+                  ? { background: isDark ? 'rgba(16,185,129,0.1)' : '#f0fdf4', border: '1px solid #86efac', fontSize: 11.5, fontWeight: 700, color: isDark ? '#6ee7b7' : '#047857' }
+                  : { background: isDark ? 'rgba(220,38,38,0.1)' : '#fef2f2', border: `1px solid ${isDark ? 'rgba(248,113,113,0.3)' : '#fecaca'}`, fontSize: 11.5, fontWeight: 700, color: isDark ? '#f87171' : '#b91c1c' }}>
+                  {p.isCurrent
+                    ? `Scheme ${p.n} — the current scheme, applies from ${formatDMY(p.from)}. As it was saved${p.changes ? ` (${p.changes})` : ''}.`
+                    : `Scheme ${p.n} — FROZEN. This was the plan ${p.from ? `from ${formatDMY(p.from)} ` : ''}until it was changed into Scheme ${nextP?.n ?? p.n + 1} from ${formatDMY(p.until)}${nextP?.changes ? ` (${nextP.changes})` : ''}. Shown as it was saved.`}
+                </div>
+                <SummaryTable t={t} accent={accent} heading="A) Mode of Payment (Before Possession)" rows={sch.summaryA} total={sch.totalA} totalLabel="Total (A) (Before Possession)" />
+                <SummaryTable t={t} accent={accent} heading="B) After Possession" rows={sch.summaryB} total={sch.totalB} totalLabel="Total (B) (After Possession)" />
+                <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary }}>Total of Scheme {p.n} (A + B)</span>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: accent }}>{formatINR(sch.grandTotal)}</span>
+                </div>
+              </>);
+            })()}
           </div>
         )}
       </SectionCard>
@@ -440,13 +517,20 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
             {/* V_31.0 — same-date EMI + Booster shown as one row (display only). */}
             {(() => {
               const combinedA = combineEmiBooster(data.scheduleA, { renumber: true });
-              // Each scheme change: a short note in the first installment it applies to.
-              const marksA = notesByRow(combinedA.rows, changeNotes);
-              const marksB = notesByRow(data.scheduleB, changeNotes.filter((n) => !combinedA.rows.some((r) => r.amount !== 0 && !!r.date && r.date.slice(0, 10) >= n.from)));
+              // Client review — a red band where each new scheme starts (the first installment dated on or after its start).
+              const bandsA = new Map<number, SchemePeriod>();
+              const bandsB = new Map<number, SchemePeriod>();
+              for (const p of periods.slice(1)) {
+                const at = (rs: CustomerScheduleRow[]) => rs.findIndex((r) => r.amount !== 0 && !!r.date && r.date.slice(0, 10) >= (p.from ?? ''));
+                const iA = at(combinedA.rows);
+                if (iA >= 0) { bandsA.set(iA, p); continue; }
+                const iB = at(data.scheduleB);
+                if (iB >= 0) bandsB.set(iB, p);
+              }
               return (<>
-                <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession" marks={marksA}
+                <ScheduleTable t={t} accent={accent} section="A" rows={combinedA.rows} total={data.totalA} totalLabel="(A) Total Before Possession" periods={periods} bannerAt={bandsA} isDark={isDark}
                   gridRows={gridRows ? combineAligned(gridRows.slice(0, data.scheduleA.length), combinedA.map, mergeGridRows) : undefined} />
-                <ScheduleTable t={t} accent={accent} section="B" rows={data.scheduleB} total={data.totalB} totalLabel="(B) Total After Possession" gridRows={gridRows?.slice(data.scheduleA.length)} marks={marksB} />
+                <ScheduleTable t={t} accent={accent} section="B" rows={data.scheduleB} total={data.totalB} totalLabel="(B) Total After Possession" gridRows={gridRows?.slice(data.scheduleA.length)} periods={periods} bannerAt={bandsB} isDark={isDark} />
               </>);
             })()}
             <div className="flex items-center justify-between rounded-xl px-4 py-3" style={{ background: isDark ? 'rgba(67,56,202,0.12)' : '#eef2ff' }}>

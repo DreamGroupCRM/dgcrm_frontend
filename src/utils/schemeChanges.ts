@@ -62,3 +62,51 @@ export function notesByRow(rows: { date: string | null; amount: number }[], note
   }
   return out;
 }
+
+// ── Client review — scheme history (Show Scheme page) ──────────────────
+// Each scheme the customer has been on, in order: the first ones are
+// FROZEN (their installments stay exactly as they were), the last one is
+// CURRENT. A scheme covers the installments dated from its own start up to
+// the next scheme's start (the 1st of the month after the change).
+
+export interface SchemePeriod {
+  /** 1-based, as shown: "Scheme 1", "Scheme 2" … */
+  n: number;
+  version: CustomerSchemeVersion;
+  /** yyyy-mm-dd this scheme applies from (null for the first: from the start). */
+  from: string | null;
+  /** yyyy-mm-dd the next scheme applies from (null for the current one). */
+  until: string | null;
+  isCurrent: boolean;
+  /** What changed from the scheme before ("EMI Before ₹10,000 → ₹8,000 · …"); '' for the first. */
+  changes: string;
+}
+
+export function schemePeriods(versions: CustomerSchemeVersion[] | undefined): SchemePeriod[] {
+  const all = [...(versions ?? [])].sort((a, b) => a.version_no - b.version_no);
+  // Several changes applying from the same day: the last one is the scheme.
+  const kept = all.filter((v) => !all.some((o) => o.effective_from === v.effective_from && o.version_no > v.version_no));
+  if (kept.length < 2) return [];
+  return kept.map((v, i) => {
+    const before = i > 0 ? (kept[i - 1].plan as Record<string, unknown>) : null;
+    const after = v.plan as Record<string, unknown>;
+    const changes = before ? ITEMS
+      .filter((it) => val(before, it.key) !== val(after, it.key))
+      .map((it) => `${it.label} ${(it.money ? inr : String)(val(before, it.key))} → ${(it.money ? inr : String)(val(after, it.key))}`)
+      .join(' · ') : '';
+    return {
+      n: i + 1, version: v, from: i === 0 ? null : v.effective_from,
+      until: i + 1 < kept.length ? kept[i + 1].effective_from : null,
+      isCurrent: i === kept.length - 1, changes,
+    };
+  });
+}
+
+/** Which scheme an installment dated `date` belongs to (the last one that had started by then). */
+export function periodOf(periods: SchemePeriod[], date: string | null | undefined): SchemePeriod | null {
+  if (!periods.length) return null;
+  const d = (date ?? '').slice(0, 10);
+  let hit = periods[0];
+  for (const p of periods) if (p.from && d && d >= p.from) hit = p;
+  return hit;
+}
