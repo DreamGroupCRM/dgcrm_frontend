@@ -25,7 +25,7 @@ import DateInput from '../common/DateInput';
 import { formatDate, showAlert } from '../../utils';
 import MasterIconButtons from '../../components/masters/MasterIconButtons';
 import SortableTh, { SortDir } from '../../components/masters/SortableTh';
-import LeadStatusBadge from './LeadStatusBadge';
+import LeadStageSelect from './LeadStageSelect';
 import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
 import LeadPipelineBoard from './LeadPipelineBoard';
 import { fetchTodayWork, TodayWork, fetchMissedCalls, MissedCallLead } from '../../services/leadService';
@@ -156,16 +156,19 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const fetchLeads = useCallback(async () => {
     setLoading(true);
     try {
+      const listFilters = {
+        search: debouncedSearch.trim() || undefined,
+        category: categoryFilter || undefined,
+        source: sourceFilter || undefined,
+        created_from: createdFrom || undefined,
+        created_to: createdTo || undefined,
+        status: statusFilter !== 'all' && statusFilter !== 'duplicate' && statusFilter !== 'no_recent_call' ? statusFilter
+          : statusFilter === 'all' && stage !== 'all' ? STAGES.find((s) => s.key === stage)!.statuses.join(',') : undefined,
+      };
       const [listRes, countsRes] = await Promise.all([
         fetchLeadList(page, limit, {
-          search: debouncedSearch.trim() || undefined,
-          category: categoryFilter || undefined,
+          ...listFilters,
           employee_id: isAdmin ? (employeeFilter || undefined) : undefined,
-          source: sourceFilter || undefined,
-          created_from: createdFrom || undefined,
-          created_to: createdTo || undefined,
-          status: statusFilter !== 'all' && statusFilter !== 'duplicate' && statusFilter !== 'no_recent_call' ? statusFilter
-            : statusFilter === 'all' && stage !== 'all' ? STAGES.find((s) => s.key === stage)!.statuses.join(',') : undefined,
           is_duplicate: statusFilter === 'duplicate' ? true : undefined,
           no_recent_call: statusFilter === 'no_recent_call' ? true : undefined,
           sort: sortKey,
@@ -174,7 +177,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         fetchLeadStatusCounts(),
       ]);
       // The summary is extra: if it fails the list still shows.
-      fetchLeadSummary(isAdmin ? (employeeFilter || undefined) : undefined).then(setSummary).catch(() => setSummary(null));
+      // V_31.0 (client review) — the side panel counts the leads the list shows.
+      fetchLeadSummary(isAdmin ? (employeeFilter || undefined) : undefined, listFilters).then(setSummary).catch(() => setSummary(null));
       if (listRes.success) {
         setAllLeads(listRes.rows ?? []);
         setTotal(listRes.total ?? 0);
@@ -449,13 +453,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                   background: t.insetBg, borderRight: `2px solid ${t.divider}`, boxShadow: '4px 0 8px rgba(0,0,0,0.06)',
                 }}>Action</th>
                 <SortableTh label="Name" active={sortKey === 'name'} dir={sortDir} onClick={() => toggleSort('name')} />
+                <SortableTh label="Stage" active={sortKey === 'status'} dir={sortDir} onClick={() => toggleSort('status')} />
                 <th className="master-table-th">Source</th>
                 <th className="master-table-th">Property interest</th>
                 <th className="master-table-th">Next step</th>
                 <SortableTh label="Temperature" active={sortKey === 'category'} dir={sortDir} onClick={() => toggleSort('category')} />
                 <SortableTh label="Budget" active={sortKey === 'budget'} dir={sortDir} onClick={() => toggleSort('budget')} />
                 <th className="master-table-th">Owner</th>
-                <SortableTh label="Status" active={sortKey === 'status'} dir={sortDir} onClick={() => toggleSort('status')} />
                 <SortableTh label="Created On" active={sortKey === 'created_at'} dir={sortDir} onClick={() => toggleSort('created_at')} />
               </tr>
             </thead>
@@ -505,6 +509,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         )}
                       </div>
                     </td>
+                    <td><LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={() => { void fetchLeads(); void loadToday(); }} /></td>
                     <td>
                       {l.source ? (
                         <span className="inline-flex items-center gap-1.5" style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>
@@ -530,7 +535,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     <td style={{ textTransform: 'capitalize' }}>{l.category || '—'}</td>
                     <td>{l.budget != null ? `₹${Number(l.budget).toLocaleString('en-IN')}` : '—'}</td>
                     <td>{l.assigned_to || '—'}</td>
-                    <td><LeadStatusBadge status={l.status} isDark={isDark} /></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{formatDate(l.created_at)}</td>
                   </tr>
                 ))
@@ -615,7 +619,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         )}
         <button type="button" onClick={() => { setStage('all'); setStatusFilter('duplicate'); }} title="Possible duplicate leads"
           className="flex items-center gap-2 rounded-lg" style={{ border: 'none', cursor: 'pointer', padding: '7px 10px', fontSize: 12, fontWeight: 600, textAlign: 'left', background: t.insetBg, color: t.textPrimary }}>
-          <MdContentCopy size={13} /> {duplicateCount} · Possible duplicates
+          <MdContentCopy size={13} /> {summary?.duplicates ?? duplicateCount} · Possible duplicates
         </button>
       </aside>
       </div>

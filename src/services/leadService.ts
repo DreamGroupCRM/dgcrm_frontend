@@ -42,6 +42,19 @@ export const fetchLeadList = async (
   return res.data as LeadListResponse;
 };
 
+/** V_31.0 (client review) — the Leads list's stage dropdown (POST /leads/:id/stage). */
+export interface LeadStageChange {
+  stage: 'new' | 'follow_up' | 'site_visit' | 'visited' | 'booked' | 'not_booked' | 'not_interested';
+  at?: number | null;
+  reason?: 'budget' | 'location' | 'already_bought' | 'just_enquiry' | 'possession' | 'other';
+  note?: string | null;
+  undo?: boolean;
+}
+export const changeLeadStage = async (id: string | number, body: LeadStageChange): Promise<{ task_id: number | null }> => {
+  const res = await axiosInstance.post(`/leads/${id}/stage`, body);
+  return res.data;
+};
+
 /** V_31.0 (client review) — a lead with missed calls not returned yet. */
 export interface MissedCallLead {
   lead_id: number; name: string; status: string | null; category: string | null; mobile_number: string | null;
@@ -86,8 +99,15 @@ export interface LeadSummary {
   sources: { source: string; count: number }[];
   no_recent_call: number; duplicates: number;
 }
-export const fetchLeadSummary = async (employee_id?: string): Promise<LeadSummary | null> => {
-  const res = await axiosInstance.get('/leads/summary', { params: employee_id ? { employee_id } : {} });
+/** V_31.0 — with the list's filters, the side panel counts the leads the list shows. */
+export const fetchLeadSummary = async (
+  employee_id?: string,
+  filters: { search?: string; category?: string; source?: string; status?: string; created_from?: string; created_to?: string } = {},
+): Promise<LeadSummary | null> => {
+  const params: Record<string, string> = {};
+  if (employee_id) params.employee_id = employee_id;
+  for (const [k, v] of Object.entries(filters)) if (v) params[k] = v;
+  const res = await axiosInstance.get('/leads/summary', { params });
   return res.data?.success ? (res.data.data as LeadSummary) : null;
 };
 
