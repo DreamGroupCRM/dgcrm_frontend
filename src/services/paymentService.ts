@@ -591,6 +591,18 @@ export const fetchDefaultAmount = async (customerId: string | number, paymentFor
   return res.data.data;
 };
 
+// V_31.0 (client review) — what a new EMI payment of `amount` would pay:
+// this month's EMI first, then older unpaid EMIs going back, then later
+// months (the server's own rule). `emis` = how many EMIs that is (2.5).
+export interface EmiPreviewMonth { date: string | null; amount: number; installment: number; completes: boolean }
+export interface EmiPreview { after_possession: boolean; installment: number; emis: number; months: EmiPreviewMonth[]; unplaced: number }
+export const fetchEmiPreview = async (customerId: string | number, amount: number, received?: string, signal?: AbortSignal): Promise<EmiPreview> => {
+  const res = await axiosInstance.get<{ success: boolean; data: EmiPreview }>(`/payments/customer/${customerId}/emi-preview`, {
+    params: { amount, ...(received ? { received } : {}) }, signal,
+  });
+  return res.data.data;
+};
+
 // Grouped export — same convenience pattern as buildingService / departmentService / customerDetailsService
 export const paymentService = {
   collect          : collectPayment,

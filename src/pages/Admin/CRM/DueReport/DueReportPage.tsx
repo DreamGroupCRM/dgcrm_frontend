@@ -30,7 +30,7 @@ import { useAccessProfile } from '../../../../hooks/useAccessProfile';
 import { ValidationErrorSummary } from '../../../../components/common/ValidationErrorSummary';
 import StatCard from '../../../../components/masters/StatCard';
 import {
-  fetchDueListDetailed, collectPayment, fetchDefaultAmount, DueListDetailRow, AssigneeRef,
+  fetchDueListDetailed, collectPayment, fetchDefaultAmount, fetchEmiPreview, EmiPreview, DueListDetailRow, AssigneeRef,
   fetchCustomerDueGrid, collectMultiPayment, MultiPaymentType,
 } from '../../../../services/paymentService';
 import { fetchAllCustomerDetails } from '../../../../services/customerDetailsService';
@@ -222,6 +222,24 @@ const StatusPillSelect: React.FC<{
 };
 
 const rupee = (n: number): string => `₹${n.toLocaleString('en-IN')}`;
+// V_31.0 (client review) — the EMI preview under the Amount: "2.5 EMIs",
+// "Dec 26, Nov 26, Oct 26 (part)", and the full split in its tooltip.
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthShort = (ymd: string | null): string => {
+  const m = ymd ? /^(\d{4})-(\d{2})/.exec(ymd) : null;
+  return m ? `${MONTHS_SHORT[Number(m[2]) - 1]} ${m[1].slice(2)}` : '—';
+};
+const emiCountText = (n: number): string => `${Number.isInteger(n) ? n : n.toFixed(2).replace(/0$/, '')} EMI${n === 1 ? '' : 's'}`;
+// The months, short: "Dec 26" or "Dec 26 → Oct 26" (first → last paid).
+const emiMonthsText = (p: EmiPreview): string => {
+  const first = monthShort(p.months[0]?.date ?? null);
+  const last = monthShort(p.months[p.months.length - 1]?.date ?? null);
+  return p.months.length > 1 ? `${first} → ${last}` : first;
+};
+const emiPreviewTitle = (p: EmiPreview): string => [
+  `This amount covers ${emiCountText(p.emis)} — this month's EMI first, then older dues (newest first):`,
+  ...p.months.map((m) => `${monthShort(m.date)}: ${rupee(m.amount)} of ${rupee(m.installment)}${m.completes ? '' : ' (part)'}`),
+].join('\n');
 
 const formatAmountDisplay = (v: string): string => {
   if (!v) return '';
@@ -1098,17 +1116,13 @@ const DueReportPage: React.FC = () => {
   // (what is left of it on the scheme), so an over-amount is caught while
   // typing, not only by the server on Submit. extra_pay = everything left.
   const [apMaxByKey, setApMaxByKey] = useState<Record<string, number> | null>(null);
-  // Client review (#19) — EMI Before/After: "₹10,000 × 3" pays three EMIs in
-  // one entry. Months fill the Amount from the oldest unpaid EMI onwards
-  // (the same order the server already settles EMIs in), each at what is
-  // still owed on it. Typing an amount clears it.
-  const [apEmiMonths, setApEmiMonths] = useState('');
-  // What is still owed on each EMI, oldest first, from the customer's own
-  // schedule (the scheme in force, so a scheme change prices later months
-  // at the new EMI) — filled from the same due grid as the max above.
-  const [apEmiDue, setApEmiDue] = useState<Record<'emi_before' | 'emi_after', number[]>>({ emi_before: [], emi_after: [] });
+  // V_31.0 (client review) — no "number of EMIs" to type: the employee
+  // enters the amount, and the server says which months it pays (this
+  // month's EMI first, then older dues going back) and how many EMIs that
+  // is, e.g. 2.5. Fetched as the amount / Received Date change.
+  const [apEmiPreview, setApEmiPreview] = useState<EmiPreview | null>(null);
   useEffect(() => {
-    if (!apCustomerId) { setApOutstandingKeys(null); setApMaxByKey(null); setApEmiDue({ emi_before: [], emi_after: [] }); return; }
+    if (!apCustomerId) { setApOutstandingKeys(null); setApMaxByKey(null); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -1116,7 +1130,6 @@ const DueReportPage: React.FC = () => {
         if (cancelled) return;
         const owing = new Set<string>();
         const maxBy: Record<string, number> = {};
-        const emiDue: Record<'emi_before' | 'emi_after', number[]> = { emi_before: [], emi_after: [] };
         let afterPossession = false;
         for (const row of grid.rows) {
           const key = row.payment_for === 'EMIAmount' ? (afterPossession ? 'emi_after' : 'emi_before')
@@ -1126,14 +1139,12 @@ const DueReportPage: React.FC = () => {
             : row.payment_for === 'AnnualAmount' ? 'booster_before'
             : row.payment_for === 'AnnualAmount1' ? 'booster_after' : null;
           if (key && row.due_amount > 0) owing.add(key);
-          if ((key === 'emi_before' || key === 'emi_after') && row.due_amount > 0) emiDue[key].push(row.due_amount);
           if (key) maxBy[key] = (maxBy[key] ?? 0) + Math.max(0, row.due_amount);
           maxBy.extra_pay = (maxBy.extra_pay ?? 0) + Math.max(0, row.due_amount);
           if (row.payment_for === 'PossessionAmount') afterPossession = true;
         }
         setApOutstandingKeys(owing);
         setApMaxByKey(maxBy);
-        setApEmiDue(emiDue);
         // Switching customer can make the selected type complete: clear it.
         setApPaymentForKey((current) => {
           const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === current);
@@ -1152,7 +1163,6 @@ const DueReportPage: React.FC = () => {
   const handlePaymentForChange = async (key: string) => {
     setApPaymentForKey(key);
     setApAmount('');
-    setApEmiMonths('');
     const opt = PAYMENT_FOR_UI_OPTIONS.find((o) => o.key === key);
     // V_23.0 item 8.8 — clear the date for EVERY change of Payment For, not
     // only when switching to Extra Pay (which has no installment date at
@@ -1182,7 +1192,6 @@ const DueReportPage: React.FC = () => {
     setApPaymentDate('');
     setApPaymentForKey('');
     setApAmount('');
-    setApEmiMonths('');
     setApModeOfPayment('');
     setApChequeNumber('');
     setMultiAmounts({});
@@ -1215,16 +1224,23 @@ const DueReportPage: React.FC = () => {
   // Client review — an amount above the most allowed can't be typed at all.
   const clampToMax = (key: string, digits: string): string => { const m = maxFor(key); return m != null && digits !== '' && Number(digits) > m ? String(Math.floor(m)) : digits; };
   const isEmiKey = apPaymentForKey === 'emi_before' || apPaymentForKey === 'emi_after';
-  const apEmiOwed = isEmiKey ? apEmiDue[apPaymentForKey as 'emi_before' | 'emi_after'] : [];
-  // Shown in the box's tooltip: the EMI of the next untouched month.
-  const emiPerMonth = apEmiOwed.length ? apEmiOwed[apEmiOwed.length > 1 ? 1 : 0] : 0;
-  const amountForMonths = (n: number): number => apEmiOwed.slice(0, n).reduce((sum, a) => sum + a, 0);
-  const handleEmiMonthsChange = (raw: string) => {
-    const digits = raw.replace(/[^\d]/g, '').slice(0, 3);
-    setApEmiMonths(digits);
-    const n = Number(digits);
-    if (n > 0 && emiPerMonth > 0) setApAmount(clampToMax(apPaymentForKey, String(amountForMonths(n))));
-  };
+  useEffect(() => {
+    const amount = Number(apAmount);
+    if (apMode !== 'single' || !isEmiKey || !apCustomerId || !(amount > 0)) { setApEmiPreview(null); return; }
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const preview = await fetchEmiPreview(apCustomerId, amount, apPaymentDate || undefined, ctrl.signal);
+        setApEmiPreview(preview);
+        // The Payment Date shown is the first month this payment pays —
+        // the same date the server saves on it.
+        if (preview.months[0]?.date) setApInstDate(preview.months[0].date);
+      } catch {
+        if (!ctrl.signal.aborted) setApEmiPreview(null);
+      }
+    }, 300);
+    return () => { ctrl.abort(); window.clearTimeout(timer); };
+  }, [apMode, isEmiKey, apCustomerId, apAmount, apPaymentDate]);
   const validationChecks = useMemo(() => [
     { field: 'customer', message: 'Please select a customer.', failed: () => !apCustomerId },
     ...(apMode === 'single' ? [
@@ -1493,22 +1509,14 @@ const DueReportPage: React.FC = () => {
               </label>
               <div className="flex items-center" style={{ gap: 4 }}>
               <input type="text" inputMode="numeric" disabled={formLocked || !apSelectedPaymentFor} value={formatAmountDisplay(apAmount)}
-                onChange={(e) => { setApEmiMonths(''); setApAmount(clampToMax(apPaymentForKey, e.target.value.replace(/[^\d]/g, ''))); }}
+                onChange={(e) => setApAmount(clampToMax(apPaymentForKey, e.target.value.replace(/[^\d]/g, '')))}
                 placeholder={apSelectedPaymentFor ? 'Enter amount' : 'Select Payment For'}
                 style={{ ...(formLocked || !apSelectedPaymentFor ? readOnlyInputStyle : fieldInputStyle(!!errorFor('amount'))), minWidth: 0, flex: 1 }} />
-              {isEmiKey && !formLocked && emiPerMonth > 0 && (
-                <label className="flex items-center" title={`Number of EMIs (${rupee(emiPerMonth)} each), oldest unpaid EMI first`}
-                  style={{ gap: 2, flexShrink: 0, fontSize: 11, fontWeight: 700, color: t.textSecondary }}>
-                  ×
-                  <input type="text" inputMode="numeric" aria-label="Number of EMIs" value={apEmiMonths} placeholder="1"
-                    onChange={(e) => handleEmiMonthsChange(e.target.value)}
-                    style={{ ...fieldInputStyle(), width: 38, padding: '0 4px', textAlign: 'center' }} />
-                </label>
-              )}
               </div>
-              {isEmiKey && Number(apEmiMonths) > 0 && (
-                <p style={{ color: t.textSecondary, fontSize: 11, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {apEmiMonths} EMI{Number(apEmiMonths) > 1 ? 's' : ''} · oldest first
+              {isEmiKey && apEmiPreview && apEmiPreview.months.length > 0 && (
+                <p title={emiPreviewTitle(apEmiPreview)}
+                  style={{ color: t.textSecondary, fontSize: 11, marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <b style={{ color: t.textPrimary }}>{emiCountText(apEmiPreview.emis)}</b> · {emiMonthsText(apEmiPreview)}
                 </p>
               )}
               {errorFor('amount') && <p style={{ color: '#ef4444', fontSize: 11.5, marginTop: 4 }}>{errorFor('amount')}</p>}
