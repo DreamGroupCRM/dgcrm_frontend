@@ -42,6 +42,20 @@ export const fetchLeadList = async (
   return res.data as LeadListResponse;
 };
 
+/** V_31.0 (client review) — a lead with missed calls not returned yet. */
+export interface MissedCallLead {
+  lead_id: number; name: string; status: string | null; category: string | null; mobile_number: string | null;
+  missed_calls: number; last_missed_at: string | null;
+  /** Reached the CRM 15+ minutes after the call: the phone app was closed or offline then. */
+  synced_late: boolean;
+  assigned_to: string | null;
+}
+/** GET /api/leads/missed-calls — same scope as the list. */
+export const fetchMissedCalls = async (employee_id?: string): Promise<MissedCallLead[]> => {
+  const res = await axiosInstance.get('/leads/missed-calls', { params: employee_id ? { employee_id } : {} });
+  return res.data?.success ? (res.data.data as MissedCallLead[]) : [];
+};
+
 /** V_31.0 — "Today's work" on the Leads page. */
 export interface TodayWork {
   follow_ups: { id: number; name: string; category: string | null; status: string | null; next_call_at: string; project: string | null; assigned_to: string | null }[];

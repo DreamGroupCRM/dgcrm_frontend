@@ -1356,6 +1356,8 @@ export interface Lead {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** V_31.0 — missed calls from this lead since its last connected call. */
+  missed_calls?: number;
 }
 
 export interface LeadListFilters {

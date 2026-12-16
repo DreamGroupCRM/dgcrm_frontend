@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
   MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled, MdMergeType,
-  MdToday, MdViewList, MdViewKanban,
+  MdToday, MdViewList, MdViewKanban, MdCallMissed,
 } from 'react-icons/md';
 
 import { useAppDispatch } from '../../hooks';
@@ -28,7 +28,8 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStatusBadge from './LeadStatusBadge';
 import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
 import LeadPipelineBoard from './LeadPipelineBoard';
-import { fetchTodayWork, TodayWork } from '../../services/leadService';
+import { fetchTodayWork, TodayWork, fetchMissedCalls, MissedCallLead } from '../../services/leadService';
+import LeadMissedCallsPanel from './LeadMissedCallsPanel';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 
@@ -140,6 +141,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     try { setToday(await fetchTodayWork(isAdmin ? (employeeFilter || undefined) : undefined)); } catch { setToday(null); } finally { setTodayLoading(false); }
   }, [isAdmin, employeeFilter]);
   useEffect(() => { void loadToday(); }, [loadToday]);
+  // V_31.0 (client review) — missed calls not returned yet.
+  const [showMissed, setShowMissed] = useState(false);
+  const [missed, setMissed] = useState<MissedCallLead[]>([]);
+  const [missedLoading, setMissedLoading] = useState(false);
+  const loadMissed = useCallback(async () => {
+    setMissedLoading(true);
+    try { setMissed(await fetchMissedCalls(isAdmin ? (employeeFilter || undefined) : undefined)); } catch { setMissed([]); } finally { setMissedLoading(false); }
+  }, [isAdmin, employeeFilter]);
+  useEffect(() => { void loadMissed(); }, [loadMissed]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchLeads = useCallback(async () => {
@@ -300,6 +310,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdToday size={17} /> Today's work
             {todayCount(today) > 0 && <span style={{ background: '#DC2626', color: '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{todayCount(today)}</span>}
           </button>
+          <button type="button" onClick={() => setShowMissed((v) => !v)} aria-pressed={showMissed} className="master-btn-primary"
+            title="Leads with missed calls not returned yet"
+            style={showMissed ? { background: '#c2410c', border: '1px solid #c2410c' } : { background: t.surfaceBg, color: '#c2410c', border: '1px solid #c2410c' }}>
+            <MdCallMissed size={17} /> Missed calls
+            {missed.length > 0 && <span style={{ background: showMissed ? '#fff' : '#c2410c', color: showMissed ? '#c2410c' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{missed.length}</span>}
+          </button>
           <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
             <MdAdd size={18} /> Add Lead
           </button>
@@ -319,7 +335,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdDownload size={18} />
           </button>
           )}
-          <button type="button" onClick={fetchLeads} title="Refresh" className="master-btn-icon"
+          <button type="button" onClick={() => { void fetchLeads(); void loadMissed(); void loadToday(); }} title="Refresh" className="master-btn-icon"
             style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
             <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -327,6 +343,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       </div>
 
       {/* V_31.0 (client review) — the count cards and "Lead journey" are gone: the stage tabs carry the counts. */}
+      {showMissed && <LeadMissedCallsPanel t={t} rows={missed} loading={missedLoading} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />}
       {showToday && <LeadTodayPanel t={t} accent={accent} work={today} loading={todayLoading} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />}
 
       {/* ── Stage tabs + filters ─────────────────────────────────────────── */}
@@ -472,6 +489,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         {l.is_duplicate && (
                           <span title="Possible duplicate lead" style={{ color: duplicateIcon, display: 'inline-flex' }}>
                             <MdContentCopy size={13} />
+                          </span>
+                        )}
+                        {(l.missed_calls ?? 0) > 0 && (
+                          <span title="Missed calls not returned yet" style={{ background: '#fff7ed', color: '#9a3412', borderRadius: 999, padding: '0 7px', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                            Missed {l.missed_calls}×
                           </span>
                         )}
                         {l.no_recent_call && (
