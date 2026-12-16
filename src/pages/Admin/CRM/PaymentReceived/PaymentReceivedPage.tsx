@@ -1108,7 +1108,7 @@ const PaymentReceivedPage: React.FC = () => {
           <table className="pr-table pr-compact master-table fit-table" style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr className="master-table-header-gradient" style={{ background: t.tableHeaderBg }}>
-                {['Action', 'Status', 'Receipt No.', 'Customer Name', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
+                {['Action', 'Status', 'Receipt No.', 'Customer Details', 'Building Details', 'Payment Type', 'Payment Method', 'Amount', 'Payment Date', 'Received Date', 'Company', 'Bank Account', 'Received By'].map((h) => (
                   <th key={h}
                     style={h === 'Action'
                       ? { padding: '8px 4px', textAlign: 'center', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', width: 44, minWidth: 44, maxWidth: 44 }
