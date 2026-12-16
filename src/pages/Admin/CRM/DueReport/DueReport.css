@@ -175,7 +175,6 @@
   }
   .due-report-form-grid > .due-report-form-actions {
     flex: 0 0 auto;
-    align-self: flex-end;
   }
   .due-report-form-grid > .due-report-form-actions button:not(.due-report-clear-btn) {
     padding-left: 16px !important;
@@ -245,4 +244,17 @@
   .due-report-form-grid > .due-report-form-actions { display: flex !important; align-items: center; gap: 10px; }
   .due-report-form-grid > .due-report-form-actions > button:not(.due-report-clear-btn) { flex: 1 1 auto; height: 42px; }
   .due-report-form-grid > .due-report-form-actions > .due-report-clear-btn { flex: 0 0 42px !important; width: 42px !important; height: 42px !important; }
+}
+
+/* Client review — Submit / Clear stay on the same line as the inputs, always:
+   a hint or an error under a field (e.g. "4 EMIs · oldest first") makes that
+   field taller, and bottom-aligned buttons used to drop with it. They now sit
+   at the top, pushed down by exactly one field label (--due-label-h), so they
+   line up with the input boxes whatever shows underneath. */
+@media (min-width: 768px) {
+  .due-report-form-grid > .due-report-form-actions {
+    align-self: flex-start !important;
+    align-items: center !important;
+    margin-top: var(--due-label-h, 21px);
+  }
 }
