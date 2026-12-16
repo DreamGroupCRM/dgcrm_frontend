@@ -55,6 +55,8 @@ export interface LiveEvent {
 
 export interface LiveState {
   enabled: boolean;
+  /** V_31.0 — why popups are off: the call tables are not set up, or this login has no employee record. */
+  reason?: 'not_ready' | 'no_employee';
   poll_ms: number;
   events: LiveEvent[];
   projects: { id: number; name: string }[];
@@ -85,4 +87,21 @@ export async function closeLiveCall(id: number): Promise<void> {
 export async function saveLiveCallDetails(id: number, details: LiveCallDetails): Promise<{ lead_id: number | null; task_id: number | null }> {
   const res = await axiosInstance.post(`/call-sync/live/${id}/details`, details);
   return res.data;
+}
+
+// ── V_31.0 (client review) — connection status for the header's "Live" dot ──
+// LiveCallWatcher publishes it; the header shows it. A tiny store, so the
+// header does not poll the server a second time.
+export type LiveStatus = { state: 'starting' | 'live' | 'reconnecting' | 'off'; reason?: LiveState['reason'] };
+let liveStatus: LiveStatus = { state: 'starting' };
+const statusListeners = new Set<(s: LiveStatus) => void>();
+export const getLiveStatus = (): LiveStatus => liveStatus;
+export function setLiveStatus(next: LiveStatus): void {
+  if (next.state === liveStatus.state && next.reason === liveStatus.reason) return;
+  liveStatus = next;
+  statusListeners.forEach((fn) => fn(next));
+}
+export function subscribeLiveStatus(fn: (s: LiveStatus) => void): () => void {
+  statusListeners.add(fn);
+  return () => { statusListeners.delete(fn); };
 }

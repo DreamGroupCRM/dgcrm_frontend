@@ -30,6 +30,18 @@ import DateInput from '../common/DateInput';
 import CallHistoryCard from '../calls/CallHistoryCard';
 import LeadTimeline from './LeadTimeline';
 import { fetchLeadCalls, CallLog } from '../../services/callService';
+import { useAppSelector } from '../../hooks';
+import { canMoveLead } from '../../utils/leadStages';
+
+// V_31.0 (client review) — the Add Lead form keeps only the old screen's
+// fields; Edit / View still show every field.
+const LEAD_SOURCES = ['website', 'facebook', 'instagram', 'referral', 'walk-in', 'channel-partner', 'phone-call', 'other'];
+/** 'YYYY-MM-DDTHH:mm' (datetime-local, the browser's time) → ISO, or '' when empty/invalid. */
+const localDateTimeToIso = (v: string | null | undefined): string => {
+  if (!v) return '';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
 
 export type LeadCrudMode = 'add' | 'edit' | 'view';
 
@@ -66,6 +78,8 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   const { isDark, t, accent, duplicateIcon, systemBorder, cssVars } = useAppearanceTokens();
   const isView = mode === 'view';
   const isAdd = mode === 'add';
+  const role = useAppSelector((s) => s.auth.role);
+  const isAdminUser = role === 'admin' || role === 'superadmin';
   // V_26.0 — ?review=<request id> (Admin, Add): the form opens filled with
   // an employee's lead request; saving approves it with any changes.
   const [reviewParams] = useSearchParams();
@@ -235,11 +249,19 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
         return;
       }
       if (isAdd) {
-        const res = await createLead(form);
+        const res = await createLead({ ...form, status: 'new', next_call_scheduled_at: localDateTimeToIso(form.next_call_scheduled_at) });
         if (res.pending) {
           toast.success('Lead submitted for admin approval.');
           navigate(basePath);
           return;
+        }
+        // Assigned Employees, picked on the same form.
+        const ids = leadTeam.length > 0
+          ? selectedEmployeeIds.filter((eid) => leadTeam.some((m) => String(m.id) === String(eid)))
+          : selectedEmployeeIds;
+        if (canAssignLeads && ids.length > 0) {
+          try { await assignLead(String(res.data.id), ids); }
+          catch (err: any) { toast.error(err?.response?.data?.message || 'Lead created, but it could not be assigned. Assign it from the lead page.'); }
         }
         toast.success(res.data.is_duplicate ? 'Lead created — flagged as a possible duplicate.' : 'Lead created successfully.');
         navigate(`${basePath}/view/${res.data.id}`);
@@ -341,6 +363,56 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
 
       {review && <ReviewBanner t={t} isDark={isDark} review={review} noun="lead" />}
       <form onSubmit={handleSubmit}>
+        {isAdd ? (
+        <div style={cardStyle}>
+          <div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+            <FormField label="Name *" t={t} error={errorFor('name')} fieldRef={setFieldRef('name')}>
+              <input required value={form.name} onChange={(e) => set('name', e.target.value)} style={getFormInputStyle(t)} />
+            </FormField>
+            <FormField label="Mobile Number" t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
+              <PhoneInput theme={t} placeholder="Enter mobile number"
+                code={form.mobile_country_code ?? '+91'} onCodeChange={(v) => set('mobile_country_code', v)}
+                number={form.mobile_number ?? ''} onNumberChange={(v) => set('mobile_number', v)} />
+            </FormField>
+            <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
+            <FormField label="Initial Comment" t={t}><input value={form.initial_comment ?? ''} onChange={(e) => set('initial_comment', e.target.value)} style={getFormInputStyle(t)} /></FormField>
+            <FormField label="Source" t={t}>
+              <select value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={{ ...getFormInputStyle(t), textTransform: 'capitalize' }}>
+                {LEAD_SOURCES.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Category" t={t}>
+              <select value={form.category ?? 'cold'} onChange={(e) => set('category', e.target.value)} style={getFormInputStyle(t)}>
+                {['hot', 'warm', 'cold'].map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
+              </select>
+            </FormField>
+            {canAssignLeads && !reviewId && (
+              <FormField label="Assigned Employees" t={t}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 120, overflowY: 'auto' }}>
+                  {employeeOptions.map((e) => {
+                    const checked = selectedEmployeeIds.includes(e.id);
+                    return (
+                      <label key={e.id} className="flex items-center gap-1.5" style={{
+                        padding: '4px 9px', borderRadius: 16, fontSize: 12, cursor: 'pointer',
+                        background: checked ? accent : t.insetBg, color: checked ? '#fff' : t.textPrimary,
+                        border: `1px solid ${checked ? accent : t.surfaceBorder}`,
+                      }}>
+                        <input type="checkbox" checked={checked} className="sr-only"
+                          onChange={() => setSelectedEmployeeIds((prev) => checked ? prev.filter((x) => x !== e.id) : [...prev, e.id])} />
+                        {e.name}
+                      </label>
+                    );
+                  })}
+                  {employeeOptions.length === 0 && <span style={{ fontSize: 12, color: t.textSecondary }}>No employees found.</span>}
+                </div>
+              </FormField>
+            )}
+            <FormField label="Follow-up" t={t}>
+              <input type="datetime-local" value={form.next_call_scheduled_at ?? ''} onChange={(e) => set('next_call_scheduled_at', e.target.value)} style={getFormInputStyle(t)} />
+            </FormField>
+          </div>
+        </div>
+        ) : (<>
         <div style={cardStyle}>
           <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Basic Info</span></div>
           <div style={gridStyle}>
@@ -386,7 +458,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
           <div style={gridStyle}>
             <FormField label="Source" t={t}>
               <select disabled={isView} value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
-                {['website', 'facebook', 'referral', 'walk-in', 'channel-partner', 'phone-call', 'other'].map((s) => <option key={s} value={s}>{s}</option>)}
+                {(LEAD_SOURCES.includes(form.source ?? '') ? LEAD_SOURCES : [...LEAD_SOURCES, form.source ?? 'other']).map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </FormField>
             <FormField label="Temperature" t={t}>
@@ -396,7 +468,10 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             </FormField>
             <FormField label="Pipeline Status" t={t}>
               <select disabled={isView || isAdd} value={form.status ?? 'new'} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
-                {LEAD_STATUSES.map((s) => <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}</option>)}
+                {/* V_31.0 — a stage only moves forward; an admin may also correct it backwards. */}
+                {LEAD_STATUSES.filter((s) => isAdminUser || s === lead?.status || canMoveLead(lead?.status, s)).map((s) => (
+                  <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}{lead && !canMoveLead(lead.status, s) ? ' (move back)' : ''}</option>
+                ))}
               </select>
             </FormField>
             <FormField label="Sub-category" t={t}><input disabled={isView} value={form.sub_category ?? ''} onChange={(e) => set('sub_category', e.target.value)} style={getFormInputStyle(t)} /></FormField>
@@ -427,6 +502,8 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             <textarea disabled={isView} value={form.remark ?? ''} onChange={(e) => set('remark', e.target.value)} rows={3} style={{ ...getFormInputStyle(t), resize: 'vertical' as const }} />
           </div>
         </div>
+
+        </>)}
 
         {!isView && (
           <div className="flex items-center gap-2" style={{ marginBottom: 24 }}>

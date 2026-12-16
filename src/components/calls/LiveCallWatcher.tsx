@@ -20,13 +20,36 @@ import { LEAD_STATUS_LABELS, LeadStatus } from '../../types/index';
 import type { CallOutcome } from '../../services/callService';
 import {
   BuyingTimeline, LiveCallDetails, LiveEvent, LiveState, NextStep, NotInterestedReason,
-  closeLiveCall, fetchLiveCalls, saveLiveCallDetails,
+  closeLiveCall, fetchLiveCalls, saveLiveCallDetails, setLiveStatus,
 } from '../../services/liveCallService';
 
 const HIDDEN_POLL_MS = 30_000;
 /** "Later" hides a form this long; it then comes back until filled or skipped. */
 const SNOOZE_MS = 15 * 60_000;
 const ERROR_POLL_MS = 60_000;
+/** After a failed poll, try again soon (a network blip), then back off. */
+const RETRY_POLL_MS = 8_000;
+
+// V_31.0 (client review) — with several CRM tabs open, only the tab the
+// employee used last shows the popups (no duplicates). Each tab has an id;
+// the last focused one is remembered in localStorage.
+const ACTIVE_TAB_KEY = 'dgcrm.calls.activeTab';
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const readActiveTab = (): string | null => { try { return localStorage.getItem(ACTIVE_TAB_KEY); } catch { return null; } };
+const markThisTabActive = () => { try { localStorage.setItem(ACTIVE_TAB_KEY, TAB_ID); } catch { /* private mode: every tab shows */ } };
+
+/** A browser notification for a popup, when the CRM is not in front. Never throws. */
+function notifyCall(ev: LiveEvent): void {
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const who = ev.card.kind === 'none' ? `…${ev.number_last4 ?? ''}` : (ev.card as { name?: string }).name || `…${ev.number_last4 ?? ''}`;
+    const n = new Notification(ev.kind === 'ringing' ? `Incoming call · ${who}` : `How did the call go? · ${who}`, {
+      body: ev.kind === 'ringing' ? 'Your DGCRM Calls phone is ringing.' : 'Fill in the call details in the CRM.',
+      tag: `dgcrm-call-${ev.id}`,
+    });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch { /* notifications blocked or unsupported */ }
+}
 
 // ── Small helpers ────────────────────────────────────────────────────────
 
@@ -243,6 +266,13 @@ const AfterCallForm: React.FC<{
       toast.success(effStep === 'site_visit' ? 'Saved — site visit added to Tasks.' : 'Call details saved.');
       onDone();
     } catch (e: any) {
+      // The form is gone on the server (another employee's call, or removed):
+      // say so and close it, instead of leaving it stuck on an error.
+      if (e?.response?.status === 404) {
+        toast.error(e?.response?.data?.message || 'This call form is no longer available. Add the details on the lead page.');
+        onDone();
+        return;
+      }
       setError(e?.response?.data?.message || 'Could not save. Try again.');
     } finally {
       setSaving(false);
@@ -401,30 +431,57 @@ const LiveCallWatcher: React.FC = () => {
   const [hidden, setHidden] = useState<Map<number, number>>(new Map());
   const [, setTick] = useState(0);
   const timer = useRef<number | null>(null);
+  const failures = useRef(0);
+  const seen = useRef<Set<number>>(new Set());
+  const [activeTab, setActiveTab] = useState<string | null>(() => readActiveTab());
+  const isActiveTab = !activeTab || activeTab === TAB_ID;
 
   const poll = useCallback(async () => {
+    if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
     let next = ERROR_POLL_MS;
     try {
       const s = await fetchLiveCalls();
       setState(s);
+      failures.current = 0;
+      setLiveStatus(s.enabled ? { state: 'live' } : { state: 'off', reason: s.reason });
       next = s.poll_ms || ERROR_POLL_MS;
+      // A browser notification for each new popup, from the active tab only,
+      // when the CRM is not in front.
+      const fresh = (s.events ?? []).filter((e) => !seen.current.has(e.id));
+      fresh.forEach((e) => seen.current.add(e.id));
+      if (fresh.length && (document.hidden || !document.hasFocus()) && (!readActiveTab() || readActiveTab() === TAB_ID)) fresh.forEach(notifyCall);
     } catch {
-      // Call sync off (503), network blip, signed out: just try later.
+      // Call sync off (503), network blip, signed out: try again soon, then back off.
+      failures.current += 1;
+      setLiveStatus({ state: 'reconnecting' });
+      next = failures.current <= 3 ? RETRY_POLL_MS : ERROR_POLL_MS;
     }
     if (document.hidden) next = Math.max(next, HIDDEN_POLL_MS);
     timer.current = window.setTimeout(() => { void poll(); }, next);
   }, []);
 
   useEffect(() => {
+    if (!document.hidden) markThisTabActive();
+    setActiveTab(readActiveTab());
     void poll();
-    const onVisible = () => {
+    // Back on the tab or window, or back online: check at once (a hidden
+    // tab is checked slowly, and browsers slow its timers down further).
+    const wake = () => {
       if (document.hidden) return;
-      if (timer.current) window.clearTimeout(timer.current);
+      markThisTabActive();
+      setActiveTab(TAB_ID);
       void poll();
     };
-    document.addEventListener('visibilitychange', onVisible);
+    const onStorage = (e: StorageEvent) => { if (e.key === ACTIVE_TAB_KEY) setActiveTab(e.newValue); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('storage', onStorage);
     return () => {
-      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('storage', onStorage);
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, [poll]);
@@ -447,7 +504,7 @@ const LiveCallWatcher: React.FC = () => {
   // From the form: a new tab, so the half-filled form stays.
   const openNewTab = (ev: LiveEvent) => { const p = pathOf(ev); if (p) window.open(p, '_blank', 'noopener'); };
 
-  if (!state?.enabled) return null;
+  if (!state?.enabled || !isActiveTab) return null;
   return (
     <>
       {ringing && !form && <RingingCard t={t} ev={ringing} onOpen={() => open(ringing)} onClose={() => close(ringing.id)} />}

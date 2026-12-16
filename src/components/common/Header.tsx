@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import logoImg from '../../assets/images/favicon_logo.png';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { toggleTheme } from '../../redux/slices/themeSlice';
+import LiveCallStatus from '../calls/LiveCallStatus';
 import { openProfileModal } from '../../redux/slices/profileSlice';
 import { logoutThunk } from '../../redux/thunks/authThunks';
 import { clearProfile } from '../../redux/slices/profileSlice';
@@ -320,6 +321,9 @@ const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
           </div>
 
           <div className="mx-1"><Divider /></div>
+
+          {/* V_31.0 — phone call popups: connected or not. */}
+          <span className="mx-1 inline-flex"><LiveCallStatus isDark={isDark} /></span>
 
           {isEmployee && (
             <span style={{ position: 'relative', display: 'inline-flex' }}>

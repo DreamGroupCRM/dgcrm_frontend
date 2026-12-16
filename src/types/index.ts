@@ -1370,6 +1370,11 @@ export interface LeadListFilters {
   no_recent_call?: boolean;
   sort?: 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at';
   sort_dir?: 'asc' | 'desc';
+  /** V_31.0 — created between these dates (YYYY-MM-DD, inclusive). */
+  created_from?: string;
+  created_to?: string;
+  /** V_31.0 — Follow up board: call or task due within 0–3 days (overdue included). */
+  due_within_days?: number;
 }
 
 export interface LeadListResponse {
