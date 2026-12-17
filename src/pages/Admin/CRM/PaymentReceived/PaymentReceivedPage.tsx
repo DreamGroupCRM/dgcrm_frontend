@@ -57,7 +57,7 @@ import { exportPaymentReceiptPdf } from '../Customer-Details/paymentPdfExport.la
 import JointOwnerBadge from '../../../../components/common/JointOwnerBadge';
 import CustomerCodeBadge from '../../../../components/common/CustomerCodeBadge';
 import SortHeaderButton, { nextSortDir, type SortDir } from '../../../../components/common/SortHeaderButton';
-import ReconcileModal from './ReconcileModal';
+import StatementModal from './StatementModal';
 import { Building, PaymentReceipt } from '../../../../types/index';
 import { showAlert, wingLabel, unitShort } from '../../../../utils';
 import './PaymentReceived.css';
@@ -1057,14 +1057,14 @@ const PaymentReceivedPage: React.FC = () => {
             )}
             {paths.isAdmin && <ReceiptsStartControl t={t} />}
             {paths.isAdmin && <ReceiptEmailSwitch t={t} />}
-            {/* Client review (#16) — Admin-only, like Export CSV. */}
-            {paths.isAdmin && (
-            <button type="button" onClick={() => setShowReconcile(true)} title="Compare a CSV/Excel list with DGCRM"
+            {/* V_31.0 (client review) — the monthly collection statement:
+                download, fill from Tally, upload to check. Admin and
+                employees (each sees their own customers). */}
+            <button type="button" onClick={() => setShowReconcile(true)} title="Download the month's statement, fill it from Tally, upload it to check"
               className="pr-export-btn flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold"
               style={{ background: t.surfaceBg, border: `1px solid ${t.inputBorder}`, color: t.textPrimary, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              <MdCompareArrows size={16} /> <span className="pr-export-btn-text">Reconcile</span>
+              <MdCompareArrows size={16} /> <span className="pr-export-btn-text">Statement</span>
             </button>
-            )}
             {/* V_25.0 — Export CSV is Admin-only. */}
             {paths.isAdmin && (
             <button type="button" onClick={handleExportCsv} disabled={exportingCsv}
@@ -1339,7 +1339,10 @@ const PaymentReceivedPage: React.FC = () => {
         )}
       </div>
 
-      {showReconcile && <ReconcileModal t={t} onClose={() => setShowReconcile(false)} />}
+      {showReconcile && (
+        <StatementModal t={t} onClose={() => setShowReconcile(false)}
+          buildings={buildings.filter((b) => b.is_active).map((b) => ({ id: b.id, building_name: b.building_name }))} />
+      )}
 
       {/* ── View Receipt popup ────────────────────────────────────────── */}
       {receiptPreview && (

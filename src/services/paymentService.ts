@@ -609,6 +609,19 @@ export const fetchEmiPreview = async (customerId: string | number, amount: numbe
   return res.data.data;
 };
 
+// V_31.0 (client review) — monthly collection statement (reconciliation with
+// Tally): the sheet's rows, and the DGCRM payments it is compared with.
+export const fetchCollectionStatement = async (month: string, buildingIds: (string | number)[]) => {
+  const res = await axiosInstance.get<{ success: boolean; data: { month: string; buildings: import('../pages/Admin/CRM/PaymentReceived/statementSheet').StatementBuilding[] } }>(
+    '/payments/statement', { params: { month, building_ids: buildingIds.join(',') } });
+  return res.data.data;
+};
+export const fetchStatementReceived = async (month: string, buildingIds: (string | number)[]) => {
+  const res = await axiosInstance.get<{ success: boolean; data: { month: string; payments: import('../pages/Admin/CRM/PaymentReceived/statementSheet').ReceivedPayment[] } }>(
+    '/payments/statement/received', { params: { month, building_ids: buildingIds.join(',') } });
+  return res.data.data;
+};
+
 // Grouped export — same convenience pattern as buildingService / departmentService / customerDetailsService
 export const paymentService = {
   collect          : collectPayment,
