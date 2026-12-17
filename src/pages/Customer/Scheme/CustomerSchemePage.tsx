@@ -31,7 +31,7 @@ import { useCustomerPortal } from '../CustomerPortalContext';
 import { combineEmiBooster, combineAligned, mergeGridRows } from '../../../utils/scheduleCombine';
 import { schemePeriods, periodOf } from '../../../utils/schemeChanges';
 import SchemeChangeSummary from '../../../components/common/SchemeChangeSummary';
-import { PageHead, Stat, STAT_GRADIENTS, STATUS_META, AwaitingNote, rupee, totalsFromDueGrid, BookingTotals } from '../CustomerPortalUi';
+import { PageHead, Stat, STAT_GRADIENTS, STATUS_META, scheduleStatusLabel, AwaitingNote, rupee, totalsFromDueGrid, BookingTotals } from '../CustomerPortalUi';
 
 
 // Before / After Possession totals each get their own colour band so they
@@ -78,8 +78,7 @@ const scheduleStatusLabels = (scheme: CustomerSchemeData, gridRows: DueGridRow[]
   [...scheme.scheduleA, ...scheme.scheduleB].map((r, i) => {
     const g = gridRows[i];
     if (!(r.amount > 0)) return '—';
-    if (g?.settled_via_extra_pay) return 'Paid (Adv.)';
-    if (g?.status === 'paid') return 'Paid';
+    if (g?.status === 'paid') return scheduleStatusLabel(g);
     if (typeof g?.due_amount === 'number' && g.due_amount > 0 && g.due_amount < r.amount) return 'Part paid';
     return 'Unpaid';
   });
@@ -145,14 +144,16 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
                   <td style={strike}>{r.sr}</td>
                   <td className="cp-nowrap" style={strike}>{r.date ? formatDate(r.date) : '—'}</td>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span style={strike}>{r.label}</span>
+                      {settled && <span className="cp-xp-tag" style={{ padding: '1.5px 7px', borderRadius: 999, fontSize: 9.5, fontWeight: 700, background: '#e0e7ff', color: '#4338ca' }}>Settled via Extra Pay</span>}
                     </div>
                   </td>
                   <td className="cp-num" style={{ fontWeight: 600 }}>
                     {rupee(r.amount)}
                     {partial && (
                       <div className="cp-due-note">
+                        {(grid!.extra_pay_applied ?? 0) > 0 && <div>{rupee(grid!.extra_pay_applied!)} via Extra Pay</div>}
                         {(grid!.carried_forward ?? 0) > 0 && <div>{rupee(grid!.carried_forward!)} already paid (earlier payment)</div>}
                         {(grid!.part_paid ?? 0) > 0 && <div>{rupee(grid!.part_paid!)} part-paid</div>}
                         <div>{rupee(grid!.due_amount)} due</div>
@@ -161,7 +162,7 @@ const ScheduleList: React.FC<{ scheme: CustomerSchemeData; gridRows: DueGridRow[
                   </td>
                   <td>
                     <span className={`cp-chip cp-chip-${grid?.status ?? 'upcoming'}`} style={{ background: status.bg, color: status.color }}>
-                      <Icon size={11} />{settled ? 'Paid (Adv.)' : status.label}
+                      <Icon size={11} />{scheduleStatusLabel(grid)}
                     </span>
                   </td>
                 </tr>

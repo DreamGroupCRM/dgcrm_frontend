@@ -381,9 +381,14 @@ export interface DueGridRow {
   amount: number;
   payment_for: PaymentFor | null;
   status: DueGridStatus;
-  // true only for a 'paid' EMI row settled by an Extra Pay advance rather
-  // than a normal on-schedule payment — render struck through, never hidden.
+  // Client review — true only for an EMI settled by the customer's Extra Pay,
+  // which is adjusted against the LAST EMIs of the schedule. Render struck
+  // through with a "Settled via Extra Pay" tag, never hidden.
   settled_via_extra_pay: boolean;
+  /** Client review — an EMI paid ahead of its date by an EMI payment ("Paid (Adv.)"), not Extra Pay. */
+  paid_in_advance?: boolean;
+  /** Client review — how much of the customer's Extra Pay went into this EMI (part of it, or all). */
+  extra_pay_applied?: number;
   // What's actually still owed for this row: 0 once paid/settled, otherwise
   // the scheduled `amount` minus any leftover partial Extra Pay credit for
   // the one row immediately following a settled range.

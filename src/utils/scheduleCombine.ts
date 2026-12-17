@@ -81,6 +81,8 @@ export interface GridRowLike {
   status: 'paid' | 'due' | 'upcoming';
   due_amount: number;
   settled_via_extra_pay?: boolean;
+  paid_in_advance?: boolean;
+  extra_pay_applied?: number;
   carried_forward?: number;
   part_paid?: number;
 }
@@ -95,6 +97,8 @@ export function mergeGridRows<G extends GridRowLike>(parts: G[]): G {
     due_amount: parts.reduce((s, p) => s + Number(p.due_amount || 0), 0),
     status: allPaid ? 'paid' : parts.some((p) => p.status === 'due') ? 'due' : 'upcoming',
     settled_via_extra_pay: parts.every((p) => Boolean(p.settled_via_extra_pay)),
+    paid_in_advance: parts.every((p) => Boolean(p.paid_in_advance)),
+    extra_pay_applied: parts.reduce((s, p) => s + Number(p.extra_pay_applied || 0), 0),
     carried_forward: parts.reduce((s, p) => s + Number(p.carried_forward || 0), 0),
     part_paid: parts.reduce((s, p) => s + Number(p.part_paid || 0), 0),
   };
@@ -110,10 +114,10 @@ export function combineGridRows<G extends GridRowLike>(rows: G[]): G[] {
   return combineAligned(rows, map, mergeGridRows);
 }
 
-// PDF status labels ('Paid', 'Paid (Adv.)', 'Part paid', 'Unpaid', '—').
+// PDF status labels ('Paid', 'Paid (Adv.)', 'Paid (Extra Pay)', 'Part paid', 'Unpaid', '—').
 export function mergeStatusLabels(parts: string[]): string {
   if (parts.length < 2) return parts[0];
-  if (parts.every((p) => p.startsWith('Paid'))) return parts.every((p) => p === 'Paid (Adv.)') ? 'Paid (Adv.)' : 'Paid';
+  if (parts.every((p) => p.startsWith('Paid'))) return parts.every((p) => p === parts[0]) ? parts[0] : 'Paid';
   if (parts.some((p) => p.startsWith('Paid') || p === 'Part paid')) return 'Part paid';
   return 'Unpaid';
 }

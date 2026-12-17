@@ -209,8 +209,10 @@ const ScheduleTable: React.FC<{ t: Theme; accent: string; section: 'A' | 'B'; ro
                     // an earlier over-payment carried forward, or a part payment.
                     const carried = gridRows?.[i]?.carried_forward ?? 0;
                     const partPaid = gridRows?.[i]?.part_paid ?? 0;
+                    const viaExtra = gridRows?.[i]?.extra_pay_applied ?? 0;
                     return (
                       <div style={{ fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
+                        {viaExtra > 0 && <div style={{ color: '#4338ca' }}>{formatINR(viaExtra)} via Extra Pay</div>}
                         {carried > 0 && <div>{formatINR(carried)} already paid (earlier payment)</div>}
                         {partPaid > 0 && <div>{formatINR(partPaid)} part-paid</div>}
                         <div style={{ color: '#b45309' }}>{formatINR(dueAmount as number)} pending</div>
@@ -332,9 +334,12 @@ const CustomerSchemeViewPage: React.FC<{ from?: 'cancelled'; embeddedId?: string
   // installment it applies to (see utils/schemeChanges.ts).
   const periods = schemePeriods(data.versions);
 
-  const finalScheduleRow = data.scheduleB.length > 0
-    ? data.scheduleB[data.scheduleB.length - 1]
-    : data.scheduleA[data.scheduleA.length - 1];
+  // Client review — the last EMIs settled by Extra Pay are already paid, so
+  // payments complete with the last row still to be paid by the schedule.
+  const allScheduleRows = [...data.scheduleA, ...data.scheduleB];
+  let finalIndex = allScheduleRows.length - 1;
+  while (finalIndex > 0 && (gridRows?.[finalIndex]?.settled_via_extra_pay || !(allScheduleRows[finalIndex].amount > 0))) finalIndex--;
+  const finalScheduleRow = allScheduleRows[finalIndex];
   const paymentsCompleteBy = finalScheduleRow?.date ?? null;
 
   return (

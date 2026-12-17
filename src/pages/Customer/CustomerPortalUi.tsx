@@ -68,13 +68,22 @@ export const STATUS_META = {
   upcoming: { label: 'Upcoming', icon: MdSchedule, color: '#1f2937', bg: '#FFFF00' },
 } as const;
 
+// Client review — a paid EMI says how: paid ahead by an EMI payment
+// ("Paid (Adv.)"), or settled by the customer's Extra Pay, which is adjusted
+// against the last EMIs ("Paid (Extra Pay)"). An advance EMI is never Extra Pay.
+export const scheduleStatusLabel = (row?: Pick<DueGridRow, 'status' | 'settled_via_extra_pay' | 'paid_in_advance'>): string => {
+  if (row?.status === 'paid' && row.settled_via_extra_pay) return 'Paid (Extra Pay)';
+  if (row?.status === 'paid' && row.paid_in_advance) return 'Paid (Adv.)';
+  return (STATUS_META[(row?.status ?? 'upcoming') as keyof typeof STATUS_META] ?? STATUS_META.upcoming).label;
+};
+
 export const StatusChip: React.FC<{ row?: DueGridRow }> = ({ row }) => {
   const key = (row?.status ?? 'upcoming') as keyof typeof STATUS_META;
   const status = STATUS_META[key] ?? STATUS_META.upcoming;
   const Icon = status.icon;
   return (
     <span className={`cp-chip cp-chip-${key}`} style={{ background: status.bg, color: status.color }}>
-      <Icon size={11} />{row?.settled_via_extra_pay ? 'Paid (Adv.)' : status.label}
+      <Icon size={11} />{scheduleStatusLabel(row)}
     </span>
   );
 };
