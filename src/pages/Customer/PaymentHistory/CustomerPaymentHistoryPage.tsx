@@ -141,7 +141,7 @@ const CustomerPaymentHistoryPage: React.FC = () => {
   const customer = customerInfoItems({
     name: name || '—', code: selected?.customer_code,
     mobile: detail?.mobile_number ? `${detail.mobile_country_code || ''} ${detail.mobile_number}`.trim() : null,
-    email: detail?.email, address: detail?.address,
+    email: detail?.email, address: detail?.address, joint: detail?.joint_owner_name,
   });
   const property = propertyInfoItems({
     project: detail?.building?.project_name, location: detail?.building?.location, building: selected?.building_name, wing: selected?.unit_type === 'shop' ? null : selected?.wing_name,

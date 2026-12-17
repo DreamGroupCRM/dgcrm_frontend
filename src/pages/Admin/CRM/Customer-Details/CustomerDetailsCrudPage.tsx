@@ -707,6 +707,8 @@ interface PreviewData {
   photoUrl: string | null; fullName: string; email: string; mobile: string; secondaryMobile: string;
   aadhar: string; pan: string; address: string; dob: string; age: string;
   altName: string; altMobile: string;
+  /** Client review — the Joint Owner's details in one line ('' when none). */
+  jointOwner: string;
   companyName: string; projectName: string; buildingName: string; wingName: string; floorLabel: string;
   flatNo: string; flatType: string; flatArea: string; parking: string;
   totalCost: string; bookingDate: string; bookingAmount: string; remainingAmount: string; remainingDate: string;
@@ -749,6 +751,7 @@ const CustomerPreviewModal: React.FC<{ data: PreviewData; onClose: () => void }>
           <PreviewRow label="PAN Number" value={data.pan} />
           <PreviewRow label="Date of Birth" value={data.dob ? `${data.dob}${data.age ? ` (${data.age})` : ''}` : ''} />
           <PreviewRow label="Alternate Contact" value={data.altName ? `${data.altName}${data.altMobile ? ` · ${data.altMobile}` : ''}` : ''} />
+          {data.jointOwner && <PreviewRow label="Joint Owner" value={data.jointOwner} />}
         </PreviewSection>
 
         <PreviewSection icon={<MdApartment size={13} />} title="Property Booking Details" gradient="var(--grad-green)">
@@ -875,6 +878,19 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   const [jointEmail, setJointEmail] = useState('');
   const [jointAadhar, setJointAadhar] = useState('');
   const [jointPan, setJointPan] = useState('');
+  // Client review — the rest of the Joint Owner's personal details, the same
+  // as the Primary Owner's (jointName is their First Name).
+  const [jointMiddleName, setJointMiddleName] = useState('');
+  const [jointLastName, setJointLastName] = useState('');
+  const [jointMobileIsWhatsapp, setJointMobileIsWhatsapp] = useState(false);
+  const [jointSecondaryCountryCode, setJointSecondaryCountryCode] = useState('+91');
+  const [jointSecondaryNumber, setJointSecondaryNumber] = useState('');
+  const [jointSecondaryIsWhatsapp, setJointSecondaryIsWhatsapp] = useState(false);
+  const [jointAddress, setJointAddress] = useState('');
+  const [jointDob, setJointDob] = useState('');
+  const [jointPhoto, setJointPhoto] = useState<FileValue>(null);
+  const [jointAadharPhoto, setJointAadharPhoto] = useState<FileValue>(null);
+  const [jointPanPhoto, setJointPanPhoto] = useState<FileValue>(null);
 
   // ── Property Booking Details ──────────────────────────────────────────
   const [companyName, setCompanyName] = useState('');
@@ -1133,9 +1149,16 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           setAlternatePersonCountryCode(c.alternate_person_country_code || '+91');
           setAlternatePersonMobile(c.alternate_person_mobile || '');
           setHasJointOwner(!!c.joint_owner);
-          setJointName(c.joint_owner?.name ?? ''); setJointCountryCode(c.joint_owner?.country_code || '+91');
-          setJointMobile(c.joint_owner?.mobile ?? ''); setJointEmail(c.joint_owner?.email ?? '');
-          setJointAadhar(c.joint_owner?.aadhar ?? ''); setJointPan(c.joint_owner?.pan ?? '');
+          {
+            const jo = c.joint_owner;
+            setJointName(jo?.first_name ?? ''); setJointMiddleName(jo?.middle_name ?? ''); setJointLastName(jo?.last_name ?? '');
+            setJointCountryCode(jo?.country_code || '+91'); setJointMobile(jo?.mobile ?? ''); setJointMobileIsWhatsapp(jo?.mobile_is_whatsapp ?? false);
+            setJointSecondaryCountryCode(jo?.secondary_country_code || '+91'); setJointSecondaryNumber(jo?.secondary_mobile ?? '');
+            setJointSecondaryIsWhatsapp(jo?.secondary_is_whatsapp ?? false);
+            setJointEmail(jo?.email ?? ''); setJointAddress(jo?.address ?? ''); setJointDob(jo?.date_of_birth ?? '');
+            setJointAadhar(jo?.aadhar ?? ''); setJointPan(jo?.pan ?? '');
+            setJointPhoto(jo?.photo_url ?? null); setJointAadharPhoto(jo?.aadhar_card_url ?? null); setJointPanPhoto(jo?.pan_card_url ?? null);
+          }
 
           setCompanyName(c.company_name || '');
           setProjectName(c.project_name || '');
@@ -1386,7 +1409,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // source (Tesseract.js), never auto-submits: it only pre-fills the
   // number field, which stays fully editable so the admin can correct a
   // misread before saving. ────────────────────────────────────────────────
-  const [ocrRunning, setOcrRunning] = useState<'aadhar' | 'pancard' | null>(null);
+  const [ocrRunning, setOcrRunning] = useState<'aadhar' | 'pancard' | 'jointAadhar' | 'jointPancard' | null>(null);
 
   const handleAadharPhotoChange = (f: File | null) => {
     setAadharPhoto(f);
@@ -1409,6 +1432,29 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       else toast.info(notReadMessage('a PAN', f, problem));
     }).finally(() => setOcrRunning(null));
   };
+
+  // Client review — the same auto-fill for the Joint Owner's Aadhaar / PAN.
+  const handleJointAadharPhotoChange = (f: File | null) => {
+    setJointAadharPhoto(f);
+    if (!(f instanceof File)) return;
+    setOcrRunning('jointAadhar');
+    readDocumentText(f).then(({ text, problem }) => {
+      const number = extractAadharNumber(text);
+      if (number) { setJointAadhar(number); toast.success('Joint Owner Aadhar number auto-filled from the document — please verify it.'); }
+      else toast.info(notReadMessage('an Aadhar', f, problem));
+    }).finally(() => setOcrRunning(null));
+  };
+  const handleJointPancardPhotoChange = (f: File | null) => {
+    setJointPanPhoto(f);
+    if (!(f instanceof File)) return;
+    setOcrRunning('jointPancard');
+    readDocumentText(f).then(({ text, problem }) => {
+      const number = extractPanNumber(text);
+      if (number) { setJointPan(number); toast.success('Joint Owner PAN number auto-filled from the document — please verify it.'); }
+      else toast.info(notReadMessage('a PAN', f, problem));
+    }).finally(() => setOcrRunning(null));
+  };
+  const jointAge = useMemo(() => calcAge(jointDob), [jointDob]);
 
   // Remaining Booking Amount/Date and the 4 Booster fields were hard-required
   // here even though the backend treats every one of them as optional —
@@ -1449,9 +1495,22 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     { field: 'aadharNumber', section: 'personal', message: aadhaarError(aadharNumber), failed: () => !!aadhaarError(aadharNumber) },
     { field: 'pancardPhoto', section: 'personal', message: 'Please upload the PAN Card.', failed: () => !pancardPhoto , completion: true },
     { field: 'pancardNumber', section: 'personal', message: panError(pancardNumber), failed: () => !!panError(pancardNumber) },
-    { field: 'jointName', section: 'personal', message: 'Please enter the Joint Owner name (or untick Add Joint Owner).', failed: () => hasJointOwner && jointName.trim() === '' },
-    { field: 'jointMobile', section: 'personal', message: phoneNumberError(jointCountryCode, jointMobile), failed: () => hasJointOwner && !!phoneNumberError(jointCountryCode, jointMobile) },
+    // Client review — a Joint Owner: the same checks as the Primary Owner's
+    // (the `completion` ones may wait for an Incomplete Customer).
+    { field: 'jointName', section: 'personal', message: 'Please enter the Joint Owner First Name (or untick Add Joint Owner).', failed: () => hasJointOwner && jointName.trim() === '' },
+    { field: 'jointMiddleName', section: 'personal', message: 'Please enter the Joint Owner Middle Name.', failed: () => hasJointOwner && jointMiddleName.trim() === '' },
+    { field: 'jointLastName', section: 'personal', message: 'Please enter the Joint Owner Last Name.', failed: () => hasJointOwner && jointLastName.trim() === '' },
+    { field: 'jointPhoto', section: 'personal', message: 'Please upload the Joint Owner Photo.', failed: () => hasJointOwner && !jointPhoto, completion: true },
+    { field: 'jointEmail', section: 'personal', message: 'Please enter the Joint Owner Email.', failed: () => hasJointOwner && jointEmail.trim() === '', completion: true },
     { field: 'jointEmail', section: 'personal', message: 'Please enter a valid Joint Owner email.', failed: () => hasJointOwner && jointEmail.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(jointEmail.trim()) },
+    { field: 'jointMobile', section: 'personal', message: 'Please enter the Joint Owner Mobile Number.', failed: () => hasJointOwner && jointMobile.trim() === '' },
+    { field: 'jointMobile', section: 'personal', message: phoneNumberError(jointCountryCode, jointMobile), failed: () => hasJointOwner && !!phoneNumberError(jointCountryCode, jointMobile) },
+    { field: 'jointSecondaryNumber', section: 'personal', message: phoneNumberError(jointSecondaryCountryCode, jointSecondaryNumber), failed: () => hasJointOwner && !!phoneNumberError(jointSecondaryCountryCode, jointSecondaryNumber) },
+    { field: 'jointAddress', section: 'personal', message: 'Please enter the Joint Owner Address.', failed: () => hasJointOwner && jointAddress.trim() === '', completion: true },
+    { field: 'jointAadharPhoto', section: 'personal', message: 'Please upload the Joint Owner Aadhar Card.', failed: () => hasJointOwner && !jointAadharPhoto, completion: true },
+    { field: 'jointPanPhoto', section: 'personal', message: 'Please upload the Joint Owner PAN Card.', failed: () => hasJointOwner && !jointPanPhoto, completion: true },
+    { field: 'jointDob', section: 'personal', message: 'Please select the Joint Owner Date of Birth.', failed: () => hasJointOwner && jointDob === '', completion: true },
+    { field: 'jointAadhar', section: 'personal', message: 'Please enter the Joint Owner Aadhaar number.', failed: () => hasJointOwner && jointAadhar.trim() === '', completion: true },
     { field: 'jointAadhar', section: 'personal', message: 'Joint Owner Aadhaar number must be exactly 12 digits.', failed: () => hasJointOwner && jointAadhar !== '' && !/^\d{12}$/.test(jointAadhar) },
     { field: 'jointPan', section: 'personal', message: panError(jointPan), failed: () => hasJointOwner && !!panError(jointPan) },
     { field: 'address', section: 'personal', message: 'Please enter the Address.', failed: () => address.trim() === '' , completion: true },
@@ -1570,6 +1629,10 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     alternatePersonCountryCode: [alternatePersonCountryCode, setAlternatePersonCountryCode], alternatePersonMobile: [alternatePersonMobile, setAlternatePersonMobile],
     hasJointOwner: [hasJointOwner, setHasJointOwner], jointName: [jointName, setJointName], jointCountryCode: [jointCountryCode, setJointCountryCode],
     jointMobile: [jointMobile, setJointMobile], jointEmail: [jointEmail, setJointEmail], jointAadhar: [jointAadhar, setJointAadhar], jointPan: [jointPan, setJointPan],
+    jointMiddleName: [jointMiddleName, setJointMiddleName], jointLastName: [jointLastName, setJointLastName],
+    jointMobileIsWhatsapp: [jointMobileIsWhatsapp, setJointMobileIsWhatsapp], jointSecondaryCountryCode: [jointSecondaryCountryCode, setJointSecondaryCountryCode],
+    jointSecondaryNumber: [jointSecondaryNumber, setJointSecondaryNumber], jointSecondaryIsWhatsapp: [jointSecondaryIsWhatsapp, setJointSecondaryIsWhatsapp],
+    jointAddress: [jointAddress, setJointAddress], jointDob: [jointDob, setJointDob],
     companyName: [companyName, setCompanyName], companyFilter: [companyFilter, setCompanyFilter], projectName: [projectName, setProjectName],
     location: [location, setLocation], buildingName: [buildingName, setBuildingName], wingName: [wingName, setWingName],
     floorLabel: [floorLabel, setFloorLabel], flatNo: [flatNo, setFlatNo], unitType: [unitType, setUnitType], shopNo: [shopNo, setShopNo],
@@ -1590,6 +1653,8 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     ['customer_image', customerPhoto, setCustomerPhoto], ['aadhar_card', aadharPhoto, setAadharPhoto],
     ['pan_card', pancardPhoto, setPancardPhoto], ['application_form', applicationForm, setApplicationForm],
     ['declaration_form', declarationForm, setDeclarationForm], ['allotment_letter', allotmentLetter, setAllotmentLetter],
+    ['joint_owner_image', jointPhoto, setJointPhoto], ['joint_owner_aadhar_card', jointAadharPhoto, setJointAadharPhoto],
+    ['joint_owner_pan_card', jointPanPhoto, setJointPanPhoto],
   ];
   const applyDraftFiles = (files: Record<string, string>) => {
     for (const [field, , setter] of draftFileFields) if (files[field]) setter(files[field]);
@@ -1731,6 +1796,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       const [
         customerPhotoToSend, aadharPhotoToSend, pancardPhotoToSend,
         applicationFormToSend, declarationFormToSend, allotmentLetterToSend,
+        jointPhotoToSend, jointAadharPhotoToSend, jointPanPhotoToSend,
       ] = await Promise.all([
         customerPhoto instanceof File ? compressImageFile(customerPhoto) : Promise.resolve(customerPhoto),
         aadharPhoto instanceof File ? compressImageFile(aadharPhoto) : Promise.resolve(aadharPhoto),
@@ -1738,6 +1804,9 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
         applicationForm instanceof File ? compressImageFile(applicationForm) : Promise.resolve(applicationForm),
         declarationForm instanceof File ? compressImageFile(declarationForm) : Promise.resolve(declarationForm),
         allotmentLetter instanceof File ? compressImageFile(allotmentLetter) : Promise.resolve(allotmentLetter),
+        hasJointOwner && jointPhoto instanceof File ? compressImageFile(jointPhoto) : Promise.resolve(null),
+        hasJointOwner && jointAadharPhoto instanceof File ? compressImageFile(jointAadharPhoto) : Promise.resolve(null),
+        hasJointOwner && jointPanPhoto instanceof File ? compressImageFile(jointPanPhoto) : Promise.resolve(null),
       ]);
 
       const formData = new FormData();
@@ -1772,6 +1841,17 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       formData.append('joint_owner_email', hasJointOwner ? jointEmail.trim() : '');
       formData.append('joint_owner_aadhar', hasJointOwner ? jointAadhar.trim() : '');
       formData.append('joint_owner_pan', hasJointOwner ? jointPan.trim() : '');
+      formData.append('joint_owner_middle_name', hasJointOwner ? jointMiddleName.trim() : '');
+      formData.append('joint_owner_last_name', hasJointOwner ? jointLastName.trim() : '');
+      formData.append('joint_owner_mobile_is_whatsapp', String(hasJointOwner && jointMobileIsWhatsapp));
+      formData.append('joint_owner_secondary_country_code', hasJointOwner && jointSecondaryNumber.trim() ? jointSecondaryCountryCode : '');
+      formData.append('joint_owner_secondary_mobile', hasJointOwner ? jointSecondaryNumber.trim() : '');
+      formData.append('joint_owner_secondary_is_whatsapp', String(hasJointOwner && !!jointSecondaryNumber.trim() && jointSecondaryIsWhatsapp));
+      formData.append('joint_owner_address', hasJointOwner ? jointAddress.trim() : '');
+      formData.append('joint_owner_dob', hasJointOwner ? jointDob : '');
+      if (jointPhotoToSend instanceof File) formData.append('joint_owner_image', jointPhotoToSend);
+      if (jointAadharPhotoToSend instanceof File) formData.append('joint_owner_aadhar_card', jointAadharPhotoToSend);
+      if (jointPanPhotoToSend instanceof File) formData.append('joint_owner_pan_card', jointPanPhotoToSend);
 
       // Property Booking Details
       formData.append('company_name', effectiveCompanyName.trim());
@@ -1965,7 +2045,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
             sizes to its own content instead. */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5 items-start">
           <div className="rounded-2xl p-5 sm:p-6" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
-            <SectionHeader t={t} icon={<MdPerson size={16} />} title="Personal Details" gradient="var(--grad-green)" />
+            <SectionHeader t={t} icon={<MdPerson size={16} />} title={hasJointOwner && jointName ? 'Primary Owner' : 'Personal Details'} gradient="var(--grad-green)" />
             <div className="cust-view-grid">
               <ViewValue label="First Name" value={firstName} />
               <ViewValue label="Middle Name" value={middleName} />
@@ -1982,11 +2062,6 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
                 : `XXXX XXXX ${String(aadharNumber).replace(/\D/g, '').slice(-4)}`} />
               <ViewValue label="PAN Number" value={pancardNumber} />
               <ViewValue label="Alternate Contact" value={alternatePersonName ? `${alternatePersonName}${alternatePersonMobile ? ` · ${alternatePersonCountryCode} ${alternatePersonMobile}` : ''}` : ''} />
-              {hasJointOwner && jointName && (
-                <ViewValue label="Joint Owner" className="cust-view-field-wide"
-                  value={[jointName, jointMobile && `${jointCountryCode} ${jointMobile}`, jointEmail, jointPan && `PAN ${jointPan}`,
-                    jointAadhar && (paths.isAdmin ? `Aadhaar ${jointAadhar}` : `Aadhaar XXXX XXXX ${jointAadhar.slice(-4)}`)].filter(Boolean).join(' · ')} />
-              )}
             </div>
           </div>
 
@@ -2009,6 +2084,43 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
             </div>
           </div>
         </div>
+
+        {/* ── Client review — Joint Owner: the same details as the Primary. ── */}
+        {hasJointOwner && jointName && (
+          <div className="rounded-2xl p-5 sm:p-6 mb-5" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` }}>
+            <SectionHeader t={t} icon={<MdPerson size={16} />} title="Joint Owner" gradient="var(--grad-purple)" />
+            <div className="flex items-center gap-3 mb-3">
+              {typeof jointPhoto === 'string' && jointPhoto ? (
+                <img src={resolveFileUrl(jointPhoto)} alt="" className="rounded-full flex-shrink-0" style={{ width: 44, height: 44, objectFit: 'cover' }} />
+              ) : (
+                <div className="rounded-full flex items-center justify-center text-white font-bold flex-shrink-0" style={{ width: 44, height: 44, background: 'var(--grad-purple)', fontSize: 15 }}>
+                  {(jointName[0] || '')}{(jointLastName[0] || '')}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div style={{ fontSize: 14, fontWeight: 800, color: t.textPrimary, wordBreak: 'break-word' }}>{[jointName, jointMiddleName, jointLastName].filter(Boolean).join(' ')}</div>
+                <div style={{ fontSize: 11, color: t.textSecondary }}>Joint Owner · the Primary Owner ({[firstName, lastName].filter(Boolean).join(' ')}) holds the login</div>
+              </div>
+            </div>
+            <div className="cust-view-grid">
+              <ViewValue label="First Name" value={jointName} />
+              <ViewValue label="Middle Name" value={jointMiddleName} />
+              <ViewValue label="Last Name" value={jointLastName} />
+              <ViewValue label="Mobile Number" value={jointMobile ? `${jointCountryCode} ${jointMobile}${jointMobileIsWhatsapp ? ' (WhatsApp)' : ''}` : ''} />
+              <ViewValue label="Secondary Mobile Number" value={jointSecondaryNumber ? `${jointSecondaryCountryCode} ${jointSecondaryNumber}${jointSecondaryIsWhatsapp ? ' (WhatsApp)' : ''}` : ''} />
+              <ViewValue label="Email ID" value={jointEmail} />
+              <ViewValue label="Address" value={jointAddress} className="cust-view-field-wide" />
+              <ViewValue label="Date of Birth" value={jointDob ? `${jointDob}${jointAge ? ` (${jointAge.years}y ${jointAge.months}m)` : ''}` : ''} />
+              <ViewValue label="Aadhar Number" value={paths.isAdmin || !jointAadhar ? jointAadhar : `XXXX XXXX ${String(jointAadhar).replace(/\D/g, '').slice(-4)}`} />
+              <ViewValue label="PAN Number" value={jointPan} />
+            </div>
+            <div className="cust-doc-grid" style={{ marginTop: 12 }}>
+              <CustomerDocumentCard t={t} label="Joint Owner Photo" url={typeof jointPhoto === 'string' ? jointPhoto : null} onQuickView={openPreview} />
+              <CustomerDocumentCard t={t} label="Joint Owner Aadhar Card" url={typeof jointAadharPhoto === 'string' ? jointAadharPhoto : null} onQuickView={openPreview} />
+              <CustomerDocumentCard t={t} label="Joint Owner Pancard" url={typeof jointPanPhoto === 'string' ? jointPanPhoto : null} onQuickView={openPreview} />
+            </div>
+          </div>
+        )}
 
         {/* ── Row 2: Payment Details + Uploaded Documents ─────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5 items-start">
@@ -2157,7 +2269,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       <AccordionSection theme={t} icon={<MdPerson size={16} />} title="Customer Details" gradient="var(--grad-green)"
         open={openSections.personal} onToggle={() => setOpenSections((p) => ({ ...p, personal: !p.personal }))}
         sectionRef={(el) => { sectionRefs.current.personal = el; }}>
-        <SubHeading t={t} title="Personal Details" />
+        <SubHeading t={t} title={hasJointOwner ? 'Primary Owner — Personal Details' : 'Personal Details'} />
 
         {/* Row 1 of 3 — Name + Photo */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-4">
@@ -2272,23 +2384,89 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           </label>
           <div style={{ fontSize: 11.5, color: t.textSecondary, margin: '4px 0 10px' }}>The customer above is the <b>Primary Owner</b> — login and all customer work stay with them. Receipts and history show both names.</div>
           {hasJointOwner && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Field t={t} label="Joint Owner Name" required error={errorFor('jointName')} fieldRef={setFieldRef('jointName') as React.Ref<HTMLDivElement>}>
-                <input type="text" placeholder="Enter full name" value={jointName} readOnly={isView} disabled={isView} onChange={(e) => setJointName(e.target.value)} className={fieldClass} />
-              </Field>
-              <Field t={t} label="Joint Owner Mobile" error={errorFor('jointMobile')} fieldRef={setFieldRef('jointMobile') as React.Ref<HTMLDivElement>}>
-                <PhoneInput theme={t} disabled={isView} code={jointCountryCode} onCodeChange={setJointCountryCode} number={jointMobile} onNumberChange={setJointMobile} />
-              </Field>
-              <Field t={t} label="Joint Owner Email" error={errorFor('jointEmail')} fieldRef={setFieldRef('jointEmail') as React.Ref<HTMLDivElement>}>
-                <input type="email" placeholder="Enter email" value={jointEmail} readOnly={isView} disabled={isView} onChange={(e) => setJointEmail(e.target.value)} className={fieldClass} />
-              </Field>
-              <Field t={t} label="Joint Owner Aadhar Number" error={errorFor('jointAadhar')} fieldRef={setFieldRef('jointAadhar') as React.Ref<HTMLDivElement>}>
-                <input type="text" placeholder="12-digit Aadhar" value={jointAadhar} readOnly={isView} disabled={isView} maxLength={12} onChange={(e) => setJointAadhar(sanitizeDigits(e.target.value, 12))} className={fieldClass} />
-              </Field>
-              <Field t={t} label="Joint Owner PAN" error={errorFor('jointPan')} fieldRef={setFieldRef('jointPan') as React.Ref<HTMLDivElement>}>
-                <input type="text" placeholder="ABCDE1234F" value={jointPan} readOnly={isView} disabled={isView} maxLength={10} onChange={(e) => setJointPan(sanitizeAlphanumericUpper(e.target.value, 10))} className={fieldClass} />
-              </Field>
-            </div>
+            <>
+              <SubHeading t={t} title="Joint Owner — Personal Details" />
+              {/* Client review — the same details as the Primary Owner, in the
+                  same three rows. */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-4">
+                <Field t={t} label="Joint Owner First Name" required error={errorFor('jointName')} fieldRef={setFieldRef('jointName') as React.Ref<HTMLDivElement>}>
+                  <input type="text" placeholder="Enter first name" value={jointName} readOnly={isView} disabled={isView} onChange={(e) => setJointName(e.target.value)} className={fieldClass} />
+                </Field>
+                <Field t={t} label="Joint Owner Middle Name" required error={errorFor('jointMiddleName')} fieldRef={setFieldRef('jointMiddleName') as React.Ref<HTMLDivElement>}>
+                  <input type="text" placeholder="Enter middle name" value={jointMiddleName} readOnly={isView} disabled={isView} onChange={(e) => setJointMiddleName(e.target.value)} className={fieldClass} />
+                </Field>
+                <Field t={t} label="Joint Owner Last Name" required error={errorFor('jointLastName')} fieldRef={setFieldRef('jointLastName') as React.Ref<HTMLDivElement>}>
+                  <input type="text" placeholder="Enter last name" value={jointLastName} readOnly={isView} disabled={isView} onChange={(e) => setJointLastName(e.target.value)} className={fieldClass} />
+                </Field>
+                <Field t={t} label="Joint Owner Email ID" required error={errorFor('jointEmail')} fieldRef={setFieldRef('jointEmail') as React.Ref<HTMLDivElement>}>
+                  <input type="email" placeholder="Enter email address" value={jointEmail} readOnly={isView} disabled={isView} onChange={(e) => setJointEmail(e.target.value)} className={fieldClass} />
+                </Field>
+                <Field t={t} label="Joint Owner Photo" required error={errorFor('jointPhoto')} fieldRef={setFieldRef('jointPhoto') as React.Ref<HTMLDivElement>}>
+                  <CompactFileUpload t={t} isView={isView} accept={IMAGE_ACCEPT} value={jointPhoto} onChange={setJointPhoto}
+                    onView={(v) => openPreview('Joint Owner Photo', v)} />
+                </Field>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-4">
+                <Field t={t} label="Joint Owner Mobile Number" required error={errorFor('jointMobile')} fieldRef={setFieldRef('jointMobile') as React.Ref<HTMLDivElement>}>
+                  <PhoneInput theme={t} disabled={isView} code={jointCountryCode} onCodeChange={setJointCountryCode} number={jointMobile} onNumberChange={setJointMobile} />
+                  <label className="flex items-center gap-1.5 mt-1.5" style={{ fontSize: 10.5, color: t.textSecondary, cursor: isView ? 'default' : 'pointer' }}>
+                    <input type="checkbox" checked={jointMobileIsWhatsapp} disabled={isView}
+                      onChange={(e) => setJointMobileIsWhatsapp(e.target.checked)} style={{ width: 13, height: 13, cursor: isView ? 'default' : 'pointer' }} />
+                    <FaWhatsapp size={12} style={{ color: '#25D366', flexShrink: 0 }} /> Also on WhatsApp
+                  </label>
+                </Field>
+                <Field t={t} label="Joint Owner Secondary Mobile" error={errorFor('jointSecondaryNumber')} fieldRef={setFieldRef('jointSecondaryNumber') as React.Ref<HTMLDivElement>}>
+                  <PhoneInput theme={t} disabled={isView} code={jointSecondaryCountryCode} onCodeChange={setJointSecondaryCountryCode} number={jointSecondaryNumber} onNumberChange={setJointSecondaryNumber} />
+                  <label className="flex items-center gap-1.5 mt-1.5" style={{ fontSize: 10.5, color: t.textSecondary, cursor: isView ? 'default' : 'pointer' }}>
+                    <input type="checkbox" checked={jointSecondaryIsWhatsapp} disabled={isView}
+                      onChange={(e) => setJointSecondaryIsWhatsapp(e.target.checked)} style={{ width: 13, height: 13, cursor: isView ? 'default' : 'pointer' }} />
+                    <FaWhatsapp size={12} style={{ color: '#25D366', flexShrink: 0 }} /> Also on WhatsApp
+                  </label>
+                </Field>
+                <Field t={t} label="Joint Owner Address" required error={errorFor('jointAddress')} fieldRef={setFieldRef('jointAddress') as React.Ref<HTMLDivElement>}>
+                  <textarea placeholder="Enter address" value={jointAddress} readOnly={isView} disabled={isView} rows={2}
+                    onChange={(e) => setJointAddress(e.target.value)} className={fieldClass} style={{ resize: 'vertical' }} />
+                  {!isView && (
+                    <label className="flex items-center gap-1.5 mt-1" style={{ fontSize: 10.5, color: t.textSecondary, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={address.trim() !== '' && jointAddress === address}
+                        onChange={(e) => setJointAddress(e.target.checked ? address : '')} style={{ width: 13, height: 13, cursor: 'pointer' }} />
+                      Same as Primary Owner
+                    </label>
+                  )}
+                </Field>
+                <Field t={t} label="Joint Owner Aadhar Card Photo" required error={errorFor('jointAadharPhoto')} fieldRef={setFieldRef('jointAadharPhoto') as React.Ref<HTMLDivElement>}>
+                  <CompactFileUpload t={t} isView={isView} value={jointAadharPhoto} onChange={handleJointAadharPhotoChange}
+                    onView={(v) => openPreview('Joint Owner Aadhar Card', v)} />
+                  {ocrRunning === 'jointAadhar' && <p style={{ fontSize: 10, color: 'var(--brand-ink)', margin: '4px 0 0' }}>Reading Aadhar number from photo...</p>}
+                </Field>
+                <Field t={t} label="Joint Owner Pancard Photo" required error={errorFor('jointPanPhoto')} fieldRef={setFieldRef('jointPanPhoto') as React.Ref<HTMLDivElement>}>
+                  <CompactFileUpload t={t} isView={isView} value={jointPanPhoto} onChange={handleJointPancardPhotoChange}
+                    onView={(v) => openPreview('Joint Owner Pancard', v)} />
+                  {ocrRunning === 'jointPancard' && <p style={{ fontSize: 10, color: 'var(--brand-ink)', margin: '4px 0 0' }}>Reading PAN number from photo...</p>}
+                </Field>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-1">
+                <Field t={t} label="Joint Owner Date of Birth" required error={errorFor('jointDob')} fieldRef={setFieldRef('jointDob') as React.Ref<HTMLDivElement>}>
+                  <div className="flex items-center gap-2">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <DobPicker theme={t} value={jointDob} disabled={isView} onChange={setJointDob} />
+                    </div>
+                    {jointAge && (
+                      <div className="rounded-xl px-2 py-2 flex-shrink-0" style={{ background: t.insetBg, border: `1px solid ${t.inputBorder}` }}>
+                        <p style={{ fontSize: 9, color: t.textSecondary, margin: 0, fontWeight: 600 }}>Age</p>
+                        <p style={{ fontSize: 10.5, color: 'var(--brand-ink)', margin: 0, fontWeight: 700, whiteSpace: 'nowrap' }}>{jointAge.years}y {jointAge.months}m</p>
+                      </div>
+                    )}
+                  </div>
+                </Field>
+                <Field t={t} label="Joint Owner Aadhar Number" required error={errorFor('jointAadhar')} fieldRef={setFieldRef('jointAadhar') as React.Ref<HTMLDivElement>}>
+                  <input type="text" placeholder="Enter Aadhar number" value={jointAadhar} readOnly={isView} disabled={isView} maxLength={12} onChange={(e) => setJointAadhar(sanitizeDigits(e.target.value, 12))} className={fieldClass} />
+                </Field>
+                <Field t={t} label="Joint Owner Pancard Number" error={errorFor('jointPan')} fieldRef={setFieldRef('jointPan') as React.Ref<HTMLDivElement>}>
+                  <input type="text" placeholder="Enter PAN number" value={jointPan} readOnly={isView} disabled={isView} maxLength={10} onChange={(e) => setJointPan(sanitizeAlphanumericUpper(e.target.value, 10))} className={fieldClass} />
+                </Field>
+              </div>
+            </>
           )}
         </div>
       </AccordionSection>
@@ -2711,6 +2889,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
             aadhar: aadharNumber, pan: pancardNumber, address, dob: dateOfBirth,
             age: age ? `${age.years}y ${age.months}m` : '',
             altName: alternatePersonName, altMobile: alternatePersonMobile ? `${alternatePersonCountryCode} ${alternatePersonMobile}` : '',
+            jointOwner: hasJointOwner ? [
+              [jointName, jointMiddleName, jointLastName].filter(Boolean).join(' '),
+              jointMobile && `${jointCountryCode} ${jointMobile}${jointMobileIsWhatsapp ? ' (WhatsApp)' : ''}`,
+              jointEmail, jointDob && `DOB ${jointDob}`, jointAadhar && `Aadhaar ${jointAadhar}`, jointPan && `PAN ${jointPan}`, jointAddress,
+            ].filter(Boolean).join(' · ') : '',
             companyName: effectiveCompanyName, projectName, buildingName, wingName, floorLabel,
             // V_22.0 item 9 — these 3 preview rows describe whichever unit
             // type is actually selected, so a shop booking's preview shows
@@ -2731,6 +2914,11 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
               { label: 'Application Form', value: applicationForm },
               { label: 'Declaration Form', value: declarationForm },
               { label: 'Allotment Letter', value: allotmentLetter },
+              ...(hasJointOwner ? [
+                { label: 'Joint Owner Photo', value: jointPhoto },
+                { label: 'Joint Owner Aadhar Card', value: jointAadharPhoto },
+                { label: 'Joint Owner Pancard', value: jointPanPhoto },
+              ] : []),
             ],
           }}
         />

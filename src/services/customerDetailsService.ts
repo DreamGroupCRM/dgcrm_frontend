@@ -43,6 +43,7 @@
 // derived instead from the selected Building's own project_name, which
 // already round-trips correctly.
 
+import { jointOwnerFullName } from '../utils/jointOwner';
 import axiosInstance from './axiosConfig';
 import { notifyPendingApprovalsChanged } from './pendingApprovalsService';
 import {
@@ -113,6 +114,12 @@ export interface BackendCustomer {
   alternate_contact_mobile: string | null;
   joint_owner_name?: string | null; joint_owner_country_code?: string | null; joint_owner_mobile?: string | null;
   joint_owner_email?: string | null; joint_owner_aadhar?: string | null; joint_owner_pan?: string | null;
+  joint_owner_middle_name?: string | null; joint_owner_last_name?: string | null;
+  joint_owner_mobile_is_whatsapp?: boolean | number | null;
+  joint_owner_secondary_country_code?: string | null; joint_owner_secondary_mobile?: string | null;
+  joint_owner_secondary_is_whatsapp?: boolean | number | null;
+  joint_owner_address?: string | null; joint_owner_dob?: string | null;
+  joint_owner_image?: string | null; joint_owner_aadhar_card?: string | null; joint_owner_pan_card?: string | null;
   company_name: string | null;
   has_parking: boolean;
   parking_no: string | null;
@@ -257,7 +264,7 @@ const mapCustomerRow = (bc: BackendCustomer): Customer => ({
   flat_total: bc.flat_amount != null ? Number(bc.flat_amount) : null,
   is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   missing_items: bc.missing_items,
-  joint_owner_name: bc.joint_owner_name ?? null,
+  joint_owner_name: jointOwnerFullName(bc),
   incomplete_since: bc.incomplete_since ?? null,
   monthly_installment_date: nextMonthlyInstallmentDate(bc.installment_date),
   // V_26.0 — the EMI's own day of the month (the next date can be clamped to a shorter month).
@@ -295,8 +302,15 @@ const mapCancellation = (bc: BackendCustomer): CustomerFullDetail['cancellation'
 export const mapCustomerFullDetail = (bc: BackendCustomer): CustomerFullDetail => ({
   cancellation: mapCancellation(bc),
   joint_owner: bc.joint_owner_name ? {
-    name: bc.joint_owner_name, country_code: bc.joint_owner_country_code || '+91', mobile: bc.joint_owner_mobile ?? '',
-    email: bc.joint_owner_email ?? '', aadhar: bc.joint_owner_aadhar ?? '', pan: bc.joint_owner_pan ?? '',
+    name: jointOwnerFullName(bc) ?? '',
+    first_name: bc.joint_owner_name, middle_name: bc.joint_owner_middle_name ?? '', last_name: bc.joint_owner_last_name ?? '',
+    country_code: bc.joint_owner_country_code || '+91', mobile: bc.joint_owner_mobile ?? '',
+    mobile_is_whatsapp: Boolean(Number(bc.joint_owner_mobile_is_whatsapp ?? 0)),
+    secondary_country_code: bc.joint_owner_secondary_country_code || '+91', secondary_mobile: bc.joint_owner_secondary_mobile ?? '',
+    secondary_is_whatsapp: Boolean(Number(bc.joint_owner_secondary_is_whatsapp ?? 0)),
+    email: bc.joint_owner_email ?? '', address: bc.joint_owner_address ?? '', date_of_birth: bc.joint_owner_dob ? String(bc.joint_owner_dob).slice(0, 10) : '',
+    aadhar: bc.joint_owner_aadhar ?? '', pan: bc.joint_owner_pan ?? '',
+    photo_url: bc.joint_owner_image ?? null, aadhar_card_url: bc.joint_owner_aadhar_card ?? null, pan_card_url: bc.joint_owner_pan_card ?? null,
   } : null,
   is_incomplete: Boolean(Number(bc.is_incomplete ?? 0)),
   id: String(bc.id),

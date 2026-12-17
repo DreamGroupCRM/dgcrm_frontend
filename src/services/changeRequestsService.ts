@@ -64,7 +64,11 @@ export const ADMIN_EDITABLE_EMPLOYEE_FIELDS = [
 /** Upload field → the key the request stores it under. */
 export const EMPLOYEE_DOC_FIELDS: Record<string, string> = { photo: 'photo_url', aadhaar_card_img: 'aadhaar_card_img', pan_card_img: 'pan_card_img' };
 export const ADMIN_BOOLEAN_FIELDS = ['mobile_is_whatsapp', 'has_parking'];
-export const CUSTOMER_DOC_FIELDS = ['customer_image', 'application_form', 'declaration_form', 'aadhar_card', 'pan_card', 'allotment_letter'] as const;
+export const CUSTOMER_DOC_FIELDS = [
+  'customer_image', 'application_form', 'declaration_form', 'aadhar_card', 'pan_card', 'allotment_letter',
+  // Client review — the Joint Owner's photo, Aadhaar card and PAN card.
+  'joint_owner_image', 'joint_owner_aadhar_card', 'joint_owner_pan_card',
+] as const;
 
 /** PUT /api/change-requests/:id/admin-edit (multipart) — Admin's corrections. */
 export const adminEditChangeRequest = async (

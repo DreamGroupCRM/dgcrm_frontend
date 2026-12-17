@@ -29,6 +29,15 @@ const FIELD_LABELS: Record<string, string> = {
   customer_image: 'Customer Photo', aadhar_card: 'Aadhaar Card', pan_card: 'PAN Card',
   photo_url: 'Photo', aadhaar_card_img: 'Aadhaar Card', pan_card_img: 'PAN Card', residential_address: 'Address',
   assigned_to: 'Assigned To',
+  // Client review — the Joint Owner's details (joint_owner_name is their First Name).
+  joint_owner_name: 'Joint Owner First Name', joint_owner_middle_name: 'Joint Owner Middle Name', joint_owner_last_name: 'Joint Owner Last Name',
+  joint_owner_country_code: 'Joint Owner Country Code', joint_owner_mobile: 'Joint Owner Mobile',
+  joint_owner_mobile_is_whatsapp: 'Joint Owner WhatsApp on this Mobile',
+  joint_owner_secondary_country_code: 'Joint Owner Secondary Country Code', joint_owner_secondary_mobile: 'Joint Owner Secondary Mobile',
+  joint_owner_secondary_is_whatsapp: 'Joint Owner WhatsApp on Secondary', joint_owner_email: 'Joint Owner Email',
+  joint_owner_address: 'Joint Owner Address', joint_owner_dob: 'Joint Owner Date of Birth',
+  joint_owner_aadhar: 'Joint Owner Aadhaar No', joint_owner_pan: 'Joint Owner PAN No',
+  joint_owner_image: 'Joint Owner Photo', joint_owner_aadhar_card: 'Joint Owner Aadhaar Card', joint_owner_pan_card: 'Joint Owner PAN Card',
 };
 export function fieldLabel(key: string): string {
   return FIELD_LABELS[key] ?? key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());

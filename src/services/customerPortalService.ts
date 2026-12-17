@@ -36,6 +36,8 @@ export interface PortalBookingDetail {
   id: number;
   customer_code: string;
   name: string | null;
+  /** Client review — the Joint Owner's full name only (no other detail of theirs reaches the portal). */
+  joint_owner_name?: string | null;
   middle_name: string | null;
   last_name: string | null;
   mobile_number: string | null;

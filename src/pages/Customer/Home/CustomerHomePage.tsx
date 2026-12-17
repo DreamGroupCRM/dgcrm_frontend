@@ -73,6 +73,8 @@ const CustomerHomePage: React.FC = () => {
                 Customer ID : {detail.customer_code}
                 {selected?.is_cancelled && <span className="cp-cancelled-tag">CANCELLED</span>}
               </div>
+              {/* Client review — the booking's Joint Owner (name only). */}
+              {detail.joint_owner_name && <div className="cp-person-sub">Joint Owner : {detail.joint_owner_name}</div>}
             </div>
           </div>
           <div className="cp-home-grid2">

@@ -1009,7 +1009,13 @@ export interface CustomerDetailFormValues {
 // nothing is re-uploaded just from viewing/loading the record.
 /** Client review — a booking's Joint Owner (login and customer work stay with the Primary). */
 export interface JointOwner {
-  name: string; country_code: string; mobile: string; email: string; aadhar: string; pan: string;
+  /** The full name ("First Middle Last"). */
+  name: string;
+  first_name: string; middle_name: string; last_name: string;
+  country_code: string; mobile: string; mobile_is_whatsapp: boolean;
+  secondary_country_code: string; secondary_mobile: string; secondary_is_whatsapp: boolean;
+  email: string; address: string; date_of_birth: string; aadhar: string; pan: string;
+  photo_url: string | null; aadhar_card_url: string | null; pan_card_url: string | null;
 }
 
 export interface CustomerFullDetail extends Omit<
