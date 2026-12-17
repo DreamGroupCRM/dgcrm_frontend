@@ -5,9 +5,10 @@
 // The office's own sheet, one per building per month:
 //   FLAT NO. | NAME | DATE | A/C | MODE | AMOUNT | RECEIVED DATE | RECEIVED
 // DGCRM fills everything except RECEIVED DATE and RECEIVED. The employee
-// enters those from Tally (one row per payment: each flat has two spare
-// rows), uploads the sheet back, and every entry is compared with the
-// payments entered in DGCRM for that month. Nothing in DGCRM is changed.
+// enters those from Tally (one row per flat, as before: two payments are
+// "8 & 25 may" and their total), uploads the sheet back, and each flat's
+// total is compared with the payments entered in DGCRM for that month
+// (each payment is already in DGCRM). Nothing in DGCRM is changed.
 //
 // Pure functions + the workbook layout (ExcelJS is passed in, so the page
 // loads it only when needed).
@@ -23,16 +24,21 @@ export interface ReceivedPayment {
   types: string[]; mode: string | null; approved: boolean;
 }
 
-/** One RECEIVED DATE / RECEIVED pair read from the uploaded sheet. */
+/** One filled RECEIVED DATE / RECEIVED row of the uploaded sheet. */
 export interface SheetEntry {
   sheet: string; line: number; code: string; flat: string; name: string;
-  amount: number | null; date: string | null; amountText: string; dateText: string;
+  amount: number | null;
+  /** Every date read from RECEIVED DATE ("8 & 25 may" = two). */
+  dates: string[];
+  amountText: string; dateText: string;
 }
 
 export type ResultKind = 'matched' | 'amount_differs' | 'date_differs' | 'not_in_dgcrm' | 'missing_in_sheet' | 'unknown_customer' | 'note';
+/** One flat's result for the month: the sheet's total and dates against DGCRM's payments. */
 export interface ResultRow {
   kind: ResultKind; building: string; flat: string; name: string; code: string;
-  entry?: SheetEntry; payment?: ReceivedPayment; note: string;
+  entries: SheetEntry[]; payments: ReceivedPayment[];
+  sheetTotal: number; crmTotal: number; note: string;
 }
 export const RESULT_LABEL: Record<ResultKind, string> = {
   matched: 'Matched',
@@ -47,7 +53,6 @@ export const RESULT_LABEL: Record<ResultKind, string> = {
 export const META_SHEET = '_dgcrm';
 const META_MARK = 'DGCRM-STATEMENT-1';
 const HEADER = ['FLAT NO.', 'NAME', 'DATE', 'A/C', 'MODE', 'AMOUNT', 'RECEIVED DATE', 'RECEIVED', 'STATUS', 'CUSTOMER ID'];
-const EXTRA_ROWS = 2; // spare rows per flat for a 2nd / 3rd payment in the month
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 /** "DAISY MAY26" — the sheet's name, as the office names them (Excel: 31 characters, no []:*?/\). */
@@ -87,7 +92,7 @@ export function buildStatementWorkbook(ExcelJS: typeof ExcelJSNS, ym: string, bu
     ws.getCell('A1').font = { italic: true, size: 16 };
     ws.getCell('A1').alignment = { horizontal: 'center' };
     ws.getRow(1).height = 21;
-    ws.getCell('J1').value = 'Fill RECEIVED DATE and RECEIVED from Tally (one row per payment).';
+    ws.getCell('J1').value = 'Fill RECEIVED DATE and RECEIVED from Tally. Do not change CUSTOMER ID.';
     ws.getCell('J1').font = { italic: true, size: 9, color: { argb: 'FF6B7280' } };
 
     ws.mergeCells('A3:H3');
@@ -106,52 +111,39 @@ export function buildStatementWorkbook(ExcelJS: typeof ExcelJSNS, ym: string, bu
     });
     head.height = 22;
 
+    // One row per flat, as the office's sheet. Two payments in the month: one
+    // row with both dates ("8 & 25 may") and the total, or a row inserted
+    // under it with the same FLAT NO.
     let r = 5;
     b.rows.forEach((row, idx) => {
-      const first = r;
-      const shade = idx % 2 === 1 ? SHADE : undefined;
-      for (let k = 0; k <= EXTRA_ROWS; k++) {
-        const line = ws.getRow(r);
-        const main = k === 0;
-        line.getCell(1).value = row.flat;
-        line.getCell(2).value = main ? row.name : `  ↳ ${k === 1 ? '2nd' : '3rd'} payment (if any)`;
-        if (main) {
-          if (row.regular) {
-            line.getCell(3).value = row.emi_day;
-            line.getCell(4).value = row.account || null;
-            line.getCell(5).value = row.mode || null;
-            line.getCell(6).value = row.amount;
-          } else {
-            ws.mergeCells(r, 3, r, 6);
-            line.getCell(3).value = 'NOT REGULAR';
-            line.getCell(3).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NOT_REGULAR_FILL } };
-          }
-        }
-        line.getCell(10).value = row.customer_code;
-        for (let col = 1; col <= 10; col++) {
-          const c = line.getCell(col);
-          c.alignment = { horizontal: col === 2 ? 'left' : 'center', vertical: 'middle' };
-          c.border = { bottom: k === EXTRA_ROWS ? THIN : undefined, left: col === 1 || col === 7 ? THIN : undefined, right: col === 8 ? THIN : undefined };
-          if (shade && !(main && !row.regular && col >= 3 && col <= 6)) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: shade } };
-          if (!main && col <= 2) c.font = { size: 9, color: { argb: 'FF9CA3AF' } };
-        }
-        line.getCell(6).numFmt = RUPEE;
-        line.getCell(7).numFmt = 'dd-mmm-yy';
-        line.getCell(8).numFmt = RUPEE;
-        line.getCell(10).font = { size: 9, color: { argb: 'FF6B7280' } };
-        // A Received Date in this month; an amount above zero (a warning, not a block).
-        line.getCell(7).dataValidation = {
-          type: 'date', operator: 'between', allowBlank: true, showErrorMessage: true, errorStyle: 'warning',
-          formulae: [firstDay, lastDay], errorTitle: 'Received Date', error: `Expected a date in ${MONTHS[m - 1]} ${y}.`,
-        };
-        line.getCell(8).dataValidation = {
-          type: 'decimal', operator: 'greaterThan', allowBlank: true, showErrorMessage: true, errorStyle: 'warning',
-          formulae: [0], errorTitle: 'Received', error: 'Enter the amount received (a number).',
-        };
-        r++;
+      const line = ws.getRow(r);
+      line.getCell(1).value = row.flat;
+      line.getCell(2).value = row.name;
+      if (row.regular) {
+        line.getCell(3).value = row.emi_day;
+        line.getCell(4).value = row.account || null;
+        line.getCell(5).value = row.mode || null;
+        line.getCell(6).value = row.amount;
+      } else {
+        ws.mergeCells(r, 3, r, 6);
+        line.getCell(3).value = 'NOT REGULAR';
       }
-      ws.getCell(first, 9).value = { formula: `IF(SUM(H${first}:H${r - 1})=0,"PENDING","PAID")` } as ExcelJSNS.CellFormulaValue;
-      ws.getCell(first, 9).font = { bold: true };
+      line.getCell(9).value = { formula: `IF(H${r}="","PENDING","PAID")` } as ExcelJSNS.CellFormulaValue;
+      line.getCell(10).value = row.customer_code;
+      const shade = idx % 2 === 1 ? SHADE : undefined;
+      for (let col = 1; col <= 10; col++) {
+        const c = line.getCell(col);
+        c.alignment = { horizontal: col === 2 ? 'left' : 'center', vertical: 'middle' };
+        c.border = { bottom: THIN, left: col === 1 || col === 7 ? THIN : undefined, right: col === 8 ? THIN : undefined };
+        if (!row.regular && col >= 3 && col <= 6) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NOT_REGULAR_FILL } };
+        else if (shade) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: shade } };
+      }
+      line.getCell(6).numFmt = RUPEE;
+      line.getCell(7).numFmt = 'dd-mmm-yy';
+      line.getCell(8).numFmt = RUPEE;
+      line.getCell(9).font = { bold: true };
+      line.getCell(10).font = { size: 9, color: { argb: 'FF6B7280' } };
+      r++;
     });
     const lastData = Math.max(5, r - 1);
 
@@ -212,6 +204,32 @@ export function readDate(v: unknown, ym: string): string | null {
   return null;
 }
 
+/**
+ * Every date in a RECEIVED DATE cell: a date, or text such as "8 & 25 may",
+ * "03&18 jun", "12/05/2026, 25/05/2026". A bare day takes the month named
+ * in the cell, else the statement's month.
+ */
+export function readDates(v: unknown, ym: string): string[] {
+  const one = readDate(v, ym);
+  if (one) return [one];
+  const s = String(v ?? '').trim();
+  if (!s) return [];
+  const named = /([a-z]{3})[a-z]*/i.exec(s.replace(/\d+/g, ' '));
+  const mi = named ? MONTHS.indexOf(named[1].toUpperCase()) : -1;
+  const monthYm = mi >= 0 ? `${ym.slice(0, 4)}-${pad(mi + 1)}` : ym;
+  const out: string[] = [];
+  for (const part of s.split(/\s*(?:&|,|\band\b|\+)\s*/i)) {
+    const full = readDate(part, ym);
+    if (full) { out.push(full); continue; }
+    const day = /^(\d{1,2})(?:st|nd|rd|th)?(?:\s+[a-z]+)?$/i.exec(part.trim());
+    if (day) {
+      const d = readDate(`${day[1]}/${monthYm.slice(5, 7)}/${monthYm.slice(0, 4)}`, ym);
+      if (d) out.push(d);
+    }
+  }
+  return out;
+}
+
 /** A RECEIVED cell → amount, else null ("NXT MONTH", "-", blank). */
 export function readAmount(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
@@ -254,14 +272,14 @@ export function parseStatementWorkbook(wb: ExcelJSNS.Workbook): { month: string;
       if (!code && a && a === lastFlat) code = lastCode;
       if (a) lastFlat = a;
       if (code) lastCode = code;
-      if (name && !name.startsWith('↳')) lastName = name;
+      if (name) lastName = name;
       const rawDate = cellValue(row.getCell(7).value);
       const rawAmount = cellValue(row.getCell(8).value);
       const dateText = textOf(rawDate); const amountText = textOf(rawAmount);
       if (!dateText && !amountText) return;
       entries.push({
-        sheet: ws.name, line: n, code, flat: a, name: name.startsWith('↳') || !name ? lastName : name,
-        amount: readAmount(rawAmount), date: readDate(rawDate, month), amountText, dateText,
+        sheet: ws.name, line: n, code, flat: a, name: name || lastName,
+        amount: readAmount(rawAmount), dates: readDates(rawDate, month), amountText, dateText,
       });
     });
   }
@@ -269,82 +287,84 @@ export function parseStatementWorkbook(wb: ExcelJSNS.Workbook): { month: string;
 }
 
 const dmy = (ymd: string | null | undefined) => (ymd ? ymd.split('-').reverse().join('/') : '');
+const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+const dateList = (dates: string[]) => [...new Set(dates)].sort().map(dmy).join(', ');
 
 /**
- * Compares the sheet's entries with DGCRM's payments of the month, flat by
- * flat: same amount and date = matched; same amount, other date = date
- * differs; same date, other amount = amount differs; what is left on either
- * side is missing on the other. A Multiple Payment is one entry (one receipt).
+ * Compares the sheet with DGCRM flat by flat for the month. Each payment is
+ * already in DGCRM, so the sheet may hold one row per flat (both dates and
+ * the total): the flat's sheet total must equal its DGCRM total, and the
+ * sheet's dates the DGCRM payments' dates. A Multiple Payment is one payment.
  */
 export function compareStatement(
   entries: SheetEntry[], payments: ReceivedPayment[], buildings: StatementBuilding[],
 ): ResultRow[] {
-  const who = new Map<string, { id: number; flat: string; name: string; building: string }>();
-  for (const b of buildings) for (const r of b.rows) who.set(r.customer_code.toUpperCase(), { id: r.customer_id, flat: r.flat, name: r.name, building: b.name });
-  const byId = new Map<number, ReceivedPayment[]>();
-  for (const p of payments) byId.set(p.customer_id, [...(byId.get(p.customer_id) ?? []), p]);
+  const byCode = new Map<string, { row: StatementRow; building: string }>();
+  for (const b of buildings) for (const r of b.rows) byCode.set(r.customer_code.toUpperCase(), { row: r, building: b.name });
+  const paid = new Map<number, ReceivedPayment[]>();
+  for (const p of payments) paid.set(p.customer_id, [...(paid.get(p.customer_id) ?? []), p]);
+  const sheetOf = new Map<number, SheetEntry[]>();
 
   const out: ResultRow[] = [];
-  const sheetByCustomer = new Map<number, SheetEntry[]>();
   for (const e of entries) {
-    const c = who.get(e.code.toUpperCase());
+    const c = byCode.get(e.code.toUpperCase());
     if (!c) {
-      out.push({ kind: 'unknown_customer', building: e.sheet, flat: e.flat, name: e.name, code: e.code, entry: e,
-        note: `Row ${e.line}: no CUSTOMER ID — copy it from the flat's row (column J).` });
+      out.push({ kind: 'unknown_customer', building: e.sheet, flat: e.flat, name: e.name, code: e.code, entries: [e], payments: [],
+        sheetTotal: e.amount ?? 0, crmTotal: 0, note: `Row ${e.line}: no CUSTOMER ID — keep the flat's CUSTOMER ID (column J).` });
       continue;
     }
     if (e.amount == null) {
-      out.push({ kind: 'note', building: c.building, flat: c.flat, name: c.name, code: e.code, entry: e,
-        note: `"${e.amountText || e.dateText}" — not read as a payment.` });
+      out.push({ kind: 'note', building: c.building, flat: c.row.flat, name: c.row.name, code: c.row.customer_code, entries: [e], payments: [],
+        sheetTotal: 0, crmTotal: 0, note: `"${e.amountText || e.dateText}" — not read as an amount.` });
       continue;
     }
-    sheetByCustomer.set(c.id, [...(sheetByCustomer.get(c.id) ?? []), e]);
+    sheetOf.set(c.row.customer_id, [...(sheetOf.get(c.row.customer_id) ?? []), e]);
   }
 
   for (const b of buildings) {
     for (const r of b.rows) {
-      const sheet = [...(sheetByCustomer.get(r.customer_id) ?? [])];
-      const crm = [...(byId.get(r.customer_id) ?? [])];
-      const base = { building: b.name, flat: r.flat, name: r.name, code: r.customer_code };
-      const take = (test: (e: SheetEntry, p: ReceivedPayment) => boolean, kind: ResultKind, note: (e: SheetEntry, p: ReceivedPayment) => string) => {
-        for (let i = 0; i < sheet.length; i++) {
-          const e = sheet[i];
-          const j = crm.findIndex((p) => test(e, p));
-          if (j < 0) continue;
-          const p = crm[j];
-          out.push({ ...base, kind, entry: e, payment: p, note: note(e, p) + (p.approved ? '' : ' · Awaiting approval in DGCRM.') });
-          sheet.splice(i, 1); crm.splice(j, 1); i--;
-        }
-      };
-      const same = (a: number, b2: number) => Math.abs(a - b2) < 0.5;
-      take((e, p) => same(e.amount!, p.amount) && e.date === p.date, 'matched', () => '');
-      take((e, p) => same(e.amount!, p.amount), 'date_differs',
-        (e, p) => (e.date ? `Tally ${dmy(e.date)}, DGCRM ${dmy(p.date)}.` : `Received Date not filled in the sheet; DGCRM ${dmy(p.date)}.`));
-      take((e, p) => !!e.date && e.date === p.date, 'amount_differs',
-        (e, p) => `Tally ₹${e.amount!.toLocaleString('en-IN')}, DGCRM ₹${p.amount.toLocaleString('en-IN')}.`);
-      for (const e of sheet) out.push({ ...base, kind: 'not_in_dgcrm', entry: e, note: 'Entered in the sheet, no matching payment in DGCRM this month.' });
-      for (const p of crm) out.push({ ...base, kind: 'missing_in_sheet', payment: p, note: `${p.types.join(' + ')} entered in DGCRM, not in the sheet.` });
+      const sheet = sheetOf.get(r.customer_id) ?? [];
+      const crm = paid.get(r.customer_id) ?? [];
+      if (!sheet.length && !crm.length) continue; // nothing received, nothing entered
+      const sheetTotal = sheet.reduce((s, e) => s + (e.amount ?? 0), 0);
+      const crmTotal = crm.reduce((s, p) => s + p.amount, 0);
+      const sheetDates = [...new Set(sheet.flatMap((e) => e.dates))].sort();
+      const crmDates = [...new Set(crm.map((p) => p.date))].sort();
+      const awaiting = crm.some((p) => !p.approved) ? ' · Awaiting approval in DGCRM.' : '';
+      const base = { building: b.name, flat: r.flat, name: r.name, code: r.customer_code, entries: sheet, payments: crm, sheetTotal, crmTotal };
+      let kind: ResultKind; let note: string;
+      if (!sheet.length) { kind = 'missing_in_sheet'; note = `${inr(crmTotal)} received in DGCRM (${dateList(crmDates)}), not in the sheet.`; }
+      else if (!crm.length) { kind = 'not_in_dgcrm'; note = `${inr(sheetTotal)} in the sheet, no payment in DGCRM this month.`; }
+      else if (Math.abs(sheetTotal - crmTotal) >= 0.5) {
+        kind = 'amount_differs';
+        note = `Tally ${inr(sheetTotal)}, DGCRM ${inr(crmTotal)} — difference ${inr(Math.abs(sheetTotal - crmTotal))}.`;
+      } else if (!sheetDates.length) { kind = 'date_differs'; note = `Received Date not filled; DGCRM ${dateList(crmDates)}.`; }
+      else if (sheetDates.join() !== crmDates.join()) { kind = 'date_differs'; note = `Tally ${dateList(sheetDates)}, DGCRM ${dateList(crmDates)}.`; }
+      else { kind = 'matched'; note = crm.length > 1 ? `${crm.length} payments in DGCRM.` : ''; }
+      out.push({ ...base, kind, note: note + awaiting });
     }
   }
   return out;
 }
 
-/** The result as a workbook (one row per check, with the reason). */
+/** The result as a workbook (one row per flat, with the reason). */
 export function buildResultWorkbook(ExcelJS: typeof ExcelJSNS, ym: string, results: ResultRow[]): ExcelJSNS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(`RECON ${ym}`, { views: [{ state: 'frozen', ySplit: 1 }] });
   ws.columns = [
     { header: 'STATUS', width: 24 }, { header: 'BUILDING', width: 18 }, { header: 'FLAT NO.', width: 10 }, { header: 'NAME', width: 28 },
-    { header: 'CUSTOMER ID', width: 12 }, { header: 'TALLY DATE', width: 12 }, { header: 'TALLY AMOUNT', width: 13 },
-    { header: 'DGCRM DATE', width: 12 }, { header: 'DGCRM AMOUNT', width: 13 }, { header: 'RECEIPT NO.', width: 14 },
-    { header: 'PAYMENT TYPE', width: 18 }, { header: 'NOTE', width: 50 },
+    { header: 'CUSTOMER ID', width: 12 }, { header: 'TALLY DATE', width: 22 }, { header: 'TALLY AMOUNT', width: 14 },
+    { header: 'DGCRM DATE', width: 22 }, { header: 'DGCRM AMOUNT', width: 14 }, { header: 'RECEIPT NO.', width: 22 },
+    { header: 'PAYMENT TYPE', width: 22 }, { header: 'NOTE', width: 55 },
   ];
   ws.getRow(1).font = { bold: true };
   for (const r of results) {
     ws.addRow([
       RESULT_LABEL[r.kind], r.building, r.flat, r.name, r.code,
-      r.entry ? (r.entry.date ? dmy(r.entry.date) : r.entry.dateText) : '', r.entry ? (r.entry.amount ?? r.entry.amountText) : '',
-      r.payment ? dmy(r.payment.date) : '', r.payment?.amount ?? '', r.payment?.receipt ?? '', r.payment?.types.join(' + ') ?? '', r.note,
+      r.entries.map((e) => (e.dates.length ? dateList(e.dates) : e.dateText)).filter(Boolean).join(' | '),
+      r.entries.length ? (r.kind === 'note' ? r.entries[0].amountText : r.sheetTotal) : '',
+      dateList(r.payments.map((p) => p.date)), r.payments.length ? r.crmTotal : '',
+      r.payments.map((p) => p.receipt || '—').join(', '), [...new Set(r.payments.flatMap((p) => p.types))].join(' + '), r.note,
     ]);
   }
   for (const col of [7, 9]) ws.getColumn(col).numFmt = RUPEE;

@@ -101,8 +101,8 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
   }, [results]);
   const issues = results ? results.length - counts.matched : 0;
   const totals = useMemo(() => {
-    const sheet = (results ?? []).reduce((s, r) => s + (r.entry?.amount ?? 0), 0);
-    const crm = (results ?? []).reduce((s, r) => s + (r.payment?.amount ?? 0), 0);
+    const sheet = (results ?? []).reduce((s, r) => s + (r.kind === 'note' ? 0 : r.sheetTotal), 0);
+    const crm = (results ?? []).reduce((s, r) => s + r.crmTotal, 0);
     return { sheet, crm };
   }, [results]);
   const visible = (results ?? [])
@@ -179,7 +179,7 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
               </button>
               <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
                 One sheet per building: FLAT NO., NAME, DATE, A/C, MODE and AMOUNT filled; RECEIVED DATE and RECEIVED left for you.
-                Each flat has two spare rows for a 2nd / 3rd payment in the month.
+                One row per flat; two payments in a month: both dates ("8 & 25 may") and the total.
               </div>
             </div>
 
@@ -191,8 +191,8 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
               </label>
               <input id="st-file" type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
               <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
-                The month and buildings are read from the file. Every RECEIVED entry is checked against the payments in DGCRM received that month
-                (EMI, Booking, Booster, Extra Pay — all), by amount and date.
+                The month and buildings are read from the file. Each flat's RECEIVED total and dates are checked against its payments in DGCRM
+                received that month (EMI, Booking, Booster, Extra Pay — all).
               </div>
             </div>
           </div>
@@ -246,15 +246,20 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
                           <div style={{ color: t.textSecondary, fontSize: 11 }}>{r.building}{r.code ? ` · ${r.code}` : ''}</div>
                         </td>
                         <td style={td}>
-                          {r.entry ? (<>
-                            <div style={{ fontWeight: 700 }}>{r.entry.amount != null ? rupee(r.entry.amount) : r.entry.amountText || '—'}</div>
-                            <div style={{ color: t.textSecondary, fontSize: 11 }}>{r.entry.date ? dmy(r.entry.date) : r.entry.dateText || 'No date'} · {r.entry.sheet} row {r.entry.line}</div>
+                          {r.entries.length ? (<>
+                            <div style={{ fontWeight: 700 }}>{r.kind === 'note' ? r.entries[0].amountText || '—' : rupee(r.sheetTotal)}</div>
+                            <div style={{ color: t.textSecondary, fontSize: 11 }}>
+                              {r.entries.map((e) => (e.dates.length ? e.dates.map(dmy).join(', ') : e.dateText || 'No date')).join(' | ')}
+                              {' · '}{r.entries[0].sheet} row {r.entries.map((e) => e.line).join(', ')}
+                            </div>
                           </>) : <span style={{ color: t.textSecondary }}>—</span>}
                         </td>
                         <td style={td}>
-                          {r.payment ? (<>
-                            <div style={{ fontWeight: 700 }}>{rupee(r.payment.amount)}</div>
-                            <div style={{ color: t.textSecondary, fontSize: 11 }}>{dmy(r.payment.date)} · {r.payment.types.join(' + ')} · {r.payment.receipt || 'No receipt yet'}</div>
+                          {r.payments.length ? (<>
+                            <div style={{ fontWeight: 700 }}>{rupee(r.crmTotal)}</div>
+                            {r.payments.map((p) => (
+                              <div key={p.key} style={{ color: t.textSecondary, fontSize: 11 }}>{dmy(p.date)} · {rupee(p.amount)} · {p.types.join(' + ')} · {p.receipt || 'No receipt yet'}</div>
+                            ))}
                           </>) : <span style={{ color: t.textSecondary }}>—</span>}
                         </td>
                         <td style={{ ...td, color: t.textSecondary }}>{r.note || '—'}</td>
