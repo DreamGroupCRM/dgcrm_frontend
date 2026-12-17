@@ -179,7 +179,8 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
               </button>
               <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
                 One sheet per building: FLAT NO., NAME, DATE, A/C, MODE and AMOUNT filled; RECEIVED DATE and RECEIVED left for you.
-                One row per flat; two payments in a month: both dates ("8 & 25 may") and the total.
+                One row for each payment DGCRM has for the flat that month (an empty row when none). A payment in Tally that is not
+                listed: insert a row under the flat with the same FLAT NO.
               </div>
             </div>
 
@@ -191,8 +192,8 @@ export const StatementModal: React.FC<{ t: AppTheme; buildings: { id: string | n
               </label>
               <input id="st-file" type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
               <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
-                The month and buildings are read from the file. Each flat's RECEIVED total and dates are checked against its payments in DGCRM
-                received that month (EMI, Booking, Booster, Extra Pay — all).
+                The month and buildings are read from the file. Each row is checked against its own DGCRM payment (amount and date); rows you
+                added are checked as payments not in DGCRM.
               </div>
             </div>
           </div>
