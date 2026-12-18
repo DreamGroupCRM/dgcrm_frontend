@@ -844,6 +844,8 @@ export interface CustomerPaymentRecord {
   installment_nos?: number[];
   /** Client review — every EMI date an EMI payment cleared (yyyy-mm-dd). */
   installment_dates?: string[];
+  /** Client review — how much went to each of those EMIs (same order as installment_dates). */
+  installment_amounts?: number[];
   account_label?: string | null;
 }
 

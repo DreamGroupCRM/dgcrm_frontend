@@ -105,10 +105,25 @@ const withOrdinals = (text: string): React.ReactNode => {
   out.push(text.slice(last));
   return <>{out}</>;
 };
-const partPaymentDate = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string =>
-  formatDMY((months ?? []).find((m) => m.date)?.date ?? instDate ?? null);
+/** Client review — every Payment Date of a payment (one per EMI month it cleared), else its installment date. Same as receiptEmail.ts. */
+const allPaymentDates = (months: { date: string | null }[] | undefined, instDate: string | null | undefined): string[] => {
+  const dates = [...new Set((months ?? []).map((m) => (m.date ? toLocalYmd(m.date) : '')).filter(Boolean))].sort();
+  return dates.length ? dates.map((d) => formatDMY(d)) : [formatDMY(instDate ?? null)].filter(Boolean);
+};
 /** Client review — one part of a Multiple Payment after the sum: "₹2,00,000 - Booking Amount". */
 const partSumText = (it: GroupPartLike & { amount: number }): string => `₹${amountText(Number(it.amount))} - ${partLabel(it)}`;
+/**
+ * Client review — an EMI payment that cleared several EMIs shows what went
+ * into each, in schedule order: "₹5,000 - 1st EMI Before", "₹15,000 - 2nd
+ * EMI Before". Anything else is one part. Same as receiptEmail.ts.
+ */
+const splitSumTexts = (it: GroupPartLike & { amount: number }): string[] => {
+  const months = it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? (it.emi_months ?? []) : [];
+  if (months.length < 2) return [partSumText(it)];
+  return [...months]
+    .sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))
+    .map((m) => `₹${amountText(Number(m.applied))} - ${m.no ? ordinalLabelText(partBaseLabel(it), [m.no]) : `${partBaseLabel(it)} ${monthYear(m.date)}`}`);
+};
 /** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
   const w = wingShort(wing);
@@ -137,8 +152,9 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     // Client review — Wing and Flat in one cell ("A-Wing/401"); the freed row shows PAYMENT DATE.
     wingFlat: wingFlatText(customer.wing_name || '', customer.flat_no || ''),
     paymentDate: variant === 'cancelled' ? ''
-      : isGroup ? group.map((it) => `${partLabel(it)}: ${partPaymentDate(it.emi_months, it.inst_date) || '-'}`).join(' | ')
-      : tx.payment_tag === 'Extra Pay' ? '' : partPaymentDate(isEmi ? data.emi_months : [], tx.inst_date),
+      // Client review — every date, as Payment Received shows them ("10/10/2026 | 10/11/2026").
+      : isGroup ? [...new Set(group.flatMap((it) => (it.payment_tag === 'Extra Pay' ? [] : allPaymentDates(it.emi_months, it.inst_date))))].join(' | ')
+      : tx.payment_tag === 'Extra Pay' ? '' : allPaymentDates(isEmi ? data.emi_months : [], tx.inst_date).join(' | '),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
     emiMonth: isGroup ? firstMonth(group.flatMap((it) => it.emi_months ?? []))
@@ -149,7 +165,7 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     // with how many EMI months it cleared.
     paymentType: variant === 'cancelled' ? 'Refund'
       // V_31.0 — a Multiple Payment: every type paid in this one entry.
-      : isGroup ? group.map(partFullLabel).join(' + ')
+      : isGroup ? group.map(partFullLabel).join(', ')
       : partNos(self).length ? partLabel(self)
       : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel,
     receiptNo: tx.receipt_number || 'Pending Approval',
@@ -162,7 +178,12 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     sum: amountText(total),
     // V_31.0 — a Multiple Payment's split, shown after the sum.
     // Client review — a Multiple Payment's parts, shown in brackets after the sum.
-    paymentParts: isGroup ? group.map(partSumText) : [],
+    // Client review — also a single EMI payment that cleared several EMIs.
+    paymentParts: isGroup ? group.flatMap(splitSumTexts)
+      : variant !== 'cancelled' && isEmi && tx.payment_tag !== 'Extra Pay' ? (() => {
+        const parts = splitSumTexts({ ...self, amount: Number(tx.amount) });
+        return parts.length > 1 ? parts : [];
+      })() : [],
     total: amountText(total),
     inWords: total ? numberToIndianWords(total) : '',
     cashOrCheque: isCheque ? (tx.cheque_number || 'Cheque') : (mode || ''),
@@ -204,13 +225,12 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   const cancelled = variant === 'cancelled';
   const issuer = data.issuer?.name ? data.issuer : DREAM_BUILDERS;
   const company = issuer.name.toUpperCase();
-  // Client review — a Multiple Payment: the box stops at EMI MONTH; its parts
-  // are listed after THE SUM OF RUPEES instead.
+  // Client review — a Multiple Payment, or one EMI payment that cleared
+  // several EMIs: what went where is listed after THE SUM OF RUPEES.
   const multi = f.paymentParts.length > 1;
   const emiMonthText = f.emiMonthBadges.length > 1 ? f.emiMonthBadges.join(' | ') : f.emiMonth;
-  const infoRows: [string, string][] = multi
-    ? [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', emiMonthText]]
-    : [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', emiMonthText], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate]];
+  // Client review — a Multiple Payment shows the same five rows as a single one.
+  const infoRows: [string, string][] = [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', emiMonthText], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate]];
   return (
     <div style={{ width: RECEIPT_SHEET_WIDTH, background: '#fff', padding: 14, fontFamily: VALUE_FONT, boxSizing: 'border-box', position: 'relative' }}>
       {/* UAT test copy only: never on the live site. */}

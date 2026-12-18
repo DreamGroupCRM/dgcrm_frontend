@@ -43,6 +43,8 @@ export interface PaymentHistoryRow {
   installment_nos?: number[];
   /** Client review — every EMI date an EMI payment cleared. */
   installment_dates?: string[];
+  /** Client review — how much of the payment went to each of those EMIs. */
+  installment_amounts?: number[];
   /** Client review — the account credited, masked ("HDFC - XXXX1234"). */
   account_label?: string | null;
 }
@@ -54,7 +56,7 @@ export const toPaymentHistoryRow = (p: CustomerPaymentRecord): PaymentHistoryRow
   is_after_possession_emi: p.is_after_possession_emi, mode: p.mode, cheque_number: p.cheque_number, amount: p.amount, inst_date: p.inst_date,
   payment_date: p.paid_on, created_at: p.created_at, company: p.company, received_by: p.received_by, is_approved: p.is_approved,
   delete_requested: p.delete_requested, payment_group: p.payment_group ?? null,
-  installment_no: p.installment_no ?? null, installment_nos: p.installment_nos ?? [], installment_dates: p.installment_dates ?? [], account_label: p.account_label ?? null,
+  installment_no: p.installment_no ?? null, installment_nos: p.installment_nos ?? [], installment_dates: p.installment_dates ?? [], installment_amounts: p.installment_amounts ?? [], account_label: p.account_label ?? null,
 });
 
 /**
@@ -121,6 +123,29 @@ const nosOf = (p: PaymentHistoryRow): number[] => (!NUMBERED.has(typeLabel(p)) ?
 const partName = (p: PaymentHistoryRow): string => ordinalLabelText(typeLabel(p), nosOf(p));
 const PartNode: React.FC<{ p: PaymentHistoryRow }> = ({ p }) => <OrdinalLabel label={typeLabel(p)} nos={nosOf(p)} />;
 
+/**
+ * Client review — one line per amount: a Multiple Payment gives one per
+ * part, and an EMI payment that cleared several EMIs gives one per EMI with
+ * the amount that went to it ("1st EMI Before - ₹5,000", "2nd EMI Before -
+ * ₹15,000"), oldest EMI first, each with its own EMI date.
+ */
+type Line = { key: string; name: string; node: React.ReactNode; amount: number; date: string | null };
+const linesOf = (p: PaymentHistoryRow): Line[] => {
+  const dates = p.installment_dates ?? [];
+  const amounts = p.installment_amounts ?? [];
+  const isEmi = p.payment_type === 'EMIAmount' && p.payment_tag !== 'Extra Pay';
+  if (isEmi && dates.length > 1 && amounts.length === dates.length) {
+    const nos = p.installment_nos?.length === dates.length ? p.installment_nos : [];
+    return dates.map((d, k) => ({ d, a: amounts[k], n: nos[k] }))
+      .sort((x, y) => x.d.localeCompare(y.d))
+      .map(({ d, a, n }) => ({
+        key: `${p.id}-${d}`, name: ordinalLabelText(typeLabel(p), n ? [n] : []),
+        node: <OrdinalLabel label={typeLabel(p)} nos={n ? [n] : []} />, amount: a, date: d,
+      }));
+  }
+  return [{ key: String(p.id), name: partName(p), node: <PartNode p={p} />, amount: p.amount, date: p.payment_tag !== 'Extra Pay' ? p.inst_date ?? null : null }];
+};
+
 const PaymentHistoryTable: React.FC<{
   t: AppTheme;
   isDark?: boolean;
@@ -145,7 +170,8 @@ const PaymentHistoryTable: React.FC<{
           {rows.length === 0 ? (
             <tr><td colSpan={HEADERS.length} style={{ padding: 18, textAlign: 'center', color: t.textSecondary, fontSize: 12 }}>{emptyText}</td></tr>
           ) : groupRows(rows).map(({ head: r, parts }) => {
-            const multi = parts.length > 1;
+            const lines = parts.flatMap(linesOf);
+            const multi = lines.length > 1;
             const total = parts.reduce((s, p) => s + (p.amount || 0), 0);
             const instDates = parts.filter((p) => p.payment_tag !== 'Extra Pay' && p.inst_date).map((p) => p.inst_date as string).sort();
             return (
@@ -163,7 +189,7 @@ const PaymentHistoryTable: React.FC<{
               <td style={{ padding: '8px 8px' }}>
                 {multi ? (
                   // Client review — one thin badge per payment ("Booking Amount - ₹2,00,000"), two per line.
-                  <PartsBadgeGrid columns={1} parts={parts.map((p) => ({ label: partName(p), node: <PartNode p={p} />, amount: p.amount }))} />
+                  <PartsBadgeGrid columns={1} parts={lines.map((l) => ({ label: l.name, node: l.node, amount: l.amount }))} />
                 ) : (
                   <span className="inline-flex items-center px-2 py-1 rounded-md font-semibold" style={{ background: '#2563eb', color: '#fff', fontSize: 10.5, whiteSpace: 'nowrap' }}>
                     <PartNode p={r} />
@@ -182,8 +208,8 @@ const PaymentHistoryTable: React.FC<{
                 {multi ? (
                   // Client review — every payment's own date, one under the other (no "+2").
                   <div className="flex flex-col" style={{ gap: 2 }}>
-                    {parts.map((p) => (
-                      <span key={p.id} title={partName(p)} style={{ lineHeight: '18px' }}>{p.payment_tag !== 'Extra Pay' && p.inst_date ? formatDate(p.inst_date) : '—'}</span>
+                    {lines.map((l) => (
+                      <span key={l.key} title={l.name} style={{ lineHeight: '18px' }}>{l.date ? formatDate(l.date) : '—'}</span>
                     ))}
                   </div>
                 ) : instDates.length === 0 ? '—' : (

@@ -124,6 +124,20 @@ const partDateText = (p: GroupPart, row: { inst_date?: string | null; payment_da
   if (m.length) return emiDateText(m[0].date) + (m.length > 1 ? ` (+${m.length - 1})` : '');
   return formatDMY(p.inst_date || row.inst_date || row.payment_date || null) || '—';
 };
+/**
+ * Client review — one badge per amount: a Multiple Payment's parts, and an
+ * EMI payment that cleared several EMIs split per EMI with the amount that
+ * went to it ("1st EMI Before - ₹5,000", "2nd EMI Before - ₹15,000"),
+ * oldest EMI first. A payment for one EMI stays one badge.
+ */
+const splitEmiPart = (p: GroupPart): GroupPart[] => {
+  const months = p.emi_months ?? [];
+  if (!isEmiPart(p) || months.length < 2) return [p];
+  return [...months].sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))
+    .map((m) => ({ ...p, amount: Number(m.applied ?? 0), emi_months: [m] }));
+};
+const displayParts = (r: GroupPart & { group_items?: GroupPart[] }): GroupPart[] =>
+  (partsOf(r).length ? partsOf(r) : [r]).flatMap(splitEmiPart);
 const rowEmiMonths = <T extends { emi_months?: GroupPart['emi_months']; group_items?: GroupPart[] }>(r: T) =>
   (partsOf(r).length ? partsOf(r).flatMap((p) => p.emi_months ?? []) : r.emi_months ?? []);
 
@@ -1230,10 +1244,11 @@ const PaymentReceivedPage: React.FC = () => {
                       })()}
                     </td>
                     <td style={{ padding: CELL_PAD }}>
-                      {partsOf(r).length > 0 ? (
+                      {displayParts(r).length > 1 ? (
                         // Client review — Multiple Payment: one badge per payment
                         // (type, amount below), two per line, two lines at most.
-                        <PartsBadgeGrid parts={partsOf(r).map((p) => ({ label: partBadgeLabel(p), node: partBadgeNode(p), amount: p.amount }))} />
+                        // An EMI payment for several EMIs: one badge per EMI.
+                        <PartsBadgeGrid parts={displayParts(r).map((p) => ({ label: partBadgeLabel(p), node: partBadgeNode(p), amount: p.amount }))} />
                       ) : (
                       <div className="flex items-center gap-1">
                         {r.payment_tag === 'Extra Pay' ? (
@@ -1258,10 +1273,11 @@ const PaymentReceivedPage: React.FC = () => {
                     </td>
                     <td style={{ padding: CELL_PAD, fontSize: 12.5, fontWeight: 700, color: t.textPrimary, whiteSpace: 'nowrap' }}>{rupee(r.amount)}</td>
                     <td style={{ padding: CELL_PAD, fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>
-                      {partsOf(r).length > 0 ? (
+                      {partsOf(r).length > 0 || (displayParts(r).length > 1 && approvalView !== 'pending') ? (
                         // Client review — first Payment Date + how many payments;
-                        // hover lists each payment's own date.
-                        <PartsDateBadge isDark={isDark} parts={partsOf(r).map((p) => ({ label: partBadgeLabel(p), amount: p.amount, date: partDateText(p, r) }))} />
+                        // hover lists each payment's own date (each EMI's own
+                        // date for an EMI payment that cleared several EMIs).
+                        <PartsDateBadge isDark={isDark} parts={displayParts(r).map((p) => ({ label: partBadgeLabel(p), amount: p.amount, date: partDateText(p, r) }))} />
                       ) : r.payment_tag === 'Extra Pay' ? '—'
                         : approvalView === 'pending' && (r.emi_months?.length ?? 0) > 0 ? (
                           // V_31.0 — Approval: each EMI month this payment
