@@ -10,6 +10,7 @@ import type { AppTheme } from '../../styles/theme';
 import {
   AppRelease, downloadAppRelease, fetchAppReleases, uploadAppRelease, versionFromFileName, versionLabel,
 } from '../../services/appReleaseService';
+import { ApkZipError, apkFromZip } from '../../utils/apkFromZip';
 
 const MAX_MB = 150;
 const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}\+\d{1,6}$/;
@@ -22,6 +23,7 @@ const CallsAppModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onCl
   const [version, setVersion] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const load = () => fetchAppReleases().then(setReleases).catch(() => setReleases([]));
@@ -32,12 +34,31 @@ const CallsAppModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onCl
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, progress]);
 
-  const pick = (f: File | null) => {
+  // Client review — the .apk, or the .zip downloaded from GitHub as it is
+  // (the APK inside is taken out here, so a phone need not open the zip).
+  const pick = async (f: File | null) => {
     if (!f) return;
-    if (!/\.apk$/i.test(f.name)) { toast.error('Choose an .apk file.'); return; }
-    if (f.size > MAX_MB * 1024 * 1024) { toast.error(`The APK is larger than ${MAX_MB} MB.`); return; }
-    setFile(f);
-    setVersion(versionFromFileName(f.name));
+    const clear = () => { setFile(null); setVersion(''); if (input.current) input.current.value = ''; };
+    let apk = f;
+    if (/\.zip$/i.test(f.name)) {
+      setOpening(true);
+      try {
+        apk = await apkFromZip(f);
+      } catch (e) {
+        toast.error(e instanceof ApkZipError ? e.message : 'Could not open the zip. Open it and choose the .apk inside.');
+        clear();
+        return;
+      } finally {
+        setOpening(false);
+      }
+    } else if (!/\.apk$/i.test(f.name)) {
+      toast.error('Choose the .apk file, or the .zip downloaded from GitHub.');
+      clear();
+      return;
+    }
+    if (apk.size > MAX_MB * 1024 * 1024) { toast.error(`The APK is larger than ${MAX_MB} MB.`); clear(); return; }
+    setFile(apk);
+    setVersion(versionFromFileName(apk.name) || versionFromFileName(f.name));
   };
 
   const versionOk = VERSION_RE.test(version.trim());
@@ -85,9 +106,12 @@ const CallsAppModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onCl
             <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.45 }}>
               The new version shows on the Leads page (Calls app button) for staff to download. The latest and the one before it are kept.
             </div>
-            <input ref={input} type="file" accept=".apk,application/vnd.android.package-archive" disabled={progress !== null}
-              onChange={(e) => pick(e.target.files?.[0] ?? null)}
+            {/* No accept filter: on a phone it can hide the .apk / .zip; the file is checked after choosing. */}
+            <input ref={input} type="file" disabled={progress !== null || opening}
+              onChange={(e) => void pick(e.target.files?.[0] ?? null)}
               style={{ fontSize: 12.5, color: t.textPrimary }} />
+            <div style={{ fontSize: 11.5, color: t.textSecondary }}>Choose the .apk, or the .zip downloaded from GitHub as it is.</div>
+            {opening && <div aria-live="polite" style={{ fontSize: 12, color: t.textSecondary }}>Opening the zip…</div>}
             {file && (
               <div style={{ fontSize: 12, color: t.textSecondary }}>{file.name} · {mb(file.size)}</div>
             )}
@@ -108,7 +132,7 @@ const CallsAppModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onCl
               </div>
             )}
             <div>
-              <button type="button" className="master-btn-primary" onClick={() => void upload()} disabled={!file || !versionOk || progress !== null}
+              <button type="button" className="master-btn-primary" onClick={() => void upload()} disabled={!file || !versionOk || progress !== null || opening}
                 style={{ opacity: !file || !versionOk || progress !== null ? 0.55 : 1 }}>
                 <MdCloudUpload size={17} /> {progress !== null ? 'Uploading…' : 'Upload APK'}
               </button>
