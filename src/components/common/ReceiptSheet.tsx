@@ -153,8 +153,8 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     wingFlat: wingFlatText(customer.wing_name || '', customer.flat_no || ''),
     paymentDate: variant === 'cancelled' ? ''
       // Client review — every date, as Payment Received shows them ("10/10/2026 | 10/11/2026").
-      : isGroup ? [...new Set(group.flatMap((it) => (it.payment_tag === 'Extra Pay' ? [] : allPaymentDates(it.emi_months, it.inst_date))))].join(' | ')
-      : tx.payment_tag === 'Extra Pay' ? '' : allPaymentDates(isEmi ? data.emi_months : [], tx.inst_date).join(' | '),
+      : isGroup ? [...new Set(group.flatMap((it) => (it.payment_tag === 'Extra Pay' ? [] : allPaymentDates(it.emi_months, it.inst_date))))].join(', ')
+      : tx.payment_tag === 'Extra Pay' ? '' : allPaymentDates(isEmi ? data.emi_months : [], tx.inst_date).join(', '),
     // V_31.0 — the EMI month(s) this payment cleared ("Sep–Nov 2026" when
     // one payment covered several), else the entered installment month.
     emiMonth: isGroup ? firstMonth(group.flatMap((it) => it.emi_months ?? []))
