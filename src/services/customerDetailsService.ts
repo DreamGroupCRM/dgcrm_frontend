@@ -1000,3 +1000,17 @@ export const fetchCancellableCustomers = async (search: string): Promise<Cancell
   const res = await axiosInstance.get('/customers/cancellable', { params: search.trim() ? { search: search.trim() } : undefined });
   return res.data.data;
 };
+
+/** Client review — does a Payment Details change keep the Total Before Possession (A)? Same check the save runs; nothing is saved. */
+export interface BeforePossessionCheck {
+  emi_payments: number;
+  current_total_a: number;
+  new_total_a: number;
+  short_by: number;
+  lowered: string[];
+  message: string | null;
+}
+export async function checkSchemeChange(id: string, plan: Record<string, string | number | null>): Promise<BeforePossessionCheck | null> {
+  const res = await axiosInstance.post(`/customers/${id}/scheme-check`, plan);
+  return (res.data?.data ?? null) as BeforePossessionCheck | null;
+}
