@@ -1640,7 +1640,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     }, 60);
   };
 
-  const handlePreview = () => setPreviewOpen(true);
+  const handlePreview = async () => { if (await blockedByBeforePossession()) return; setPreviewOpen(true); };
 
   // ── V_25.0 — Save as Draft (Add only). Keeps the half-filled form aside
   // with no validation, no Customer ID, no flat booking and no approval;
@@ -1758,21 +1758,25 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
     } catch (e: any) { toast.error(e?.response?.data?.message || 'Failed to reject the request.'); }
   };
 
+  // Client review — EMI already paid and the change lowers the Total Before
+  // Possession: Update and both Preview buttons stop here with a popup
+  // (asked afresh, not the last answer). If the check cannot be reached the
+  // server still refuses the save.
+  const blockedByBeforePossession = async (): Promise<boolean> => {
+    if (mode !== 'edit' || !id || loadedPlanKeyRef.current === null) return false;
+    const check = await checkSchemeChange(id, schemePlan()).catch(() => null);
+    setBeforePossession(check);
+    if (!check?.message) return false;
+    setSubmitAttempted(true);
+    revealInvalidField('possessionAmount', 'payment');
+    await showAlert.error(check.message, `Total Before Possession must stay at least ₹${Math.round(check.current_total_a).toLocaleString('en-IN')}`);
+    return true;
+  };
+
   const handleSubmit = async () => {
     if (reviewId && !review) return;
     setSubmitAttempted(true);
-    // Client review — EMI already paid and the change lowers the Total Before
-    // Possession: say so in a popup on Update (asked afresh, not the last
-    // answer). If the check cannot be reached the server still refuses it.
-    if (mode === 'edit' && id && loadedPlanKeyRef.current !== null) {
-      const check = await checkSchemeChange(id, schemePlan()).catch(() => null);
-      setBeforePossession(check);
-      if (check?.message) {
-        revealInvalidField('possessionAmount', 'payment');
-        await showAlert.error(check.message, `Total Before Possession must stay at least ₹${Math.round(check.current_total_a).toLocaleString('en-IN')}`);
-        return;
-      }
-    }
+    if (await blockedByBeforePossession()) return;
     const invalid = validationChecks.find((c) => !c.completion && c.failed()) ?? null;
     if (invalid) {
       revealInvalidField(invalid.field, invalid.section);
@@ -2803,7 +2807,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
             <Field t={t} label=" ">
               <button
                 type="button"
-                onClick={() => setEmiPreviewOpen(true)}
+                onClick={async () => { if (await blockedByBeforePossession()) return; setEmiPreviewOpen(true); }}
                 disabled={!paymentFieldsComplete}
                 title={paymentFieldsComplete ? 'Preview the EMI Scheme & Schedule for these Payment Details' : 'Fill in the required Payment Details fields to preview the EMI Scheme & Schedule'}
                 className={fieldClass}
