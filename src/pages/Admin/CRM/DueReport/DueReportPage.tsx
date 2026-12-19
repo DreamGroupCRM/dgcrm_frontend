@@ -1118,7 +1118,7 @@ const DueReportPage: React.FC = () => {
   const [apMaxByKey, setApMaxByKey] = useState<Record<string, number> | null>(null);
   // V_31.0 (client review) — no "number of EMIs" to type: the employee
   // enters the amount, and the server says which months it pays (this
-  // month's EMI first, then older dues going back) and how many EMIs that
+  // month's EMI first, then older dues oldest first) and how many EMIs that
   // is, e.g. 2.5. Fetched as the amount / Received Date change.
   const [apEmiPreview, setApEmiPreview] = useState<EmiPreview | null>(null);
   useEffect(() => {

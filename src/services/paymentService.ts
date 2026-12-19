@@ -598,7 +598,7 @@ export const fetchDefaultAmount = async (customerId: string | number, paymentFor
 };
 
 // V_31.0 (client review) — what a new EMI payment of `amount` would pay:
-// this month's EMI first, then older unpaid EMIs going back, then later
+// this month's EMI first, then older unpaid EMIs oldest first, then later
 // months (the server's own rule). `emis` = how many EMIs that is (2.5).
 export interface EmiPreviewMonth { date: string | null; amount: number; installment: number; completes: boolean }
 export interface EmiPreview { after_possession: boolean; installment: number; emis: number; months: EmiPreviewMonth[]; unplaced: number }

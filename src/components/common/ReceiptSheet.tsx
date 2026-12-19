@@ -110,19 +110,19 @@ const allPaymentDates = (months: { date: string | null }[] | undefined, instDate
   const dates = [...new Set((months ?? []).map((m) => (m.date ? toLocalYmd(m.date) : '')).filter(Boolean))].sort();
   return dates.length ? dates.map((d) => formatDMY(d)) : [formatDMY(instDate ?? null)].filter(Boolean);
 };
-/** Client review — one part of a Multiple Payment after the sum: "₹2,00,000 - Booking Amount". */
-const partSumText = (it: GroupPartLike & { amount: number }): string => `₹${amountText(Number(it.amount))} - ${partLabel(it)}`;
+/** Client review — one part of a Multiple Payment after the sum: "Booking Amount - ₹2,00,000". */
+const partSumText = (it: GroupPartLike & { amount: number }): string => `${partLabel(it)} - ₹${amountText(Number(it.amount))}`;
 /**
  * Client review — an EMI payment that cleared several EMIs shows what went
- * into each, in schedule order: "₹5,000 - 1st EMI Before", "₹15,000 - 2nd
- * EMI Before". Anything else is one part. Same as receiptEmail.ts.
+ * into each, in schedule order: "1st EMI Before - ₹15,000", "2nd EMI Before - ₹5,000".
+ * Anything else is one part. Same as receiptEmail.ts.
  */
 const splitSumTexts = (it: GroupPartLike & { amount: number }): string[] => {
   const months = it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? (it.emi_months ?? []) : [];
   if (months.length < 2) return [partSumText(it)];
   return [...months]
     .sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))
-    .map((m) => `₹${amountText(Number(m.applied))} - ${m.no ? ordinalLabelText(partBaseLabel(it), [m.no]) : `${partBaseLabel(it)} ${monthYear(m.date)}`}`);
+    .map((m) => `${m.no ? ordinalLabelText(partBaseLabel(it), [m.no]) : `${partBaseLabel(it)} ${monthYear(m.date)}`} - ₹${amountText(Number(m.applied))}`);
 };
 /** Client review — "A/401": the wing without the word "Wing", then the flat number only. Same as receiptEmail.ts. */
 export const wingFlatText = (wing: string, flat: string): string => {
