@@ -1042,12 +1042,12 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   // Client review — once the customer has paid an EMI, a Payment Details
   // change must keep the Total Before Possession (A) at least what it is now
   // (the server works it out with the scheme history; the save runs the
-  // same check). Asked again shortly after each change; edit only.
+  // same check). Asked again shortly after each change (Update button and
+  // the field's error); the popup comes on Update. Edit only.
   const [beforePossession, setBeforePossession] = useState<BeforePossessionCheck | null>(null);
-  useEffect(() => {
-    if (mode !== 'edit' || !id || loadedPlanKeyRef.current === null) { setBeforePossession(null); return; }
+  const schemePlan = () => {
     const v = (x: string) => (x.trim() === '' ? null : x.trim());
-    const plan = {
+    return {
       flat_amount: v(totalCost), booking_date: v(bookingDate), booking_amount: v(bookingAmount),
       pay_after_booking: v(remainingBookingAmount), pay_after_booking_date: v(remainingBookingDate),
       possession_amount: v(possessionAmount), installment_date: v(installmentDate),
@@ -1056,6 +1056,10 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       annual_amount_every_months: v(boosterIntervalBeforePossession), annual_amount1: v(boosterAmountAfterPossession),
       annual_amount2_every_months: v(boosterIntervalAfterPossession),
     };
+  };
+  useEffect(() => {
+    if (mode !== 'edit' || !id || loadedPlanKeyRef.current === null) { setBeforePossession(null); return; }
+    const plan = schemePlan();
     let live = true;
     const timer = window.setTimeout(() => {
       checkSchemeChange(id, plan).then((r) => { if (live) setBeforePossession(r); }).catch(() => { if (live) setBeforePossession(null); });
@@ -1572,7 +1576,7 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
       failed: () => totalCost.trim() !== '' && planCheck.cost > 0 && planCheck.diff !== 0 && planMustMatch,
     },
     // Client review — an EMI is paid: the Total Before Possession must not go down.
-    { field: 'possessionAmount', section: 'payment', message: beforePossession?.message ? `Total Before Possession must stay at least ₹${Math.round(beforePossession.current_total_a).toLocaleString('en-IN')} (₹${Math.round(beforePossession.short_by).toLocaleString('en-IN')} short) — see the note below.` : '', failed: () => !!beforePossession?.message },
+    { field: 'possessionAmount', section: 'payment', message: beforePossession?.message ? `Total Before Possession must stay at least ₹${Math.round(beforePossession.current_total_a).toLocaleString('en-IN')} (₹${Math.round(beforePossession.short_by).toLocaleString('en-IN')} short). Increase the Booster Before or the Possession Amount, or change the EMI months.` : '', failed: () => !!beforePossession?.message },
     { field: 'bookingDate', section: 'payment', message: 'Please select the Booking Date.', failed: () => bookingDate === '' },
     { field: 'bookingDate', section: 'payment', message: 'Booking Date cannot be in the future.',
       failed: () => bookingDate !== '' && bookingDate.slice(0, 10) > serverTodayYmd() && bookingDate.slice(0, 10) !== savedBookingDate.current },
@@ -1757,6 +1761,18 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
   const handleSubmit = async () => {
     if (reviewId && !review) return;
     setSubmitAttempted(true);
+    // Client review — EMI already paid and the change lowers the Total Before
+    // Possession: say so in a popup on Update (asked afresh, not the last
+    // answer). If the check cannot be reached the server still refuses it.
+    if (mode === 'edit' && id && loadedPlanKeyRef.current !== null) {
+      const check = await checkSchemeChange(id, schemePlan()).catch(() => null);
+      setBeforePossession(check);
+      if (check?.message) {
+        revealInvalidField('possessionAmount', 'payment');
+        await showAlert.error(check.message, `Total Before Possession must stay at least ₹${Math.round(check.current_total_a).toLocaleString('en-IN')}`);
+        return;
+      }
+    }
     const invalid = validationChecks.find((c) => !c.completion && c.failed()) ?? null;
     if (invalid) {
       revealInvalidField(invalid.field, invalid.section);
@@ -2825,20 +2841,6 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           );
         })()}
 
-        {/* Client review — EMI already paid: Total Before Possession must stay at least what it is. */}
-        {!isView && beforePossession?.message && (
-          <div role="alert" style={{
-            marginTop: 10, padding: '8px 12px', borderRadius: 10, fontSize: 12, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums',
-            border: '1px solid #dc262655', background: '#dc262612', color: t.textPrimary,
-          }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px' }}>
-              <span>Total Before Possession now: <b>{inr(beforePossession.current_total_a)}</b></span>
-              <span>With these changes: <b>{inr(beforePossession.new_total_a)}</b></span>
-              <span style={{ color: '#dc2626', fontWeight: 700 }}>✗ Short by {inr(beforePossession.short_by)}</span>
-            </div>
-            <div style={{ marginTop: 4, color: '#b91c1c', fontWeight: 600 }}>{beforePossession.message}</div>
-          </div>
-        )}
       </AccordionSection>
 
       {/* ── Document Upload ──────────────────────────────────────────── */}
@@ -2973,7 +2975,6 @@ const CustomerDetailsCrudPage: React.FC<Props> = ({ mode, from }) => {
           t={t}
           onClose={() => setEmiPreviewOpen(false)}
           customerId={mode !== 'add' ? id : undefined}
-          beforePossession={beforePossession}
           inputs={{
             totalCost: Number(totalCost) || 0,
             bookingDate, bookingAmount: Number(bookingAmount) || 0,

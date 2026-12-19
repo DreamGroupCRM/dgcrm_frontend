@@ -24,7 +24,6 @@ import {
 import { combineEmiBooster } from '../../utils/scheduleCombine';
 import { fetchCustomerDueGrid, CustomerDueGrid } from '../../services/paymentService';
 import { totalsFromDueGrid } from '../../pages/Customer/CustomerPortalUi';
-import type { BeforePossessionCheck } from '../../services/customerDetailsService';
 
 type Theme = AppTheme;
 
@@ -100,8 +99,6 @@ export interface EmiSchemePreviewModalProps {
   onClose: () => void;
   /** Client review — editing a customer: also show what is paid so far (as on the Scheme page). */
   customerId?: string | number;
-  /** Client review — the Total Before Possession check for an edit (EMI already paid). */
-  beforePossession?: BeforePossessionCheck | null;
 }
 
 const ymdToDmy = (d: string | null): string => {
@@ -174,7 +171,7 @@ const PaidSoFar: React.FC<{ t: Theme; grid: CustomerDueGrid; flatCost: number }>
   );
 };
 
-export const EmiSchemePreviewModal: React.FC<EmiSchemePreviewModalProps> = ({ t, inputs, onClose, customerId, beforePossession }) => {
+export const EmiSchemePreviewModal: React.FC<EmiSchemePreviewModalProps> = ({ t, inputs, onClose, customerId }) => {
   const computed = useMemo(() => computeEmiScheme(inputs), [inputs]);
   const [grid, setGrid] = useState<CustomerDueGrid | null>(null);
   const [gridError, setGridError] = useState(false);
@@ -223,14 +220,6 @@ export const EmiSchemePreviewModal: React.FC<EmiSchemePreviewModalProps> = ({ t,
         </div>
 
         <div className="overflow-y-auto p-4">
-          {beforePossession?.message && (
-            <div role="alert" className="rounded-xl px-3 py-2 mb-3" style={{
-              fontSize: 11.5, lineHeight: 1.5, border: '1px solid #dc262655', background: '#dc262612', color: t.textPrimary,
-            }}>
-              Total Before Possession now <b>{formatINR(beforePossession.current_total_a)}</b> · with these changes <b>{formatINR(beforePossession.new_total_a)}</b>
-              <div style={{ color: '#b91c1c', fontWeight: 600, marginTop: 2 }}>{beforePossession.message}</div>
-            </div>
-          )}
           {customerId != null && customerId !== '' && (
             <>
               <AccordionSection
