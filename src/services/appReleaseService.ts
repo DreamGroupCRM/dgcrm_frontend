@@ -32,3 +32,19 @@ export async function downloadAppRelease(version: string): Promise<void> {
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** "DGCRM-Calls-0.7.0-11-ec791c4.apk" → "0.7.0+11" (the build workflow's file name); '' if it does not say. */
+export const versionFromFileName = (name: string): string => {
+  const m = /(\d{1,3}\.\d{1,3}\.\d{1,3})[-+_](\d{1,6})(?!\d)/.exec(name);
+  return m ? `${m[1]}+${m[2]}` : '';
+};
+
+/** Client review — Admin / Super Admin upload an APK by hand (Settings → Calls App). */
+export async function uploadAppRelease(file: File, version: string, onProgress?: (pct: number) => void): Promise<{ version: string; size: number }> {
+  const res = await axiosInstance.post('/app-releases/calls/upload', file, {
+    headers: { 'Content-Type': 'application/vnd.android.package-archive', 'X-App-Version': version },
+    timeout: 15 * 60 * 1000,
+    onUploadProgress: (e) => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)); },
+  });
+  return { version: res.data.version, size: res.data.size };
+}

@@ -2,14 +2,14 @@
 // DGCRM — SETTINGS (Admin)
 // ==========================================
 // V_26.0 — one page of tiles for the setup pages used now and then
-// (Tasks, Masters, Payment Reminders, Call Sync Phones, User Management, Backup),
+// (Tasks, Masters, Payment Reminders, Call Sync Phones, Calls App, User Management, Backup),
 // so the sidebar stays short. The Super Admin tools show only for that
 // login. Masters follow the header's "Enable Master" switch.
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   MdBusiness, MdAccountTree, MdAccountBalance, MdApartment, MdNotificationsActive, MdPhoneAndroid,
-  MdManageAccounts, MdStorage, MdSettings, MdGridOn, MdSecurity, MdAssignment,
+  MdManageAccounts, MdStorage, MdSettings, MdGridOn, MdSecurity, MdAssignment, MdAndroid,
 } from 'react-icons/md';
 import { IconType } from 'react-icons';
 import { useAppDispatch, useAppSelector } from '../../../hooks';
@@ -17,8 +17,9 @@ import { setPageTitle } from '../../../redux/slices/uiSlice';
 import { useAppearanceTokens } from '../../../styles/appearanceTokens';
 import { ROUTES } from '../../../constants';
 import { fetchReminderSettings } from '../../../services/remindersService';
+import CallsAppModal from '../../../components/settings/CallsAppModal';
 
-interface Tile { icon: IconType; title: string; text: string; path: string; tag?: string }
+interface Tile { icon: IconType; title: string; text: string; path?: string; onClick?: () => void; tag?: string }
 
 const readMasterEnabled = () => {
   try { const v = localStorage.getItem('dgcrm_master_enabled'); return v === null ? true : v === 'true'; } catch { return true; }
@@ -32,6 +33,7 @@ const SettingsPage: React.FC = () => {
   const isSuper = role === 'superadmin';
   const [masterEnabled, setMasterEnabled] = useState(readMasterEnabled);
   const [whatsappUpcoming, setWhatsappUpcoming] = useState(false);
+  const [callsAppOpen, setCallsAppOpen] = useState(false);
 
   useEffect(() => { dispatch(setPageTitle('Settings')); }, [dispatch]);
   useEffect(() => {
@@ -54,6 +56,8 @@ const SettingsPage: React.FC = () => {
     { icon: MdAssignment, title: 'Tasks', text: 'Assign general tasks to employees and track them', path: ROUTES.ADMIN.TASKS },
     { icon: MdNotificationsActive, title: 'Payment Reminders', text: 'Automatic reminders to customers about their dues', path: ROUTES.ADMIN.PAYMENT_REMINDERS, tag: whatsappUpcoming ? 'WhatsApp upcoming' : undefined },
     { icon: MdPhoneAndroid, title: 'Call Sync Phones', text: 'Phones that sync calls, and WhatsApp brochure settings', path: ROUTES.ADMIN.CALL_DEVICES },
+    // Client review — upload the DGCRM Calls APK by hand (Leads page download).
+    { icon: MdAndroid, title: 'Calls App (APK)', text: 'Upload the Android Calls app for staff to download from Leads', onClick: () => setCallsAppOpen(true) },
     { icon: MdManageAccounts, title: 'User Management', text: 'Logins: unlock, allow / block, sign out, set password', path: ROUTES.ADMIN.USER_MANAGEMENT },
     { icon: MdStorage, title: 'Backup Database', text: 'Create and download backups', path: ROUTES.ADMIN.BACKUP_DATABASE },
   ];
@@ -69,7 +73,7 @@ const SettingsPage: React.FC = () => {
       <div style={{ fontSize: 11, fontWeight: 800, color: t.textSecondary, letterSpacing: 0.6, textTransform: 'uppercase', margin: '4px 0 10px' }}>{title}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
         {tiles.map((tile) => (
-          <button key={tile.path} type="button" onClick={() => navigate(tile.path)}
+          <button key={tile.title} type="button" onClick={() => (tile.onClick ? tile.onClick() : tile.path && navigate(tile.path))}
             className="flex items-start gap-3 rounded-2xl p-4 text-left settings-tile"
             style={{ background: t.surfaceBg, border: `1px ${dashed ? 'dashed' : 'solid'} ${t.surfaceBorder}`, cursor: 'pointer', fontFamily: t.fontFamily }}>
             <span className="flex items-center justify-center rounded-xl flex-shrink-0"
@@ -99,6 +103,7 @@ const SettingsPage: React.FC = () => {
       {section('General', general)}
       {masterEnabled && section('Masters', masters)}
       {isSuper && section('Only for the Super Admin login', superTools, true)}
+      {callsAppOpen && <CallsAppModal t={t} onClose={() => setCallsAppOpen(false)} />}
     </div>
   );
 };
