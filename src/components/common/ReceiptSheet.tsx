@@ -228,7 +228,7 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
   // Client review — a Multiple Payment, or one EMI payment that cleared
   // several EMIs: what went where is listed after THE SUM OF RUPEES.
   const multi = f.paymentParts.length > 1;
-  const emiMonthText = f.emiMonthBadges.length > 1 ? f.emiMonthBadges.join(' | ') : f.emiMonth;
+  const emiMonthText = f.emiMonthBadges.length > 1 ? f.emiMonthBadges.join(', ') : f.emiMonth;
   // Client review — a Multiple Payment shows the same five rows as a single one.
   const infoRows: [string, string][] = [['BUILDING', f.building], ['WING / FLAT', f.wingFlat], ['EMI MONTH', emiMonthText], ['PAYMENT TYPE', f.paymentType], ['PAYMENT DATE', f.paymentDate]];
   return (
