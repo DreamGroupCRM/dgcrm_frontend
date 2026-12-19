@@ -91,6 +91,8 @@ const partNos = (it: GroupPartLike): number[] => {
 };
 /** Same pattern as Payment Received / History: "2nd EMI Before", "1st Booster Before" (suffix raised when drawn). */
 const partLabel = (it: GroupPartLike): string => ordinalLabelText(partBaseLabel(it), partNos(it));
+/** Client review — the PAYMENT TYPE cell uses the short names ("Booking", "Remaining Booking"). */
+const cellTypeName = (label: string): string => label.replace(/^Remaining Booking Amount$/, 'Remaining Booking').replace(/^Booking Amount$/, 'Booking');
 const partFullLabel = (it: GroupPartLike): string => (partNos(it).length ? partLabel(it)
   : it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
 /** Draws "2nd" with the suffix raised. */
@@ -163,6 +165,15 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     emiMonthBadges: variant === 'cancelled' ? [] : isGroup ? emiMonthBadges(group.flatMap((it) => it.emi_months ?? [])) : isEmi ? emiMonthBadges(data.emi_months) : [],
     // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
     // with how many EMI months it cleared.
+    // Client review — the PAYMENT TYPE and PAYMENT DATE cells list each one
+    // in full (no "…"): the types as short names, the dates two to a line.
+    paymentTypeItems: (variant === 'cancelled' ? ['Refund']
+      : isGroup ? group.map(partFullLabel)
+      : [partNos(self).length ? partLabel(self)
+        : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel]).map(cellTypeName),
+    paymentDateItems: variant === 'cancelled' ? []
+      : isGroup ? [...new Set(group.flatMap((it) => (it.payment_tag === 'Extra Pay' ? [] : allPaymentDates(it.emi_months, it.inst_date))))]
+      : tx.payment_tag === 'Extra Pay' ? [] : allPaymentDates(isEmi ? data.emi_months : [], tx.inst_date),
     paymentType: variant === 'cancelled' ? 'Refund'
       // V_31.0 — a Multiple Payment: every type paid in this one entry.
       : isGroup ? group.map(partFullLabel).join(', ')
@@ -212,8 +223,8 @@ const Blank: React.FC<{ value: string; flex?: number; big?: boolean }> = ({ valu
     <span style={{ display: 'block', height: 2, background: BLUE }} />
   </span>
 );
-const Row: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, marginBottom: 24 }}>{children}</div>
+const Row: React.FC<{ children: React.ReactNode; align?: 'flex-end' | 'baseline' }> = ({ children, align = 'flex-end' }) => (
+  <div style={{ display: 'flex', alignItems: align, gap: 10, marginBottom: 24 }}>{children}</div>
 );
 
 // Client review — UAT only: the server sends `watermark` with the receipt
@@ -271,21 +282,34 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
               {issuer.address_lines.slice(0, 2).map((l) => <div key={l}>{l}</div>)}
             </div>
           </div>
-          <div style={{ width: 280, borderLeft: `2.5px solid ${BLUE}`, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ width: 310, borderLeft: `2.5px solid ${BLUE}`, display: 'flex', flexDirection: 'column' }}>
             {infoRows.map(([label, value], i) => (
-              <div key={label} style={{ flex: 1, display: 'flex', borderTop: i ? `2px solid ${BLUE}` : 'none', minHeight: 36 }}>
+              <div key={label} style={{ flex: '1 0 auto', display: 'flex', borderTop: i ? `2px solid ${BLUE}` : 'none', minHeight: 36 }}>
                 <div style={{ width: 118, borderRight: `2px solid ${BLUE}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <span style={{ color: '#1e293b', fontFamily: LABEL_FONT, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 10px' }}>
 
-                  {/* V_31.0 — a long PAYMENT TYPE (EMI months, or a Multiple
-                      Payment's types) wraps onto two smaller lines instead of
-                      being cut off. */}
+                  {/* Client review — PAYMENT TYPE: each type, as many to a line as
+                      fit; PAYMENT DATE: every date, two to a line. Never cut off. */}
+                  {label === 'PAYMENT TYPE' || (label === 'PAYMENT DATE' && f.paymentDateItems.length > 1) ? (
+                    label === 'PAYMENT DATE' ? (
+                      <span title={value} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', columnGap: 4, rowGap: 1, padding: '4px 0',
+                        color: INK, fontWeight: 700, fontSize: 13, lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }}>
+                        {f.paymentDateItems.map((d, k) => <span key={k} style={{ whiteSpace: 'nowrap' }}>{d}{k < f.paymentDateItems.length - 1 ? ',' : ''}</span>)}
+                      </span>
+                    ) : (
+                      <span title={value} style={{ display: 'flex', flexWrap: 'wrap', columnGap: 4, rowGap: 1, padding: '4px 0',
+                        color: INK, fontWeight: 700, fontSize: f.paymentTypeItems.length > 1 ? 13.5 : value.length > 16 ? 13 : 15, lineHeight: 1.3 }}>
+                        {f.paymentTypeItems.map((it, k) => <span key={k} style={{ whiteSpace: 'nowrap' }}>{withOrdinals(it)}{k < f.paymentTypeItems.length - 1 ? ',' : ''}</span>)}
+                      </span>
+                    )
+                  ) : (
                   <span title={value} style={value.length > 22
                     // Client review — up to 3-4 short lines for a Multiple Payment's names / dates.
                     ? { color: INK, fontWeight: 700, fontSize: value.length > 70 ? 10 : value.length > 34 ? 11 : 12, lineHeight: 1.15, padding: '3px 0', whiteSpace: 'normal', overflowWrap: 'anywhere' }
                     : { color: INK, fontWeight: 700, fontSize: value.length > 16 ? 13 : 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{withOrdinals(value)}</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -305,16 +329,20 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
             {/* Client review — the Customer ID in plain text, in brackets: "Name (C078)". */}
             <Blank value={`${f.receivedFromName}${f.customerCode ? ` (${f.customerCode})` : ''}`} big />
           </Row>
-          <Row>
+          {/* Client review — a breakup on two lines must not move the label or the total: both sit on the first line. */}
+          <Row align={multi ? 'baseline' : 'flex-end'}>
             {/* V_29.0 (18 Nov) — one amount, written as "1,50,000/-" like the ₹ box. */}
             <Label>THE SUM OF RUPEES</Label>
             {/* Client review — a Multiple Payment: the total, then each part in brackets
                 ("3,10,000/- (₹2,00,000 - Booking Amount, ₹1,00,000 - Remaining Booking Amount, ₹10,000 - 1st EMI Before)"). */}
             {multi ? (
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                <span style={{ display: 'block', padding: '0 6px 2px', color: INK, fontFamily: VALUE_FONT, fontWeight: 700, lineHeight: 1.3 }}>
-                  <span style={{ fontSize: 16 }}>{f.sum}/-</span>
-                  <span style={{ fontSize: f.paymentParts.join(', ').length > 90 ? 11 : 12.5, marginLeft: 8 }}>({withOrdinals(f.paymentParts.join(', '))})</span>
+                {/* Client review — the total stays big, bold and in place; the
+                    breakup in brackets runs beside it, and a second line
+                    starts right under the bracket. */}
+                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '0 6px 2px', color: INK, fontFamily: VALUE_FONT, fontWeight: 700 }}>
+                  <span style={{ fontSize: 20, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1.2 }}>{f.sum}/-</span>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 1.35 }}>({withOrdinals(f.paymentParts.join(', '))})</span>
                 </span>
                 <span style={{ display: 'block', height: 2, background: BLUE }} />
               </span>
