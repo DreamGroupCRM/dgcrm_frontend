@@ -52,8 +52,11 @@ const CallsAppModal: React.FC<{ t: AppTheme; onClose: () => void }> = ({ t, onCl
       await load();
     } catch (e: any) {
       const status = e?.response?.status;
-      toast.error(status === 413 ? `The APK is too large (over ${MAX_MB} MB).`
-        : e?.response?.data?.message || 'Could not upload the APK. Try again.');
+      // The server's own message, else the HTTP code (an IIS / proxy page has
+      // no message) so the cause can be traced.
+      const msg = typeof e?.response?.data?.message === 'string' ? e.response.data.message : '';
+      toast.error(status === 413 ? `The APK is too large for the server (HTTP 413).`
+        : msg || `Could not upload the APK${status ? ` (HTTP ${status})` : e?.code === 'ECONNABORTED' ? ' (timed out)' : ' (no answer from the server)'}. Try again.`);
     } finally {
       setProgress(null);
     }
