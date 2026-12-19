@@ -149,8 +149,6 @@ const CELL_PAD = '5px 8px';
 const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
 /** Status column width: the header's select-all box + "Status" fit centred. */
 const STATUS_COL_W = 70;
-/** An UnApproved payment ticked for "Approve Selected": the same green tick (owner's choice — only green and red). */
-const STATUS_SELECTED = STATUS_DOT.approved;
 
 /** Client review — "+3" after the first Payment Date, as a small round badge. */
 const MoreBadge: React.FC<{ n: number }> = ({ n }) => (
@@ -160,10 +158,15 @@ const MoreBadge: React.FC<{ n: number }> = ({ n }) => (
   }}>+{n}</span>
 );
 
-/** Client review — Status as an icon: green tick = Approved, red X = UnApproved. */
-const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (approved
-  ? <MdCheck size={size} color={STATUS_DOT.approved} style={{ display: 'block' }} aria-hidden="true" />
-  : <MdClose size={size} color={STATUS_DOT.pending} style={{ display: 'block' }} aria-hidden="true" />);
+/** Client review — Status as a round badge: white tick on green = Approved, white X on red = UnApproved. */
+const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (
+  <span aria-hidden="true" style={{
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, borderRadius: '50%',
+    background: approved ? STATUS_DOT.approved : STATUS_DOT.pending, color: '#fff', flexShrink: 0,
+  }}>
+    {approved ? <MdCheck size={Math.round(size * 0.72)} style={{ display: 'block' }} /> : <MdClose size={Math.round(size * 0.72)} style={{ display: 'block' }} />}
+  </span>
+);
 
 // Rows fetched per lazy-load batch (initial view and each scroll step).
 const PAYMENT_BATCH_SIZE = 100;
@@ -1199,7 +1202,7 @@ const PaymentReceivedPage: React.FC = () => {
                             aria-label={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
                             title={selectedIds.has(r.id) ? 'Selected for approval — tap to unselect' : 'UnApproved — tap to select for approval'}
                             style={{ display: 'inline-flex', background: 'transparent', border: 'none', borderRadius: 6, padding: 1, cursor: 'pointer' }}>
-                            {selectedIds.has(r.id) ? <MdCheck size={20} color={STATUS_SELECTED} style={{ display: 'block' }} aria-hidden="true" /> : <StatusMark approved={false} />}
+                            <StatusMark approved={selectedIds.has(r.id)} />
                           </button>
                         ) : (
                           <span role="img" aria-label={r.is_approved ? 'Approved' : 'UnApproved'}

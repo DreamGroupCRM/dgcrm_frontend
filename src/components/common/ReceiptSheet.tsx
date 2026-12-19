@@ -91,8 +91,6 @@ const partNos = (it: GroupPartLike): number[] => {
 };
 /** Same pattern as Payment Received / History: "2nd EMI Before", "1st Booster Before" (suffix raised when drawn). */
 const partLabel = (it: GroupPartLike): string => ordinalLabelText(partBaseLabel(it), partNos(it));
-/** Client review — the PAYMENT TYPE cell uses the short names ("Booking", "Remaining Booking"). */
-const cellTypeName = (label: string): string => label.replace(/^Remaining Booking Amount$/, 'Remaining Booking').replace(/^Booking Amount$/, 'Booking');
 const partFullLabel = (it: GroupPartLike): string => (partNos(it).length ? partLabel(it)
   : it.payment_type === 'EMIAmount' && it.payment_tag !== 'Extra Pay' ? emiPaymentType(partBaseLabel(it), it.emi_months as never) : partBaseLabel(it));
 /** Draws "2nd" with the suffix raised. */
@@ -166,11 +164,11 @@ export function receiptFields(data: PaymentReceipt, variant: ReceiptVariant = 'p
     // V_31.0 — "PAYMENT TYPE" (was "EMI NO."): what the payment was for,
     // with how many EMI months it cleared.
     // Client review — the PAYMENT TYPE and PAYMENT DATE cells list each one
-    // in full (no "…"): the types as short names, the dates two to a line.
+    // in full (no "…"): each type on its own line, the dates two to a line.
     paymentTypeItems: (variant === 'cancelled' ? ['Refund']
       : isGroup ? group.map(partFullLabel)
       : [partNos(self).length ? partLabel(self)
-        : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel]).map(cellTypeName),
+        : isEmi && tx.payment_tag !== 'Extra Pay' ? emiPaymentType(typeLabel, data.emi_months) : typeLabel]),
     paymentDateItems: variant === 'cancelled' ? []
       : isGroup ? [...new Set(group.flatMap((it) => (it.payment_tag === 'Extra Pay' ? [] : allPaymentDates(it.emi_months, it.inst_date))))]
       : tx.payment_tag === 'Extra Pay' ? [] : allPaymentDates(isEmi ? data.emi_months : [], tx.inst_date),
@@ -290,8 +288,8 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '0 10px' }}>
 
-                  {/* Client review — PAYMENT TYPE: each type, as many to a line as
-                      fit; PAYMENT DATE: every date, two to a line. Never cut off. */}
+                  {/* Client review — PAYMENT TYPE: each type on its own line
+                      (full names); PAYMENT DATE: every date, two to a line. Never cut off. */}
                   {label === 'PAYMENT TYPE' || (label === 'PAYMENT DATE' && f.paymentDateItems.length > 1) ? (
                     label === 'PAYMENT DATE' ? (
                       <span title={value} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, max-content)', columnGap: 4, rowGap: 1, padding: '4px 0',
@@ -299,8 +297,8 @@ export const ReceiptSheet: React.FC<{ data: PaymentReceipt; onLogoLoad?: () => v
                         {f.paymentDateItems.map((d, k) => <span key={k} style={{ whiteSpace: 'nowrap' }}>{d}{k < f.paymentDateItems.length - 1 ? ',' : ''}</span>)}
                       </span>
                     ) : (
-                      <span title={value} style={{ display: 'flex', flexWrap: 'wrap', columnGap: 4, rowGap: 1, padding: '4px 0',
-                        color: INK, fontWeight: 700, fontSize: f.paymentTypeItems.length > 1 ? 13.5 : value.length > 16 ? 13 : 15, lineHeight: 1.3 }}>
+                      <span title={value} style={{ display: 'flex', flexDirection: 'column', rowGap: 1, padding: '4px 0',
+                        color: INK, fontWeight: 700, fontSize: f.paymentTypeItems.length > 1 ? 13 : value.length > 16 ? 13 : 15, lineHeight: 1.3 }}>
                         {f.paymentTypeItems.map((it, k) => <span key={k} style={{ whiteSpace: 'nowrap' }}>{withOrdinals(it)}{k < f.paymentTypeItems.length - 1 ? ',' : ''}</span>)}
                       </span>
                     )
