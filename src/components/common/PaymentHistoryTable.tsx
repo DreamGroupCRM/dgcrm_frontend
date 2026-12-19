@@ -10,7 +10,8 @@
 // look the same. Each caller supplies its own Actions (what an office user
 // may do differs from what a customer may do).
 import React from 'react';
-import { MdCheck, MdClose, MdDeleteOutline } from 'react-icons/md';
+import { MdDeleteOutline } from 'react-icons/md';
+import { StatusBadge } from './StatusBadge';
 import { AppTheme } from '../../styles/theme';
 import { paymentForLabel } from '../../services/paymentService';
 import { formatDate } from '../../utils';
@@ -178,10 +179,10 @@ const PaymentHistoryTable: React.FC<{
             <tr key={r.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
               <td style={{ padding: '8px 8px' }}>{renderActions(r)}</td>
               <td style={{ padding: '8px 8px', textAlign: 'center' }}>
-                {/* Client review — same as Payment Received: green tick = Approved, red X = UnApproved, centred. */}
+                {/* Client review — same as Payment Received: round badge, green tick = Approved, red X = UnApproved, centred. */}
                 <span role="img" title={r.is_approved ? 'Approved' : 'UnApproved'} aria-label={r.is_approved ? 'Approved' : 'UnApproved'}
                   style={{ display: 'inline-flex', justifyContent: 'center' }}>
-                  {r.is_approved ? <MdCheck size={20} color="#16a34a" aria-hidden="true" /> : <MdClose size={20} color="#dc2626" aria-hidden="true" />}
+                  <StatusBadge approved={!!r.is_approved} />
                 </span>
                 {r.delete_requested && <div><DeleteRequestedTag /></div>}
               </td>

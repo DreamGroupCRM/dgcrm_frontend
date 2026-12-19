@@ -29,7 +29,7 @@ import { toast } from '@/utils/toast';
 import {
   MdPayments, MdRefresh, MdSearch, MdDownload, MdClose, MdKeyboardArrowDown,
   MdFilterAlt, MdVisibility, MdDelete,
-  MdCheck, MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
+  MdCheckCircle, MdMoreVert, MdHourglassEmpty, MdEventBusy,
   MdHomeWork, MdPendingActions, MdHistory, MdInsights, MdCompareArrows } from 'react-icons/md';
 
 import { useAppDispatch, useAppSelector } from '../../../../hooks';
@@ -38,6 +38,7 @@ import { setPageTitle } from '../../../../redux/slices/uiSlice';
 import { AppTheme } from '../../../../styles/theme';
 import CustomerPaymentHistoryModal from '../../../../components/common/CustomerPaymentHistoryModal';
 import { DeleteRequestedTag } from '../../../../components/common/PaymentHistoryTable';
+import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { useAppearanceTokens } from '../../../../styles/appearanceTokens';
 import { useInfiniteScroll } from '../../../../hooks/useInfiniteScroll';
 import { RowActionMenu, useRowActionMenu } from '../../../../components/common/RowActionMenu';
@@ -146,7 +147,6 @@ const rowEmiMonths = <T extends { emi_months?: GroupPart['emi_months']; group_it
 const TOTALS_ROW_BG = '#0b3b3c';
 // Client review (#11) — compact rows (one line each) and the status dots.
 const CELL_PAD = '5px 8px';
-const STATUS_DOT = { approved: '#16a34a', pending: '#dc2626' } as const;
 /** Status column width: the header's select-all box + "Status" fit centred. */
 const STATUS_COL_W = 70;
 
@@ -158,15 +158,8 @@ const MoreBadge: React.FC<{ n: number }> = ({ n }) => (
   }}>+{n}</span>
 );
 
-/** Client review — Status as a round badge: white tick on green = Approved, white X on red = UnApproved. */
-const StatusMark: React.FC<{ approved: boolean; size?: number }> = ({ approved, size = 20 }) => (
-  <span aria-hidden="true" style={{
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, borderRadius: '50%',
-    background: approved ? STATUS_DOT.approved : STATUS_DOT.pending, color: '#fff', flexShrink: 0,
-  }}>
-    {approved ? <MdCheck size={Math.round(size * 0.72)} style={{ display: 'block' }} /> : <MdClose size={Math.round(size * 0.72)} style={{ display: 'block' }} />}
-  </span>
-);
+/** Client review — Status as a round badge (shared with Payment History). */
+const StatusMark = StatusBadge;
 
 // Rows fetched per lazy-load batch (initial view and each scroll step).
 const PAYMENT_BATCH_SIZE = 100;
