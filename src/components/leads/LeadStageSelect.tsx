@@ -5,6 +5,7 @@
 // Follow-up and Site Visit ask for a date and time (a site visit also goes
 // to Tasks), Not Interested for a reason; the others save at once with an
 // Undo for a few minutes. The backend checks the same rules again.
+import DateInput from '../common/DateInput';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
@@ -24,18 +25,27 @@ const REASONS: { value: NonNullable<LeadStageChange['reason']>; label: string }[
   { value: 'already_bought', label: 'Bought elsewhere' }, { value: 'just_enquiry', label: 'Just enquiring' },
   { value: 'possession', label: 'Wants ready possession' }, { value: 'other', label: 'Other reason' },
 ];
-/** datetime-local value for tomorrow 11:00 (the browser's time). */
-const tomorrow11 = () => {
-  const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
+// V_32.0 (client review) — the next call / visit is a date (today or later;
+// past dates are blocked in the calendar) and a time from the office hours
+// list, 9:00 AM to 7:00 PM every half hour.
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const ymdOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const todayYmd = () => ymdOf(new Date());
+const tomorrowYmd = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymdOf(d); };
+export const TIME_SLOTS: { value: string; label: string }[] = Array.from({ length: 21 }, (_, i) => {
+  const mins = 9 * 60 + i * 30;
+  const h = Math.floor(mins / 60); const m = mins % 60;
+  return { value: `${pad2(h)}:${pad2(m)}`, label: `${((h + 11) % 12) + 1}:${pad2(m)} ${h < 12 ? 'AM' : 'PM'}` };
+});
+/** A slot already gone today (5 minutes' grace). */
+const slotPast = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00`).getTime() < Date.now() - 5 * 60_000;
 
 const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onChanged: () => void }> = ({ t, lead, isAdmin, onChanged }) => {
   const { family } = useAppearanceTokens();
   const current = stageOf(lead.status);
   const [ask, setAsk] = useState<LeadStage | null>(null);
-  const [at, setAt] = useState(tomorrow11());
+  const [date, setDate] = useState(tomorrowYmd());
+  const [time, setTime] = useState('11:00');
   const [reason, setReason] = useState<LeadStageChange['reason'] | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -71,7 +81,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   const pick = (stage: LeadStage) => {
     if (stage === current) return;
     if (stage === 'follow_up' || stage === 'site_visit' || stage === 'not_interested') {
-      setAt(tomorrow11()); setReason(null); setNote(''); setAsk(stage);
+      setDate(tomorrowYmd()); setTime('11:00'); setReason(null); setNote(''); setAsk(stage);
       return;
     }
     void save({ stage: stage as LeadStageChange['stage'] });
@@ -84,8 +94,10 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
       void save({ stage: 'not_interested', reason, note: note.trim() || null });
       return;
     }
-    const ms = new Date(at).getTime();
-    if (!at || Number.isNaN(ms) || ms < Date.now() - 5 * 60_000) { toast.error('Pick a date and time from now on.'); return; }
+    if (!date) { toast.error('Pick the date.'); return; }
+    if (!time) { toast.error('Pick the time.'); return; }
+    const ms = new Date(`${date}T${time}:00`).getTime();
+    if (Number.isNaN(ms) || slotPast(date, time)) { toast.error('Pick a date and time from now on.'); return; }
     void save({ stage: ask as LeadStageChange['stage'], at: ms, note: note.trim() || null });
   };
 
@@ -114,11 +126,20 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
               <div style={{ fontSize: 12, color: t.textSecondary }}>Now: {LEAD_STATUS_LABELS[lead.status] ?? lead.status}</div>
             </div>
             {ask !== 'not_interested' ? (
-              <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
-                {ask === 'site_visit' ? 'Visit date & time *' : 'Next call date & time *'}
-                <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} style={inputStyle} />
+              <div style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                <span>{ask === 'site_visit' ? 'Visit date & time *' : 'Next call date & time *'}</span>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  {/* The calendar closes as soon as a day is picked; past days are blocked. */}
+                  <DateInput t={t} value={date} min={todayYmd()} calendarZIndex={1300} aria-label="Date"
+                    onChange={(v) => { setDate(v); if (v && time && slotPast(v, time)) setTime(''); }}
+                    style={{ ...inputStyle, width: '100%' }} />
+                  <select value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" style={inputStyle}>
+                    <option value="">Time</option>
+                    {TIME_SLOTS.map((s) => <option key={s.value} value={s.value} disabled={!!date && slotPast(date, s.value)}>{s.label}</option>)}
+                  </select>
+                </div>
                 {ask === 'site_visit' && <span style={{ fontWeight: 400, color: t.textSecondary }}>The visit is added to Tasks for the lead's employee.</span>}
-              </label>
+              </div>
             ) : (
               <div style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontSize: 12, fontWeight: 600 }}>Why not interested? *</span>

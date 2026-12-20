@@ -65,10 +65,13 @@ export interface DateInputProps {
   /** Class for the text field — when given, it styles the field instead of
    *  the default look (same as the native field's className did). */
   className?: string;
+  /** V_32.0 — the calendar's stacking level when the field sits inside a
+   *  popup that is above the default (1000). */
+  calendarZIndex?: number;
 }
 
 const DateInput: React.FC<DateInputProps> = ({
-  t, value, onChange: onChangeProp, min, max, disabled, readOnly, required, placeholder = 'DD/MM/YYYY', title, id, style, className, ...rest
+  t, value, onChange: onChangeProp, min, max, disabled, readOnly, required, placeholder = 'DD/MM/YYYY', title, id, style, className, calendarZIndex = 1000, ...rest
 }) => {
   // Theme variables (brand colours) are only set on the app layout, so the
   // portaled calendar carries them itself.
@@ -185,7 +188,7 @@ const DateInput: React.FC<DateInputProps> = ({
       </button>
       {open && pos && createPortal(
         <div ref={popRef} role="dialog" aria-label="Choose date"
-          style={{ ...cssVars, position: 'fixed', top: pos.top, left: pos.left, width: 264, zIndex: 1000, background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 10px 28px rgba(0,0,0,0.18)', padding: 10, fontFamily: t.fontFamily }}>
+          style={{ ...cssVars, position: 'fixed', top: pos.top, left: pos.left, width: 264, zIndex: calendarZIndex, background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 10px 28px rgba(0,0,0,0.18)', padding: 10, fontFamily: t.fontFamily }}>
           <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
             <button type="button" onClick={() => step(-1)} aria-label="Previous month" style={{ background: t.insetBg, border: 'none', borderRadius: 8, width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: t.textPrimary }}>
               <MdChevronLeft size={18} />

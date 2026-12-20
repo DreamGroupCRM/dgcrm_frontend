@@ -2,6 +2,7 @@
 // Shared Leads list — used by both the Admin (full company view, employee
 // filter, CSV import) and Employee (auto-scoped to own assigned leads by
 // the backend, see leads.service.ts's resolveEmployeeScope) portals.
+import { serverTodayYmd } from '../../utils/serverTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useListPageState, useOnChange } from '../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
@@ -376,10 +377,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         </select>
         <span className="flex items-center gap-1.5" style={{ fontSize: 12, color: t.textSecondary }}>
           <span>From</span>
-          <DateInput t={t} value={createdFrom} onChange={setCreatedFrom} max={createdTo || undefined} aria-label="Created from"
+          {/* V_32.0 (client review) — no future dates; From never after To. */}
+          <DateInput t={t} value={createdFrom} onChange={setCreatedFrom} max={createdTo && createdTo < serverTodayYmd() ? createdTo : serverTodayYmd()} aria-label="Created from"
             style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 140 }} />
           <span>To</span>
-          <DateInput t={t} value={createdTo} onChange={setCreatedTo} min={createdFrom || undefined} aria-label="Created to"
+          <DateInput t={t} value={createdTo} onChange={setCreatedTo} min={createdFrom || undefined} max={serverTodayYmd()} aria-label="Created to"
             style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 140 }} />
         </span>
         {isAdmin && (
@@ -481,9 +483,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         <span className="flex items-center justify-center rounded-full" style={{ width: 30, height: 30, flexShrink: 0, background: isDark ? 'rgba(20,184,166,0.18)' : '#e3f1f0', color: isDark ? '#5eead4' : '#0b5a5c', fontSize: 11, fontWeight: 800 }}>{initials(l.name)}</span>
                         <span className="flex flex-col" style={{ lineHeight: 1.25 }}>
                           <span style={{ fontWeight: 700 }}>{l.name}</span>
-                          {/* V_32.0 — the Lead ID ("L0012"), searchable. */}
-                          <span style={{ fontSize: 11, color: t.textSecondary, whiteSpace: 'nowrap' }}>
-                            <span style={{ fontWeight: 700, color: isDark ? '#a5b4fc' : '#4338ca' }}>{leadCode(l.id)}</span> · {l.mobile_number || '—'}
+                          {/* V_32.0 — the Lead ID ("L0012") as a badge, searchable. */}
+                          <span className="flex items-center gap-1.5" style={{ fontSize: 11, color: t.textSecondary, whiteSpace: 'nowrap', marginTop: 2 }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 6px', height: 17, borderRadius: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.2,
+                              background: isDark ? 'rgba(99,102,241,0.2)' : '#eef2ff', color: isDark ? '#c7d2fe' : '#4338ca', border: `1px solid ${isDark ? 'rgba(165,180,252,0.35)' : '#c7d2fe'}` }}>
+                              {leadCode(l.id)}
+                            </span>
+                            {l.mobile_number || '—'}
                           </span>
                         </span>
                         {pending.rows.filter((r) => String(r.entity_id) === String(l.id)).map((r) => <RequestTag key={r.id} action={r.action} onClick={() => openReview(r)} />)}
