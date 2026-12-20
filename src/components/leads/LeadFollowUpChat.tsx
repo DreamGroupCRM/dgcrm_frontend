@@ -14,7 +14,7 @@ import { LEAD_STATUS_LABELS, LeadActivity, LeadStatus } from '../../types/index'
 import { fetchLeadActivities, fetchLeadFollowUps, LeadFollowUps } from '../../services/leadService';
 import { fetchLeadCalls, CallLog, CallOutcome } from '../../services/callService';
 import { leadCode } from '../../utils/leadCode';
-import { STAGE_LABELS, STAGE_STATUSES, LeadStage } from '../../utils/leadStages';
+import { STAGE_LABELS, STAGE_STATUSES, LeadStage, stageOf } from '../../utils/leadStages';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
 
 /** "Follow-up" → its status ('follow_up'), for the stage colour. */
@@ -93,7 +93,17 @@ export function followUpMessages(activities: LeadActivity[], calls: CallLog[], f
     // A phone "Call note (…)" comment is shown with its call instead.
     if (a.action === 'comment' && /^Call note \(/.test(a.remark) && callNotes.some((n) => a.remark.endsWith(n))) continue;
     if (!a.remark?.trim()) continue;
-    out.push({ side: 'employee', at: a.action_date, who: a.employee_name, text: a.remark.trim(), stage: parseStageRemark(a.remark) });
+    const stage = parseStageRemark(a.remark);
+    // An older message ("Follow-up · …") has no "from": take it from the
+    // stage change saved with it, so it too reads "From → To".
+    if (stage && !stage.from && !stage.same) {
+      const at = new Date(a.action_date).getTime();
+      const sc = activities.find((x) => x.action === 'status_change' && Math.abs(new Date(x.action_date).getTime() - at) < 2 * 60_000);
+      const m = sc ? /from "([a-z_]+)" to "([a-z_]+)"/.exec(sc.remark ?? '') : null;
+      const fromStage = m ? stageOf(m[1]) : null;
+      if (fromStage) stage.from = STAGE_LABELS[fromStage];
+    }
+    out.push({ side: 'employee', at: a.action_date, who: a.employee_name, text: a.remark.trim(), stage });
   }
   for (const c of calls) {
     if (!c.started_at) continue;
@@ -220,9 +230,9 @@ const LeadFollowUpChat: React.FC<{
                   {m.stage ? (
                     <>
                       <div className="flex items-center flex-wrap gap-1.5" style={{ marginBottom: 6 }}>
-                        {m.stage.from && <>{chip(m.stage.from)}<span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 800 }}>→</span></>}
+                        {/* V_32.0 (client review) — always "From → To" (same stage again: "Site Visit → Site Visit"). */}
+                        {(m.stage.from || m.stage.same) && <>{chip(m.stage.from ?? m.stage.to)}<span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 800, fontSize: 14 }}>→</span></>}
                         {chip(m.stage.to)}
-                        {m.stage.same && <span style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary }}>Follow-up</span>}
                       </div>
                       {m.stage.reason && <div style={{ fontSize: 12.5, fontWeight: 700, color: '#b91c1c', marginBottom: 3 }}>Reason: {m.stage.reason}</div>}
                       {m.stage.remark && <div style={{ fontSize: 15, lineHeight: 1.45 }}>{m.stage.remark}</div>}

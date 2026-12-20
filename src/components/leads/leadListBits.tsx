@@ -294,11 +294,17 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; nextAt: strin
 };
 
 /** Lead ID, phone and city as small badges under the name. */
-export const ContactBadges: React.FC<{ t: AppTheme; isDark: boolean; code: string; mobile?: string | null; place?: string | null; tel?: boolean }> = ({ t, isDark, code, mobile, place, tel }) => {
+/** The Lead ID ("L0012") badge. */
+export const LeadIdBadge: React.FC<{ isDark: boolean; code: string }> = ({ isDark, code }) => (
+  <span style={{ display: 'inline-flex', alignItems: 'center', height: 19, padding: '0 7px', borderRadius: 6, fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap',
+    background: isDark ? 'rgba(99,102,241,0.2)' : '#eef2ff', color: isDark ? '#c7d2fe' : '#4338ca', border: `1px solid ${isDark ? 'rgba(165,180,252,0.35)' : '#c7d2fe'}` }}>{code}</span>
+);
+
+export const ContactBadges: React.FC<{ t: AppTheme; isDark: boolean; code?: string; mobile?: string | null; place?: string | null; tel?: boolean }> = ({ t, isDark, code, mobile, place, tel }) => {
   const badge: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 3, height: 19, padding: '0 7px', borderRadius: 6, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' };
   return (
     <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
-      <span style={{ ...badge, fontWeight: 800, background: isDark ? 'rgba(99,102,241,0.2)' : '#eef2ff', color: isDark ? '#c7d2fe' : '#4338ca', border: `1px solid ${isDark ? 'rgba(165,180,252,0.35)' : '#c7d2fe'}` }}>{code}</span>
+      {code && <LeadIdBadge isDark={isDark} code={code} />}
       {mobile && (tel
         ? <a href={`tel:${mobile}`} style={{ ...badge, background: t.insetBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, fontVariantNumeric: 'tabular-nums', textDecoration: 'none' }}><MdPhone size={11} /> {mobile}</a>
         : <span style={{ ...badge, background: t.insetBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, fontVariantNumeric: 'tabular-nums' }}><MdPhone size={11} /> {mobile}</span>)}

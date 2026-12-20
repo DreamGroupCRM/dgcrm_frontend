@@ -29,7 +29,7 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
-import { ContactBadges, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
+import { ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import AppDownloadButton from './AppDownloadButton';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
@@ -63,7 +63,6 @@ const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
   { key: 'site_visit', label: 'Site Visit' }, { key: 'visited', label: 'Visited' }, { key: 'booked', label: 'Booked' },
   { key: 'not_booked', label: 'Not Booked' }, { key: 'not_interested', label: 'Not Interested' },
 ];
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
 /** V_32.0 (client review) — a small filter button with icon, name and count; filled when on. */
 const QuickFilter: React.FC<{ t: { surfaceBg: string }; active: boolean; color: string; icon: React.ReactNode; label: string; count: number; onClick: () => void }> = ({ t, active, color, icon, label, count, onClick }) => (
@@ -91,7 +90,8 @@ function useNarrow(): boolean {
 // V_32.0 (client review) — phone-first layout of the tabs, filters and cards.
 const LIST_CSS = `
 .lv-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 0 0 12px; padding: 10px; border-radius: 12px; border: 1px dashed rgba(100,116,139,0.35); }
+.lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
+.lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
 .lv-assign select { width: 190px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
@@ -109,15 +109,17 @@ const LIST_CSS = `
 @media (max-width: 767px) {
   .lv-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   .lv-tabs > button { padding: 7px 8px !important; font-size: 13.5px !important; }
-  .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 8px; }
+  .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .lv-assign select { width: 100%; min-height: 40px; font-size: 14px !important; }
-  .lv-icons { grid-column: 1 / -1; justify-content: center; }
+  .lv-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .lv-add .master-btn-primary { justify-content: center; }
   .lv-filters { display: grid; grid-template-columns: minmax(0, 1fr); }
   .lv-filters > * { min-width: 0 !important; max-width: none !important; width: 100% !important; margin: 0 !important; box-sizing: border-box; }
   .lv-filters select, .lv-filters button[aria-label="Source"], .lv-filters button[aria-label="Created date range"] { min-height: 42px; font-size: 14px !important; }
   .lv-filters > button.master-btn-icon { width: auto !important; justify-self: end; }
+  .lv-filters > .lv-add { width: 100% !important; }
 }
 @media (max-width: 400px) {
   .lv-card-split { grid-template-columns: minmax(0, 1fr); }
@@ -432,7 +434,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       </div>
 
       {/* Tools: Missed calls, Duplicates, Today's work (they filter the table),
-          Assign Employee (for the ticked leads), Calls app, Add Lead, Upload, Download, Refresh. */}
+          Assign Employee (for the ticked leads), Calls app — from the left edge. */}
       <div className="lv-tools">
         <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
           onClick={() => setMissedOnly((v) => !v)} />
@@ -463,29 +465,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           </button>
         )}
         <AppDownloadButton t={t} accent={accent} />
-        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
-          <MdAdd size={18} /> Add Lead
-        </button>
-        <div className="lv-icons">
-          {isAdmin && (
-            <>
-              <button type="button" onClick={handleImportClick} title="Import CSV" aria-label="Import CSV" disabled={importing} className="master-btn-icon"
-                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-                <MdUpload size={18} className={importing ? 'animate-spin' : ''} />
-              </button>
-              <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-              {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-              <button type="button" onClick={handleExport} title="Export CSV" aria-label="Export CSV" className="master-btn-icon"
-                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-                <MdDownload size={18} />
-              </button>
-            </>
-          )}
-          <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
-            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-            <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
       </div>
 
       {/* Filters, right above the table: Search, All Employees, All Sources,
@@ -517,6 +496,32 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdClose size={18} />
           </button>
         )}
+        {/* V_32.0 (client review) — Add Lead, Upload, Download, Refresh beside the dates. */}
+        <div className="lv-add">
+          <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
+          <MdAdd size={18} /> Add Lead
+        </button>
+        <div className="lv-icons">
+          {isAdmin && (
+            <>
+              <button type="button" onClick={handleImportClick} title="Import CSV" aria-label="Import CSV" disabled={importing} className="master-btn-icon"
+                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+                <MdUpload size={18} className={importing ? 'animate-spin' : ''} />
+              </button>
+              <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+              {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+              <button type="button" onClick={handleExport} title="Export CSV" aria-label="Export CSV" className="master-btn-icon"
+                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+                <MdDownload size={18} />
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
+            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+            <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+        </div>
       </div>
 
       {showRequests && isAdmin && (
@@ -550,9 +555,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         aria-label={`Select ${l.name}`} style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0 }} />
                     )}
                     <div style={{ minWidth: 0, display: 'grid', gap: 5 }}>
-                      <span style={{ fontWeight: 800, fontSize: 15, color: t.textPrimary, overflowWrap: 'anywhere' }}>{l.name}</span>
-                      <ContactBadges t={t} isDark={isDark} code={leadCode(l.id)} mobile={l.mobile_number} place={placeOf(l)} tel />
-                      <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>{renderFlags(l)}</span>
+                      <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: 15, color: t.textPrimary, overflowWrap: 'anywhere' }}>{l.name}</span>
+                        <LeadIdBadge isDark={isDark} code={leadCode(l.id)} />
+                        {renderFlags(l)}
+                      </span>
+                      <ContactBadges t={t} isDark={isDark} mobile={l.mobile_number} place={placeOf(l)} tel />
                     </div>
                   </div>
                   <div style={{ display: 'grid', justifyItems: 'end', gap: 6, flexShrink: 0 }}>
@@ -628,14 +636,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     </td>
                     <td style={{ minWidth: 300 }}>
                       <div className="flex items-center gap-2">
-                        <span className="flex items-center justify-center rounded-full" style={{ width: 30, height: 30, flexShrink: 0, background: isDark ? 'rgba(20,184,166,0.18)' : '#e3f1f0', color: isDark ? '#5eead4' : '#0b5a5c', fontSize: 11, fontWeight: 800 }}>{initials(l.name)}</span>
-                        <span className="flex flex-col" style={{ lineHeight: 1.25, gap: 4, minWidth: 0 }}>
-                          <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
+                        {/* V_32.0 (client review) — no photo/initials circle. Line 1: name, Lead ID,
+                            then the missed-call / no-call markers; line 2: mobile and address. */}
+                        <span className="flex flex-col" style={{ lineHeight: 1.25, gap: 5, minWidth: 0 }}>
+                          <span className="flex items-center gap-1.5" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                             <span style={{ fontWeight: 700 }}>{l.name}</span>
+                            <LeadIdBadge isDark={isDark} code={leadCode(l.id)} />
                             {renderFlags(l)}
                           </span>
-                          {/* V_32.0 (client review) — Lead ID, phone and city as badges. */}
-                          <ContactBadges t={t} isDark={isDark} code={leadCode(l.id)} mobile={l.mobile_number} place={placeOf(l)} />
+                          <ContactBadges t={t} isDark={isDark} mobile={l.mobile_number} place={placeOf(l)} />
                         </span>
                         {/* The lead's age, right-aligned in the Name column. */}
                         <span style={{ marginLeft: 'auto', paddingLeft: 8 }}><LeadAgeBadge createdAt={l.created_at} /></span>
