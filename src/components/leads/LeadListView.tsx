@@ -95,6 +95,7 @@ const LIST_CSS = `
 .lv-assign { display: flex; gap: 8px; align-items: center; }
 .lv-assign select { width: 190px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
+.lv-app { display: contents; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .lv-search { width: 230px; min-width: 0 !important; flex: 0 0 auto !important; }
 .lv-emp { width: 180px; }
@@ -111,6 +112,9 @@ const LIST_CSS = `
   .lv-tabs > button { padding: 7px 8px !important; font-size: 13.5px !important; }
   .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
+  .lv-app { display: block; }
+  .lv-app > * { width: 100%; justify-content: center; }
+  .lv-app > div > button.master-btn-primary { width: 100%; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .lv-assign select { width: 100%; min-height: 40px; font-size: 14px !important; }
   .lv-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0; }
@@ -434,14 +438,9 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       </div>
 
       {/* Tools: Missed calls, Duplicates, Today's work (they filter the table),
-          Assign Employee (for the ticked leads), Calls app — from the left edge. */}
+          Assign Employee (for the ticked leads) first; Calls app, then the CSV buttons. */}
       <div className="lv-tools">
-        <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-          onClick={() => setMissedOnly((v) => !v)} />
-        <QuickFilter t={t} active={statusFilter === 'duplicate'} color="#7c3aed" icon={<MdContentCopy size={15} />} label="Duplicates" count={duplicateCount}
-          onClick={() => { setStage('all'); setStatusFilter(statusFilter === 'duplicate' ? 'all' : 'duplicate'); }} />
-        <QuickFilter t={t} active={todayOn} color={accent} icon={<MdToday size={16} />} label="Today's work" count={todayLeadCount}
-          onClick={toggleToday} />
+        {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
         {canBulkAssign && (
           <div className="lv-assign">
             <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} disabled={selectedIds.size === 0 || assigningBulk}
@@ -457,14 +456,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             </button>
           </div>
         )}
-        {isAdmin && waitingCount > 0 && (
-          <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
-            className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
-            <MdPendingActions size={17} /> Approvals
-            <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
-          </button>
-        )}
-        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), then Calls app last. */}
+        <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
+          onClick={() => setMissedOnly((v) => !v)} />
+        <QuickFilter t={t} active={statusFilter === 'duplicate'} color="#7c3aed" icon={<MdContentCopy size={15} />} label="Duplicates" count={duplicateCount}
+          onClick={() => { setStage('all'); setStatusFilter(statusFilter === 'duplicate' ? 'all' : 'duplicate'); }} />
+        <QuickFilter t={t} active={todayOn} color={accent} icon={<MdToday size={16} />} label="Today's work" count={todayLeadCount}
+          onClick={toggleToday} />
+        {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
+        <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
+        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
         {isAdmin && (
           <>
             <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
@@ -479,7 +479,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             </button>
           </>
         )}
-        <AppDownloadButton t={t} accent={accent} />
+        {isAdmin && waitingCount > 0 && (
+          <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
+            className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
+            <MdPendingActions size={17} /> Approvals
+            <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
+          </button>
+        )}
       </div>
 
       {/* Filters, right above the table: Search, All Employees, Category,
