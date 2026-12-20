@@ -107,19 +107,21 @@ export const LeadAgeBadge: React.FC<{ createdAt: string | null | undefined }> = 
 
 // ── Stage tabs ──────────────────────────────────────────────────────────
 export const StageTab: React.FC<{ status: string | null; label: string; count: number | null; active: boolean; hint?: string; onClick: () => void }> = ({ status, label, count, active, hint, onClick }) => {
+  // V_32.0 (client review) — every tab white with black text; only the
+  // picked one takes its stage colour (blue, yellow, green, red…).
   const { family, accent } = useAppearanceTokens();
   const c = status ? family(LEAD_STATUS_FAMILY[status] ?? 'accentInfo') : { bg: `${accent}14`, fg: accent };
   return (
     <button type="button" onClick={onClick} aria-pressed={active} title={hint}
       style={{
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 38, padding: '7px 14px',
-        borderRadius: 8, fontSize: 13.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
-        border: `1.5px solid ${active ? c.fg : `${c.fg}40`}`, background: active ? c.fg : c.bg, color: active ? '#fff' : c.fg,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '6px 11px',
+        borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+        border: `1px solid ${active ? c.fg : '#d1d5db'}`, background: active ? c.fg : '#fff', color: active ? '#fff' : '#111827',
         boxShadow: active ? `0 3px 10px ${c.fg}40` : 'none', transition: 'background .15s, box-shadow .15s',
       }}>
       {label}
       {count != null && (
-        <span style={{ minWidth: 22, padding: '0 6px', borderRadius: 6, fontSize: 12, lineHeight: '20px', background: active ? 'rgba(255,255,255,0.25)' : '#fff', color: active ? '#fff' : c.fg, fontVariantNumeric: 'tabular-nums' }}>{count}</span>
+        <span style={{ minWidth: 20, padding: '0 6px', borderRadius: 6, fontSize: 11.5, lineHeight: '18px', background: active ? 'rgba(255,255,255,0.25)' : '#f3f4f6', color: active ? '#fff' : '#111827', fontVariantNumeric: 'tabular-nums' }}>{count}</span>
       )}
     </button>
   );

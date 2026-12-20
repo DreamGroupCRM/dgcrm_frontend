@@ -8,7 +8,8 @@
 // and a remark (always needed). It shows in the lead's Chat History. The
 // backend checks the same rules again.
 import DateInput from '../common/DateInput';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MdExpandMore } from 'react-icons/md';
 import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
 import type { AppTheme } from '../../styles/theme';
@@ -38,6 +39,9 @@ export const TIME_SLOTS: { value: string; label: string }[] = Array.from({ lengt
   const h = 9 + i;
   return { value: `${pad2(h)}:00`, label: `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'AM' : 'PM'}` };
 });
+/** V_32.0 (client review) — follow-ups per lead, and the latest follow-up day (2 months ahead). */
+export const MAX_FOLLOW_UPS = 10;
+export const maxFollowUpYmd = () => { const d = new Date(); d.setMonth(d.getMonth() + 2); return ymdOf(d); };
 /** A slot already gone today (5 minutes' grace). */
 export const slotPast = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00`).getTime() < Date.now() - 5 * 60_000;
 
@@ -49,7 +53,6 @@ const StageChip: React.FC<{ status: string; label: string }> = ({ status, label 
 };
 
 const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onChanged: () => void }> = ({ t, lead, isAdmin, onChanged }) => {
-  const { family } = useAppearanceTokens();
   const current = stageOf(lead.status);
   const [ask, setAsk] = useState<LeadStage | null>(null);
   const [date, setDate] = useState(tomorrowYmd());
@@ -57,7 +60,35 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   const [reason, setReason] = useState<LeadStageChange['reason'] | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const c = family(LEAD_STATUS_FAMILY[lead.status] ?? 'accentInfo');
+  // V_32.0 (client review) — the stage list is our own menu (not a native
+  // <select>), so picking the lead's own stage again also opens the popup.
+  const [menu, setMenu] = useState<{ top: number; left: number; up: boolean } | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+      if (e.type === 'mousedown' && (menuRef.current?.contains(e.target as Node) || trigger.current?.contains(e.target as Node))) return;
+      setMenu(null);
+    };
+    const shut = () => setMenu(null);
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
+    window.addEventListener('scroll', shut, true); window.addEventListener('resize', shut);
+    return () => {
+      document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close);
+      window.removeEventListener('scroll', shut, true); window.removeEventListener('resize', shut);
+    };
+  }, [menu]);
+  const openMenu = () => {
+    if (menu) { setMenu(null); return; }
+    const r = trigger.current?.getBoundingClientRect();
+    if (!r) return;
+    const up = r.bottom + 300 > window.innerHeight && r.top > 300;
+    setMenu({ top: up ? r.top - 4 : r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 208)), up });
+  };
+  const options = STAGE_TABS.filter((st) => st === current || isAdmin || canMoveLead(lead.status, TARGET[st]));
+  const remarks = Number((lead as { remark_count?: number }).remark_count ?? 0);
 
   const save = async (body: LeadStageChange) => {
     setSaving(true);
@@ -88,8 +119,13 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
 
   const needsAt = (st: LeadStage | null) => st === 'follow_up' || st === 'site_visit';
   const pick = (stage: LeadStage) => {
-    if (stage === current) return;
-    // Every change goes through the popup — nothing is saved straight from the dropdown.
+    setMenu(null);
+    // V_32.0 (client review) — 10 follow-ups at most; then only an admin acts on the lead.
+    if (!isAdmin && remarks >= MAX_FOLLOW_UPS) {
+      toast.error(`Maximum ${MAX_FOLLOW_UPS} follow-ups are allowed. No more follow-ups can be added for this lead — ask an admin to close it.`);
+      return;
+    }
+    // Every pick goes through the popup (the same stage too: one more follow-up).
     if (needsAt(stage)) { setDate(tomorrowYmd()); setTime('11:00'); } else { setDate(''); setTime(''); }
     setReason(null); setNote(''); setAsk(stage);
   };
@@ -103,6 +139,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
       if (!time) { toast.error('Pick the follow-up time.'); return; }
       at = new Date(`${date}T${time}:00`).getTime();
       if (Number.isNaN(at) || slotPast(date, time)) { toast.error('Pick a date and time from now on.'); return; }
+      if (date > maxFollowUpYmd()) { toast.error('A follow-up can be at most 2 months ahead.'); return; }
     }
     if (!note.trim()) { toast.error('Write a remark.'); return; }
     void save({ stage: ask as LeadStageChange['stage'], at, reason: ask === 'not_interested' ? reason ?? undefined : undefined, note: note.trim() });
@@ -112,18 +149,31 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
 
   return (
     <>
-      <label title={current && STAGE_STATUSES[current].length > 1 ? LEAD_STATUS_LABELS[lead.status] : undefined} style={{ display: 'inline-flex' }}>
-        <span className="sr-only">Stage of {lead.name}</span>
-        <select value={current ?? ''} disabled={saving} onChange={(e) => pick(e.target.value as LeadStage)}
-          style={{ appearance: 'auto', border: `1px solid ${c.fg}33`, borderRadius: 20, padding: '3px 6px 3px 10px', fontSize: 11, fontWeight: 700, background: c.bg, color: c.fg, cursor: 'pointer', maxWidth: 150 }}>
-          {!current && <option value="">{LEAD_STATUS_LABELS[lead.status] ?? lead.status}</option>}
-          {current === 'existing_customer' && <option value="existing_customer">Existing Customer</option>}
-          {/* V_32.0 — an employee sees only the stages this lead may move to next; an admin sees all. */}
-          {STAGE_TABS.filter((s) => s === current || isAdmin || canMoveLead(lead.status, TARGET[s])).map((s) => (
-            <option key={s} value={s}>{STAGE_LABELS[s]}</option>
+      {/* White with black text for every stage (V_32.0, client review). */}
+      <button ref={trigger} type="button" onClick={openMenu} disabled={saving} aria-haspopup="menu" aria-expanded={!!menu}
+        aria-label={`Stage of ${lead.name}: ${current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}`}
+        title={current && STAGE_STATUSES[current].length > 1 ? LEAD_STATUS_LABELS[lead.status] : undefined}
+        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 118, maxWidth: 160, minHeight: 32,
+          padding: '5px 8px 5px 11px', borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: '#fff', color: '#111827',
+          fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}</span>
+        <MdExpandMore size={16} style={{ flexShrink: 0 }} />
+      </button>
+      {menu && createPortal(
+        <div ref={menuRef} role="menu" aria-label={`Move ${lead.name} to`}
+          style={{ position: 'fixed', zIndex: 1240, left: menu.left, ...(menu.up ? { bottom: window.innerHeight - menu.top } : { top: menu.top }), width: 200,
+            background: '#fff', color: '#111827', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.2)', padding: '4px 0', fontFamily: t.fontFamily }}>
+          {options.map((st) => (
+            <button key={st} type="button" role="menuitem" onClick={() => pick(st)}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: '9px 12px', border: 0,
+                background: st === current ? '#f3f4f6' : 'transparent', color: '#111827', fontSize: 13, fontWeight: st === current ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
+              <span>{STAGE_LABELS[st]}</span>
+              {st === current && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280' }}>+ follow-up</span>}
+            </button>
           ))}
-        </select>
-      </label>
+        </div>,
+        document.body,
+      )}
       {ask && createPortal(
         <div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 1250, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setAsk(null); }}>
           <div role="dialog" aria-modal="true" aria-labelledby="stage-dialog-title"
@@ -132,9 +182,19 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
               <div id="stage-dialog-title" style={{ fontSize: 16, fontWeight: 800, overflowWrap: 'anywhere' }}>{lead.name}</div>
               {/* From → To, in the stage colours. */}
               <div className="flex items-center flex-wrap gap-2" style={{ fontSize: 12.5, fontWeight: 700 }}>
-                <StageChip status={lead.status} label={current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)} />
-                <span aria-hidden="true" style={{ color: t.textSecondary }}>→</span>
-                <StageChip status={TARGET[ask] ?? ask} label={STAGE_LABELS[ask]} />
+                {ask === current ? (
+                  <>
+                    <StageChip status={lead.status} label={STAGE_LABELS[ask]} />
+                    <span style={{ color: t.textSecondary, fontWeight: 600 }}>One more follow-up · stage stays the same</span>
+                  </>
+                ) : (
+                  <>
+                    <StageChip status={lead.status} label={current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)} />
+                    <span aria-hidden="true" style={{ color: t.textSecondary }}>→</span>
+                    <StageChip status={TARGET[ask] ?? ask} label={STAGE_LABELS[ask]} />
+                  </>
+                )}
+                <span style={{ marginLeft: 'auto', fontSize: 11.5, color: t.textSecondary }}>Follow-up {Math.min(remarks + 1, MAX_FOLLOW_UPS)} of {MAX_FOLLOW_UPS}</span>
               </div>
             </div>
             {ask === 'not_interested' && (
@@ -154,7 +214,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
               <span>{ask === 'site_visit' ? 'Site visit date & time *' : `Next follow-up date & time${needsAt(ask) ? ' *' : ' (optional)'}`}</span>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 8 }}>
                 {/* The calendar closes as soon as a day is picked; past days are blocked. */}
-                <DateInput t={t} value={date} min={todayYmd()} calendarZIndex={1300} aria-label="Date"
+                <DateInput t={t} value={date} min={todayYmd()} max={maxFollowUpYmd()} calendarZIndex={1300} aria-label="Date"
                   onChange={(v) => { setDate(v); if (v && time && slotPast(v, time)) setTime(''); }}
                   style={{ ...inputStyle, width: '100%' }} />
                 <select value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" style={inputStyle}>

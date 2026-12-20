@@ -8,7 +8,7 @@ import { useListPageState, useOnChange } from '../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
-  MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled, MdMergeType,
+  MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
   MdToday, MdCallMissed, MdForum, MdPendingActions,
   MdVisibility, MdEdit, MdDelete,
 } from 'react-icons/md';
@@ -26,12 +26,10 @@ import DateInput from '../common/DateInput';
 import { formatDate, showAlert } from '../../utils';
 import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
-import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
 import { LeadAgeBadge, NextFollowUpCell, SourceBadge, SourceFilter, StageTab } from './leadListBits';
-import { fetchTodayWork, TodayWork, fetchMissedCalls, MissedCallLead } from '../../services/leadService';
-import LeadMissedCallsPanel from './LeadMissedCallsPanel';
+import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import AppDownloadButton from './AppDownloadButton';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
@@ -63,6 +61,16 @@ const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
 ];
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
+/** V_32.0 (client review) — a small filter button with icon, name and count; filled when on. */
+const QuickFilter: React.FC<{ t: { surfaceBg: string }; active: boolean; color: string; icon: React.ReactNode; label: string; count: number; onClick: () => void }> = ({ t, active, color, icon, label, count, onClick }) => (
+  <button type="button" onClick={onClick} aria-pressed={active}
+    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, padding: '6px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+      border: `1px solid ${color}`, background: active ? color : t.surfaceBg, color: active ? '#fff' : color }}>
+    {icon} {label}
+    <span style={{ minWidth: 20, padding: '0 6px', borderRadius: 6, fontSize: 11.5, lineHeight: '18px', background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{count}</span>
+  </button>
+);
+
 /** True on a phone-width screen (the list shows cards instead of the table). */
 const NARROW_QUERY = '(max-width: 767px)';
 function useNarrow(): boolean {
@@ -78,9 +86,14 @@ function useNarrow(): boolean {
 }
 // V_32.0 (client review) — phone-first layout of the tabs, filters and cards.
 const LIST_CSS = `
-.lv-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.lv-head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0 0 12px; }
+.lv-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.lv-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.lv-search { width: 210px; min-width: 0 !important; flex: 0 0 auto !important; }
+.lv-emp { width: 170px; }
 .lv-dates { display: inline-flex; align-items: center; gap: 6px; }
+.lv-quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lv-cards { display: grid; gap: 10px; padding: 10px; }
 .lv-card { border-radius: 12px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
 .lv-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -88,16 +101,20 @@ const LIST_CSS = `
 .lv-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lv-card-foot .master-icon-btn { width: 36px; height: 36px; }
 @media (max-width: 767px) {
+  .lv-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .lv-actions { margin-left: 0; }
   .lv-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
   .lv-tabs > button { padding: 7px 8px !important; font-size: 13px !important; }
   .lv-filters { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .lv-filters > * { min-width: 0 !important; max-width: none !important; width: 100%; margin: 0 !important; box-sizing: border-box; }
+  .lv-filters > * { min-width: 0 !important; max-width: none !important; width: 100% !important; margin: 0 !important; box-sizing: border-box; }
   .lv-filters select { min-height: 42px; font-size: 14px !important; }
   .lv-filters button[aria-label="Source"] { min-height: 42px; font-size: 14px !important; }
   .lv-dates { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
   .lv-dates > * { min-width: 0; }
   .lv-dates input { width: 100% !important; min-width: 0; }
   .lv-dates > div { width: 100% !important; min-width: 0 !important; }
+  .lv-quick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lv-quick > button { width: 100%; }
 }
 @media (max-width: 400px) {
   .lv-dates { grid-template-columns: 40px minmax(0, 1fr); row-gap: 8px; }
@@ -146,13 +163,14 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [createdTo, setCreatedTo] = useState('');
   // V_32.0 (client review, Leads 3) — Source filter is back, with the new list.
   const [sourceFilter, setSourceFilter] = useState('');
+  const [missedOnly, setMissedOnly] = useState(false);
 
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
   // it; search/categoryFilter/employeeFilter had no equivalent, so there was
   // no single control to clear all of them together.
-  const anyFilterApplied = !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
+  const anyFilterApplied = missedOnly || !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
   const clearAllFilters = () => {
-    setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
+    setMissedOnly(false); setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
   };
   // V_32.0 (client review) — the Follow-up icon's chat popup.
   const [chatLead, setChatLead] = useState<Lead | null>(null);
@@ -163,24 +181,23 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [sortKey, setSortKey] = useState<SortKey>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [importing, setImporting] = useState(false);
-  // V_31.0 — "Today's work". V_32.0 (client review) — the list only (no pipeline view).
-  const [showToday, setShowToday] = useState(false);
-  const [today, setToday] = useState<TodayWork | null>(null);
-  const [todayLoading, setTodayLoading] = useState(false);
-  const loadToday = useCallback(async () => {
-    setTodayLoading(true);
-    try { setToday(await fetchTodayWork(employeeFilter || undefined)); } catch { setToday(null); } finally { setTodayLoading(false); }
-  }, [employeeFilter]);
-  useEffect(() => { void loadToday(); }, [loadToday]);
-  // V_31.0 (client review) — missed calls not returned yet.
-  const [showMissed, setShowMissed] = useState(false);
-  const [missed, setMissed] = useState<MissedCallLead[]>([]);
-  const [missedLoading, setMissedLoading] = useState(false);
-  const loadMissed = useCallback(async () => {
-    setMissedLoading(true);
-    try { setMissed(await fetchMissedCalls(employeeFilter || undefined)); } catch { setMissed([]); } finally { setMissedLoading(false); }
-  }, [employeeFilter]);
-  useEffect(() => { void loadMissed(); }, [loadMissed]);
+  // V_32.0 (client review) — Missed calls, Duplicates and Today's work are
+  // filter buttons on the table (no separate panel or page). Each shows its
+  // count for the chosen employee.
+  const todayYmd = serverTodayYmd();
+  const todayOn = createdFrom === todayYmd && createdTo === todayYmd;
+  const toggleToday = () => { if (todayOn) { setCreatedFrom(''); setCreatedTo(''); } else { setCreatedFrom(todayYmd); setCreatedTo(todayYmd); } };
+  const [missedCount, setMissedCount] = useState(0);
+  const [todayLeadCount, setTodayLeadCount] = useState(0);
+  const loadQuickCounts = useCallback(async () => {
+    const emp = employeeFilter || undefined;
+    const [m, d] = await Promise.all([
+      fetchLeadList(1, 1, { missed: true, employee_id: emp }).catch(() => null),
+      fetchLeadList(1, 1, { created_from: todayYmd, created_to: todayYmd, employee_id: emp }).catch(() => null),
+    ]);
+    setMissedCount(m?.total ?? 0); setTodayLeadCount(d?.total ?? 0);
+  }, [employeeFilter, todayYmd]);
+  useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchLeads = useCallback(async () => {
@@ -201,6 +218,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           employee_id: employeeFilter || undefined,
           is_duplicate: statusFilter === 'duplicate' ? true : undefined,
           no_recent_call: statusFilter === 'no_recent_call' ? true : undefined,
+          missed: missedOnly || undefined,
           sort: sortKey,
           sort_dir: sortDir,
         }),
@@ -221,10 +239,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
+  }, [page, limit, missedOnly, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useOnChange(() => setPage(1), [debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
+  useOnChange(() => setPage(1), [missedOnly, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -241,7 +259,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     fetchLeadEmployeeOptions()
       .then((rows) => setEmployeeOptions(rows.map((e) => ({
         id: e.id,
-        name: `${e.name}${e.employee_code ? ` (${e.employee_code})` : ''} — Head: ${e.head_name || 'Admin'}`,
+        name: `${e.name}${e.employee_code ? ` (${e.employee_code})` : ''}`,
       }))))
       .catch(() => { /* dropdown staying empty is a harmless degrade */ });
   }, []);
@@ -305,12 +323,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     }
   };
 
-  const pillStyle = (active: boolean): React.CSSProperties => ({
-    display: 'inline-flex', alignItems: 'center', gap: 6,
-    padding: '6px 12px', borderRadius: 20, fontSize: 11.5, fontWeight: 600,
-    cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${active ? accent : t.surfaceBorder}`,
-    background: active ? accent : t.insetBg, color: active ? '#fff' : t.textPrimary,
-  });
 
   // V_32.0 (client review) — the row's action icons and markers, shared by
   // the table (desktop) and the cards (phone).
@@ -328,13 +340,14 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         )}
                         {/* Chat History; the number is how many written remarks the lead has. */}
                         <button type="button" className="master-icon-btn" onClick={() => setChatLead(l)} style={{ position: 'relative' }}
-                          title={`Chat History — ${l.remark_count ?? 0} remark${(l.remark_count ?? 0) === 1 ? '' : 's'}`}
+                          title={`Chat History — ${l.remark_count ?? 0} of ${MAX_FOLLOW_UPS} follow-ups`}
                           aria-label={`Chat History — ${l.name}, ${l.remark_count ?? 0} remarks`}>
                           <MdForum size={15} />
                           {(l.remark_count ?? 0) > 0 && (
                             <span aria-hidden="true" style={{
                               position: 'absolute', top: -6, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999,
-                              background: '#DC2626', color: '#fff', fontSize: 9.5, fontWeight: 800, lineHeight: '16px', textAlign: 'center',
+                              // V_32.0 (client review) — green while more follow-ups can be added (1–9), red at the limit (10).
+                              background: (l.remark_count ?? 0) >= MAX_FOLLOW_UPS ? '#DC2626' : '#16a34a', color: '#fff', fontSize: 9.5, fontWeight: 800, lineHeight: '16px', textAlign: 'center',
                               boxShadow: `0 0 0 2px ${t.surfaceBg}`, pointerEvents: 'none',
                             }}>{(l.remark_count ?? 0) > 99 ? '99+' : l.remark_count}</span>
                           )}
@@ -362,7 +375,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         )}
     </>
   );
-  const onStageChanged = () => { void fetchLeads(); void loadToday(); };
+  const onStageChanged = () => { void fetchLeads(); void loadQuickCounts(); };
 
   return (
     // cssVars (from useAppearanceTokens) are set here, on this page's own
@@ -374,16 +387,21 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     // :root-fallback defaults — i.e. today's exact look.
     <div className="master-page" style={cssVars}>
       <style>{LIST_CSS}</style>
-      {/* V_31.0 (client review) — Option D: title, cards, lead journey,
-          stage tabs; the list with leads by source / needs attention. */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: t.textPrimary }}>Leads</div>
-          <div style={{ fontSize: 12, color: t.textSecondary }}>Every call from the Lead app becomes a lead — assigned, followed up, closed.</div>
+      {/* V_32.0 (client review) — one row: the "Leads" heading, the stage
+          tabs, then Calls app, Add Lead, Upload, Download, Refresh. */}
+      <div className="lv-head">
+        <div style={{ fontSize: 20, fontWeight: 800, color: t.textPrimary }}>Leads</div>
+        <div className="lv-tabs" role="group" aria-label="Stages">
+          {STAGES.map((st) => {
+            const count = st.key === 'all' ? total : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
+            const active = stage === st.key && statusFilter === 'all';
+            return (
+              <StageTab key={st.key} status={st.key === 'all' ? null : st.statuses[0]} label={st.label} hint={st.hint}
+                count={st.key === 'all' ? (active ? count : null) : count} active={active} onClick={() => pickStage(st.key)} />
+            );
+          })}
         </div>
-        <div className="master-actions" style={{ flexWrap: 'wrap' }}>
-          {/* V_32.0 (client review) — the side box is gone; its approvals and
-              duplicates links sit here, only when there is something to see. */}
+        <div className="lv-actions">
           {isAdmin && waitingCount > 0 && (
             <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
               className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
@@ -391,124 +409,76 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
               <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
             </button>
           )}
-          {isAdmin && duplicateCount > 0 && (
-            <button type="button" onClick={() => { setStage('all'); setStatusFilter(statusFilter === 'duplicate' ? 'all' : 'duplicate'); }} aria-pressed={statusFilter === 'duplicate'}
-              title="Possible duplicate leads" className="master-btn-primary"
-              style={statusFilter === 'duplicate' ? undefined : { background: t.surfaceBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}` }}>
-              <MdContentCopy size={15} /> Duplicates
-              <span style={{ background: accent, color: '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{duplicateCount}</span>
-            </button>
-          )}
-          <button type="button" onClick={() => setShowToday((v) => !v)} aria-pressed={showToday} className="master-btn-primary"
-            title="Follow-ups due, missed calls to return and site visits today"
-            style={showToday ? undefined : { background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-            <MdToday size={17} /> Today's work
-            {todayCount(today) > 0 && <span style={{ background: '#DC2626', color: '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{todayCount(today)}</span>}
-          </button>
-          <button type="button" onClick={() => setShowMissed((v) => !v)} aria-pressed={showMissed} className="master-btn-primary"
-            title="Leads with missed calls not returned yet"
-            style={showMissed ? { background: '#c2410c', border: '1px solid #c2410c' } : { background: t.surfaceBg, color: '#c2410c', border: '1px solid #c2410c' }}>
-            <MdCallMissed size={17} /> Missed calls
-            {missed.length > 0 && <span style={{ background: showMissed ? '#fff' : '#c2410c', color: showMissed ? '#c2410c' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{missed.length}</span>}
-          </button>
           <AppDownloadButton t={t} accent={accent} />
           <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
             <MdAdd size={18} /> Add Lead
           </button>
           {isAdmin && (
             <>
-              <button type="button" onClick={handleImportClick} title="Import CSV" disabled={importing} className="master-btn-icon"
+              <button type="button" onClick={handleImportClick} title="Import CSV" aria-label="Import CSV" disabled={importing} className="master-btn-icon"
                 style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
                 <MdUpload size={18} className={importing ? 'animate-spin' : ''} />
               </button>
               <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+              {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+              <button type="button" onClick={handleExport} title="Export CSV" aria-label="Export CSV" className="master-btn-icon"
+                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+                <MdDownload size={18} />
+              </button>
             </>
           )}
-          {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-          {isAdmin && (
-          <button type="button" onClick={handleExport} title="Export CSV" className="master-btn-icon"
-            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-            <MdDownload size={18} />
-          </button>
-          )}
-          <button type="button" onClick={() => { void fetchLeads(); void loadMissed(); void loadToday(); }} title="Refresh" className="master-btn-icon"
+          <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
             style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
             <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
-      {/* V_31.0 (client review) — the count cards and "Lead journey" are gone: the stage tabs carry the counts. */}
-      {showMissed && <LeadMissedCallsPanel t={t} rows={missed} loading={missedLoading} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />}
-      {showToday && <LeadTodayPanel t={t} accent={accent} work={today} loading={todayLoading} onOpen={(id) => navigate(`${basePath}/view/${id}`)} />}
-
-      {/* ── Stage tabs + filters ─────────────────────────────────────────── */}
-      {/* V_32.0 (client review) — the stage tabs in the stage colours, bigger; the picked one is filled. */}
-      <div className="lv-tabs" role="group" aria-label="Stages">
-        {STAGES.map((st) => {
-          const count = st.key === 'all' ? total : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
-          const active = stage === st.key && statusFilter === 'all';
-          return (
-            <StageTab key={st.key} status={st.key === 'all' ? null : st.statuses[0]} label={st.label} hint={st.hint}
-              count={st.key === 'all' ? (active ? count : null) : count} active={active} onClick={() => pickStage(st.key)} />
-          );
-        })}
-      </div>
-      {/* V_32.0 (client review, Leads 3) — filters: All Employees (admin),
-          Source, From / To, Category (the lead's stage), then the search
-          (name, mobile, email, Lead ID). */}
+      {/* V_32.0 (client review) — filters: Search, All Employees, All Sources,
+          All Leads, From / To, then Missed calls, Duplicates and Today's work
+          (each filters this table). */}
       <div className="lv-filters">
+        <div className="master-search-box master-search-box-accent lv-search" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}` }}>
+          <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
+          <input type="text" placeholder="Name, mobile, email, Lead ID" value={search} onChange={(e) => setSearch(e.target.value)}
+            className="master-search-input" style={{ color: t.inputText }} aria-label="Search leads" />
+        </div>
         {showEmployeeFilter && (
-          <select className="lv-full" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
+          <select className="lv-emp" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
             style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
             <option value="">All Employees</option>
             {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         )}
-        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ minWidth: 170 }} />
+        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
+        <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Category"
+          onChange={(e) => pickStage(e.target.value as StageKey)}
+          style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, width: 130 }}>
+          {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
         <span className="lv-dates" style={{ fontSize: 12, color: t.textSecondary }}>
           <span>From</span>
           {/* V_32.0 (client review) — no future dates; From never after To. */}
           <DateInput t={t} value={createdFrom} onChange={setCreatedFrom} max={createdTo && createdTo < serverTodayYmd() ? createdTo : serverTodayYmd()} aria-label="Created from"
-            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 140 }} />
+            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 132 }} />
           <span>To</span>
           <DateInput t={t} value={createdTo} onChange={setCreatedTo} min={createdFrom || undefined} max={serverTodayYmd()} aria-label="Created to"
-            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 140 }} />
+            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 132 }} />
         </span>
-        <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Category"
-          onChange={(e) => pickStage(e.target.value as StageKey)}
-          style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
-          {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-        </select>
-        <div className="master-search-box master-search-box-accent lv-full" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, minWidth: 240, flex: '1 1 240px', maxWidth: 380 }}>
-          <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
-          <input
-            type="text"
-            placeholder="Search by name, mobile, email or Lead ID..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="master-search-input"
-            style={{ color: t.inputText }}
-            aria-label="Search leads"
-          />
+        <div className="lv-quick">
+          <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
+            onClick={() => setMissedOnly((v) => !v)} />
+          <QuickFilter t={t} active={statusFilter === 'duplicate'} color="#7c3aed" icon={<MdContentCopy size={15} />} label="Duplicates" count={duplicateCount}
+            onClick={() => { setStage('all'); setStatusFilter(statusFilter === 'duplicate' ? 'all' : 'duplicate'); }} />
+          <QuickFilter t={t} active={todayOn} color={accent} icon={<MdToday size={16} />} label="Today's work" count={todayLeadCount}
+            onClick={toggleToday} />
+          {anyFilterApplied && (
+            <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
+              style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+              <MdClose size={18} />
+            </button>
+          )}
         </div>
-        {anyFilterApplied && (
-          <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
-            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-            <MdClose size={18} />
-          </button>
-        )}
-        {statusFilter === 'duplicate' && (
-          <span style={pillStyle(true)}><MdContentCopy size={13} /> Duplicates ({duplicateCount})</span>
-        )}
-        {statusFilter === 'no_recent_call' && (
-          <span style={pillStyle(true)}><MdPhoneDisabled size={13} /> No call 7 days</span>
-        )}
-        {isAdmin && statusFilter === 'duplicate' && duplicateCount > 0 && (
-          <button type="button" className="master-btn-primary" onClick={() => navigate(`${basePath}/duplicates`)}>
-            <MdMergeType size={15} /> Review &amp; merge
-          </button>
-        )}
       </div>
 
       {showRequests && isAdmin && (
@@ -534,7 +504,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                   <div style={{ minWidth: 0, display: 'grid', gap: 3 }}>
                     <div className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800, fontSize: 15, color: t.textPrimary, overflowWrap: 'anywhere' }}>{l.name}</span>
-                      <LeadAgeBadge createdAt={l.created_at} />
                     </div>
                     <div className="flex items-center gap-1.5" style={{ flexWrap: 'wrap', fontSize: 12.5, color: t.textSecondary }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 6px', height: 18, borderRadius: 5, fontSize: 11, fontWeight: 800,
@@ -543,7 +512,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       {renderFlags(l)}
                     </div>
                   </div>
-                  <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
+                  <div style={{ display: 'grid', justifyItems: 'end', gap: 6, flexShrink: 0 }}>
+                    <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
+                    <LeadAgeBadge createdAt={l.created_at} />
+                  </div>
                 </div>
                 <div className="lv-card-meta">
                   <SourceBadge source={l.source} />
@@ -593,14 +565,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         {renderActions(l)}
                       </div>
                     </td>
-                    <td>
+                    <td style={{ minWidth: 300 }}>
                       <div className="flex items-center gap-2">
                         <span className="flex items-center justify-center rounded-full" style={{ width: 30, height: 30, flexShrink: 0, background: isDark ? 'rgba(20,184,166,0.18)' : '#e3f1f0', color: isDark ? '#5eead4' : '#0b5a5c', fontSize: 11, fontWeight: 800 }}>{initials(l.name)}</span>
                         <span className="flex flex-col" style={{ lineHeight: 1.25 }}>
-                          <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700 }}>{l.name}</span>
-                            <LeadAgeBadge createdAt={l.created_at} />
-                          </span>
+                          <span style={{ fontWeight: 700 }}>{l.name}</span>
                           {/* V_32.0 — the Lead ID ("L0012") as a badge, searchable. */}
                           <span className="flex items-center gap-1.5" style={{ fontSize: 11, color: t.textSecondary, whiteSpace: 'nowrap', marginTop: 2 }}>
                             <span style={{ display: 'inline-flex', alignItems: 'center', padding: '0 6px', height: 17, borderRadius: 5, fontSize: 10.5, fontWeight: 800, letterSpacing: 0.2,
@@ -611,6 +580,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                           </span>
                         </span>
                         {renderFlags(l)}
+                        {/* V_32.0 (client review) — the lead's age, right-aligned in the Name column. */}
+                        <span style={{ marginLeft: 'auto', paddingLeft: 8 }}><LeadAgeBadge createdAt={l.created_at} /></span>
                       </div>
                     </td>
                     <td><LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} /></td>

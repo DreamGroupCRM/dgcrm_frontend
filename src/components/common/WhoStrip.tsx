@@ -19,14 +19,14 @@ const WhoStrip: React.FC = () => {
   const { pathname } = useLocation();
   const { user, role } = useAppSelector((s) => s.auth);
   const { profile } = useAccessProfile();
-  const pageTitle = useAppSelector((s) => s.ui.pageTitle);
   const [photoFailed, setPhotoFailed] = React.useState(false);
   if (pathname === ROUTES.ADMIN.DASHBOARD || pathname === ROUTES.EMPLOYEE.DASHBOARD) return null;
 
   const isAdmin = role === 'admin' || role === 'superadmin';
   const authName = [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim();
   const name = (!isAdmin && profile?.me?.name) || authName || user?.email?.split('@')[0] || 'User';
-  const roleText = isAdmin ? 'Admin · Company-wide view' : pageRoleLabel(profile, pathname);
+  // V_32.0 (client review) — just "Admin" in the white badge.
+  const roleText = isAdmin ? 'Admin' : pageRoleLabel(profile, pathname);
   // The department this page belongs to (its label is "Department · Designation").
   const pageDept = !isAdmin && roleText ? profile?.departments.find((d) => roleText.startsWith(`${d.department_name} ·`) || roleText === d.department_name) : undefined;
   const headHere = pageDept?.level === 'head';
@@ -52,7 +52,6 @@ const WhoStrip: React.FC = () => {
       {/* V_29.0 (E2) — who they report to for this page's department. */}
       {pageDept?.reports_to && <span style={chip}>Reports to {pageDept.reports_to}</span>}
       {headHere && teamIds.size > 0 && <span style={chip}>Team of {teamIds.size}</span>}
-      {pageTitle && <span className="hidden sm:inline" style={{ marginLeft: 'auto', fontSize: 11.5, opacity: 0.85 }}>{pageTitle}</span>}
     </div>
   );
 };

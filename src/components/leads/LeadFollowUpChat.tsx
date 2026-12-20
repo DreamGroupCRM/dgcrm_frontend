@@ -21,7 +21,7 @@ import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearance
 const STATUS_OF_LABEL: Record<string, string> = Object.fromEntries(
   (Object.keys(STAGE_LABELS) as LeadStage[]).map((k) => [STAGE_LABELS[k].toLowerCase(), STAGE_STATUSES[k]?.[0] ?? k]),
 );
-export interface StageRemark { from: string | null; to: string; next: string | null; reason: string | null; remark: string }
+export interface StageRemark { from: string | null; to: string; same?: boolean; next: string | null; reason: string | null; remark: string }
 /**
  * A stage-change remark, in either form the server has written:
  *  V_32.0: "Stage: New → Follow-up\nNext follow-up: 22 Dec, 3:00 pm\nReason: …\nRemark: …"
@@ -30,10 +30,13 @@ export interface StageRemark { from: string | null; to: string; next: string | n
  */
 export function parseStageRemark(text: string): StageRemark | null {
   const t = text.trim();
-  const m = /^Stage: (.+?) → (.+)$/m.exec(t.split('\n')[0] ?? '');
+  const first = t.split('\n')[0] ?? '';
+  // "Stage: A → B" (a stage change) or "Stage: A" (one more follow-up, same stage).
+  const m = /^Stage: (.+?) → (.+)$/.exec(first) ?? /^Stage: (.+)$/.exec(first);
   if (m) {
     const line = (k: string) => t.split('\n').find((l) => l.startsWith(`${k}: `))?.slice(k.length + 2).trim() || null;
-    return { from: m[1], to: m[2], next: line('Next follow-up') ?? line('Site visit'), reason: line('Reason'), remark: line('Remark') ?? '' };
+    const changed = m.length > 2 && m[2] !== undefined;
+    return { from: changed ? m[1] : null, to: changed ? m[2] : m[1], same: !changed, next: line('Next follow-up') ?? line('Site visit'), reason: line('Reason'), remark: line('Remark') ?? '' };
   }
   const parts = t.split(' · ');
   if (parts.length >= 2 && STATUS_OF_LABEL[parts[0].toLowerCase()]) {
@@ -219,6 +222,7 @@ const LeadFollowUpChat: React.FC<{
                       <div className="flex items-center flex-wrap gap-1.5" style={{ marginBottom: 6 }}>
                         {m.stage.from && <>{chip(m.stage.from)}<span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 800 }}>→</span></>}
                         {chip(m.stage.to)}
+                        {m.stage.same && <span style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary }}>Follow-up</span>}
                       </div>
                       {m.stage.reason && <div style={{ fontSize: 12.5, fontWeight: 700, color: '#b91c1c', marginBottom: 3 }}>Reason: {m.stage.reason}</div>}
                       {m.stage.remark && <div style={{ fontSize: 15, lineHeight: 1.45 }}>{m.stage.remark}</div>}

@@ -1373,6 +1373,8 @@ export interface Lead {
 export interface LeadListFilters {
   search?: string;
   category?: string;
+  /** V_32.0 — leads with missed calls not returned yet. */
+  missed?: boolean;
   source?: string;
   status?: LeadStatus | '' | string; // V_31.0 — or a comma-separated stage
   project_id?: string;

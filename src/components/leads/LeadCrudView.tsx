@@ -33,7 +33,7 @@ import { fetchLeadCalls, CallLog } from '../../services/callService';
 import { useAppSelector } from '../../hooks';
 import { canMoveLead } from '../../utils/leadStages';
 import { LEAD_SOURCE_OPTIONS, sourceKey } from '../../utils/leadCode';
-import { TIME_SLOTS, slotPast, todayYmd } from './LeadStageSelect';
+import { TIME_SLOTS, slotPast, todayYmd, maxFollowUpYmd } from './LeadStageSelect';
 import { fetchLeadProjects, changeLeadStage, LeadStageChange } from '../../services/leadService';
 import { stageOf } from '../../utils/leadStages';
 
@@ -148,6 +148,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     if (!fuDate) return 'Pick the follow-up date.';
     if (!fuTime) return 'Pick the follow-up time.';
     if (slotPast(fuDate, fuTime)) return 'Pick a follow-up date and time from now on.';
+    if (fuDate > maxFollowUpYmd()) return 'A follow-up can be at most 2 months ahead.';
     return '';
   };
 
@@ -511,7 +512,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             <FormField label={`Follow-up Date & Time${needsFollowUp ? ' *' : ''}`} t={t} error={errorFor('follow_up')} fieldRef={setFieldRef('follow_up')}>
               <div style={{ display: 'flex', gap: 8 }}>
                 <div style={{ flex: '1 1 60%', minWidth: 0 }}>
-                  <DateInput t={t} value={fuDate} min={todayYmd()} aria-label="Follow-up date"
+                  <DateInput t={t} value={fuDate} min={todayYmd()} max={maxFollowUpYmd()} aria-label="Follow-up date"
                     onChange={(v) => { setFuDate(v); if (v && fuTime && slotPast(v, fuTime)) setFuTime(''); }} style={getFormInputStyle(t)} />
                 </div>
                 <select aria-label="Follow-up time" value={fuTime} onChange={(e) => setFuTime(e.target.value)} style={{ ...getFormInputStyle(t), flex: '1 1 40%', minWidth: 0 }}>
