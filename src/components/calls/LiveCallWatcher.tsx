@@ -18,6 +18,7 @@ import './LiveCallWatcher.css';
 import { toast } from '@/utils/toast';
 import { LEAD_STATUS_LABELS, LeadStatus } from '../../types/index';
 import type { CallOutcome } from '../../services/callService';
+import { maxFollowUpYmd } from '../leads/LeadStageSelect';
 import {
   BuyingTimeline, LiveCallDetails, LiveEvent, LiveState, NextStep, NotInterestedReason,
   closeLiveCall, fetchLiveCalls, saveLiveCallDetails, setLiveStatus,
@@ -238,6 +239,8 @@ const AfterCallForm: React.FC<{
 
   const save = async () => {
     if (missing) { setError(missing); return; }
+    // V_32.0 (client review) — the next call / visit is at most 2 months ahead.
+    if (needsTime && at && at.slice(0, 10) > maxFollowUpYmd()) { setError('Pick a date at most 2 months ahead.'); return; }
     const d: LiveCallDetails = {};
     if (note.trim()) d.note = note.trim();
     if (isLead && outcome) {
@@ -331,7 +334,7 @@ const AfterCallForm: React.FC<{
                       const v = toLocalInput(q.at);
                       return <Chip key={q.label} t={t} on={at === v} onClick={() => setAt(v)}>{q.label}</Chip>;
                     })}
-                    <input type="datetime-local" value={at} min={toLocalInput(new Date())} onChange={(e) => setAt(e.target.value)} style={{ ...inputStyle, width: 'auto' }} aria-label="Date and time" />
+                    <input type="datetime-local" value={at} min={toLocalInput(new Date())} max={`${maxFollowUpYmd()}T23:59`} onChange={(e) => setAt(e.target.value)} style={{ ...inputStyle, width: 'auto' }} aria-label="Date and time" />
                   </div>
                 </>
               )}
