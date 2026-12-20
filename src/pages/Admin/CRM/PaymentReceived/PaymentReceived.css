@@ -169,3 +169,33 @@
 .master-table.fit-table.pr-compact > tbody > tr > td { white-space: nowrap !important; }
 .pr-compact .pr-ellip { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 
+
+/* Client review — phones and tablets: the sticky totals bar is one short
+   line (Total + Details) so it never covers the list; Details opens the
+   breakup above it. The toggle is hidden on desktop. */
+.pr-totals-toggle { display: none; }
+@media (max-width: 1023px) {
+  .pr-totals-row:not(.pr-totals-open) .pr-totals-item:not(.pr-totals-grand) { display: none !important; }
+  .pr-totals-row .pr-totals-grand {
+    order: 99;
+    display: flex !important;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pr-totals-toggle {
+    display: inline-flex;
+    margin-left: auto;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pr-totals-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+}

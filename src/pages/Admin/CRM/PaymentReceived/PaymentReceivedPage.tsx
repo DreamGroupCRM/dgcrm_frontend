@@ -286,12 +286,21 @@ const TotalsBar: React.FC<{ items: { key: string; label: string; value: string; 
     ro.observe(el);
     return () => ro.disconnect();
   }, [signature]);
+  // Client review — phones / tablets: the bar sticks at the bottom as one
+  // short line (Total + "Details"); the breakup opens on tap, so it never
+  // covers the list. Desktop is unchanged (the toggle is hidden there).
+  const [open, setOpen] = useState(false);
   return (
-    <div ref={ref} className="pr-totals-row" style={{ background: TOTALS_ROW_BG, color: '#fff', fontSize: fontPx }}>
+    <div ref={ref} className={`pr-totals-row${open ? ' pr-totals-open' : ''}`} style={{ background: TOTALS_ROW_BG, color: '#fff', fontSize: fontPx }}>
       {items.map((i) => (
         <div key={i.key} className={i.grand ? 'pr-totals-item pr-totals-grand' : 'pr-totals-item'}>
           <span className="pr-totals-label">{i.label}:</span>
           <span>{i.value}</span>
+          {i.grand && (
+            <button type="button" className="pr-totals-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+              {open ? 'Hide' : 'Details'} {open ? '▾' : '▴'}
+            </button>
+          )}
         </div>
       ))}
     </div>
