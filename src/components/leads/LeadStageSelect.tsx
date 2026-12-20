@@ -27,18 +27,17 @@ const REASONS: { value: NonNullable<LeadStageChange['reason']>; label: string }[
 ];
 // V_32.0 (client review) — the next call / visit is a date (today or later;
 // past dates are blocked in the calendar) and a time from the office hours
-// list, 9:00 AM to 7:00 PM every half hour.
+// list, 9:00 AM to 7:00 PM, one slot per hour.
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const ymdOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const todayYmd = () => ymdOf(new Date());
+export const todayYmd = () => ymdOf(new Date());
 const tomorrowYmd = () => { const d = new Date(); d.setDate(d.getDate() + 1); return ymdOf(d); };
-export const TIME_SLOTS: { value: string; label: string }[] = Array.from({ length: 21 }, (_, i) => {
-  const mins = 9 * 60 + i * 30;
-  const h = Math.floor(mins / 60); const m = mins % 60;
-  return { value: `${pad2(h)}:${pad2(m)}`, label: `${((h + 11) % 12) + 1}:${pad2(m)} ${h < 12 ? 'AM' : 'PM'}` };
+export const TIME_SLOTS: { value: string; label: string }[] = Array.from({ length: 11 }, (_, i) => {
+  const h = 9 + i;
+  return { value: `${pad2(h)}:00`, label: `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'AM' : 'PM'}` };
 });
 /** A slot already gone today (5 minutes' grace). */
-const slotPast = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00`).getTime() < Date.now() - 5 * 60_000;
+export const slotPast = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00`).getTime() < Date.now() - 5 * 60_000;
 
 const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onChanged: () => void }> = ({ t, lead, isAdmin, onChanged }) => {
   const { family } = useAppearanceTokens();
@@ -111,10 +110,10 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
           style={{ appearance: 'auto', border: `1px solid ${c.fg}33`, borderRadius: 20, padding: '3px 6px 3px 10px', fontSize: 11, fontWeight: 700, background: c.bg, color: c.fg, cursor: 'pointer', maxWidth: 150 }}>
           {!current && <option value="">{LEAD_STATUS_LABELS[lead.status] ?? lead.status}</option>}
           {current === 'existing_customer' && <option value="existing_customer">Existing Customer</option>}
-          {STAGE_TABS.map((s) => {
-            const ok = s === current || isAdmin || canMoveLead(lead.status, TARGET[s]);
-            return <option key={s} value={s} disabled={!ok}>{STAGE_LABELS[s]}{isAdmin && s !== current && !canMoveLead(lead.status, TARGET[s]) ? ' (move back)' : ''}</option>;
-          })}
+          {/* V_32.0 — an employee sees only the stages this lead may move to next; an admin sees all. */}
+          {STAGE_TABS.filter((s) => s === current || isAdmin || canMoveLead(lead.status, TARGET[s])).map((s) => (
+            <option key={s} value={s}>{STAGE_LABELS[s]}</option>
+          ))}
         </select>
       </label>
       {ask && createPortal(

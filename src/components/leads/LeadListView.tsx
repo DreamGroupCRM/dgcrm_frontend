@@ -29,7 +29,7 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
 import LeadFollowUpChat from './LeadFollowUpChat';
-import { leadCode } from '../../utils/leadCode';
+import { leadCode, LEAD_SOURCE_OPTIONS, sourceLabel } from '../../utils/leadCode';
 import { fetchTodayWork, TodayWork, fetchMissedCalls, MissedCallLead } from '../../services/leadService';
 import LeadMissedCallsPanel from './LeadMissedCallsPanel';
 import AppDownloadButton from './AppDownloadButton';
@@ -64,8 +64,9 @@ const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
 const SOURCE_COLORS: Record<string, string> = {
   instagram: '#c13584', facebook: '#1877f2', website: '#0284c7', 'walk-in': '#64748b', walkin: '#64748b',
   'channel partner': '#a16207', call: '#0f766e', 'phone call': '#0f766e', 'call app': '#0f766e',
+  whatsapp: '#16a34a', youtube: '#dc2626', referral: '#7c3aed',
 };
-const sourceColor = (s?: string | null) => SOURCE_COLORS[String(s ?? '').trim().toLowerCase()] ?? '#475569';
+const sourceColor = (s?: string | null) => SOURCE_COLORS[String(s ?? '').trim().toLowerCase()] ?? SOURCE_COLORS[sourceLabel(s).toLowerCase()] ?? '#475569';
 const sourceIcon = (s?: string | null) => {
   const v = String(s ?? '').trim();
   if (!v) return '—';
@@ -119,13 +120,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // V_32.0 (client review) — the Source and Temperature filters are gone.
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
+  // V_32.0 (client review, Leads 3) — Source filter is back, with the new list.
+  const [sourceFilter, setSourceFilter] = useState('');
 
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
   // it; search/categoryFilter/employeeFilter had no equivalent, so there was
   // no single control to clear all of them together.
-  const anyFilterApplied = !!search || !!employeeFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
+  const anyFilterApplied = !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
   const clearAllFilters = () => {
-    setSearch(''); setEmployeeFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
+    setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
   };
   // V_32.0 (client review) — the Follow-up icon's chat popup.
   const [chatLead, setChatLead] = useState<Lead | null>(null);
@@ -161,6 +164,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     try {
       const listFilters = {
         search: debouncedSearch.trim() || undefined,
+        source: sourceFilter || undefined,
         created_from: createdFrom || undefined,
         created_to: createdTo || undefined,
         status: statusFilter !== 'all' && statusFilter !== 'duplicate' && statusFilter !== 'no_recent_call' ? statusFilter
@@ -192,10 +196,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, debouncedSearch, employeeFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
+  }, [page, limit, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useOnChange(() => setPage(1), [debouncedSearch, employeeFilter, createdFrom, createdTo, statusFilter, stage]);
+  useOnChange(() => setPage(1), [debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -367,13 +371,21 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             </button>          );
         })}
       </div>
-      {/* V_32.0 (client review) — filters: All Status (in place of All Sources),
-          From / To, All Employees, then the search (name, mobile, email, Lead ID). */}
+      {/* V_32.0 (client review, Leads 3) — filters: All Employees (admin),
+          Source, From / To, Category (the lead's stage), then the search
+          (name, mobile, email, Lead ID). */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px' }}>
-        <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Status"
-          onChange={(e) => pickStage(e.target.value as StageKey)}
+        {isAdmin && (
+          <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
+            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
+            <option value="">All Employees</option>
+            {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        )}
+        <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} aria-label="Source"
           style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
-          {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          <option value="">All Sources</option>
+          {LEAD_SOURCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <span className="flex items-center gap-1.5" style={{ fontSize: 12, color: t.textSecondary }}>
           <span>From</span>
@@ -384,13 +396,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           <DateInput t={t} value={createdTo} onChange={setCreatedTo} min={createdFrom || undefined} max={serverTodayYmd()} aria-label="Created to"
             style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 12.5, width: 140 }} />
         </span>
-        {isAdmin && (
-          <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
-            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
-            <option value="">All Employees</option>
-            {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
-        )}
+        <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Category"
+          onChange={(e) => pickStage(e.target.value as StageKey)}
+          style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
+          {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
         <div className="master-search-box master-search-box-accent" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, minWidth: 240, flex: '1 1 240px', maxWidth: 380 }}>
           <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
           <input
@@ -515,8 +525,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     <td>
                       {l.source ? (
                         <span className="inline-flex items-center gap-1.5" style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>
-                          <span className="inline-flex items-center justify-center rounded-md" style={{ width: 22, height: 22, background: sourceColor(l.source), color: '#fff', fontSize: 9.5, fontWeight: 800 }}>{sourceIcon(l.source)}</span>
-                          {l.source}
+                          <span className="inline-flex items-center justify-center rounded-md" style={{ width: 22, height: 22, background: sourceColor(l.source), color: '#fff', fontSize: 9.5, fontWeight: 800 }}>{sourceIcon(sourceLabel(l.source))}</span>
+                          {sourceLabel(l.source)}
                         </span>
                       ) : '—'}
                     </td>

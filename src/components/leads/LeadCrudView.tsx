@@ -32,16 +32,20 @@ import LeadTimeline from './LeadTimeline';
 import { fetchLeadCalls, CallLog } from '../../services/callService';
 import { useAppSelector } from '../../hooks';
 import { canMoveLead } from '../../utils/leadStages';
+import { LEAD_SOURCE_OPTIONS, sourceKey } from '../../utils/leadCode';
+import { TIME_SLOTS, slotPast, todayYmd } from './LeadStageSelect';
+import { fetchLeadProjects } from '../../services/leadService';
 
 // V_31.0 (client review) — the Add Lead form keeps only the old screen's
 // fields; Edit / View still show every field.
-const LEAD_SOURCES = ['website', 'facebook', 'instagram', 'referral', 'walk-in', 'channel-partner', 'phone-call', 'other'];
-/** 'YYYY-MM-DDTHH:mm' (datetime-local, the browser's time) → ISO, or '' when empty/invalid. */
-const localDateTimeToIso = (v: string | null | undefined): string => {
-  if (!v) return '';
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
-};
+// V_32.0 (client review) — "Lead Category" on the Add Lead form is the
+// lead's starting stage.
+const ADD_LEAD_CATEGORIES: { value: LeadStatus; label: string }[] = [
+  { value: 'new', label: 'New Lead' }, { value: 'follow_up', label: 'Follow up' },
+  { value: 'site_visit_scheduled', label: 'Site visit' }, { value: 'visited', label: 'Visited' },
+  { value: 'booked', label: 'Booked' }, { value: 'not_booked', label: 'Not Booked' },
+  { value: 'not_interested', label: 'Not Interested' },
+];
 
 export type LeadCrudMode = 'add' | 'edit' | 'view';
 
@@ -114,6 +118,24 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   const [posting, setPosting] = useState(false);
 
   const set = (field: keyof CreateLeadPayload, value: unknown) => setForm((f) => ({ ...f, [field]: value }));
+  // V_32.0 — Add Lead: Project Name list, and the follow-up as a date (today
+  // or later) plus an hourly time slot.
+  const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
+  const [fuDate, setFuDate] = useState('');
+  const [fuTime, setFuTime] = useState('');
+  const needsFollowUp = isAdd && (form.status === 'follow_up' || form.status === 'site_visit_scheduled');
+  useEffect(() => {
+    if (!isAdd) return;
+    fetchLeadProjects().then(setProjectOptions).catch(() => { /* the dropdown stays empty — harmless */ });
+  }, [isAdd]);
+  const followUpError = (): string => {
+    if (!isAdd) return '';
+    if (!fuDate && !fuTime) return needsFollowUp ? 'Pick the follow-up date and time.' : '';
+    if (!fuDate) return 'Pick the follow-up date.';
+    if (!fuTime) return 'Pick the follow-up time.';
+    if (slotPast(fuDate, fuTime)) return 'Pick a follow-up date and time from now on.';
+    return '';
+  };
 
   const fieldRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const setFieldRef = (key: string) => (el: HTMLDivElement | null) => { fieldRefs.current[key] = el; };
@@ -125,11 +147,14 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   // required fields the backend doesn't actually enforce.
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const validationChecks: { field: string; message: string; failed: () => boolean }[] = [
-    { field: 'name', message: 'Please enter the Lead Name.', failed: () => !form.name?.trim() },
+    { field: 'name', message: isAdd ? 'Please enter the Full Name.' : 'Please enter the Lead Name.', failed: () => !form.name?.trim() },
+    { field: 'mobile_number', message: 'Please enter the Mobile Number.', failed: () => isAdd && !form.mobile_number?.trim() },
     { field: 'mobile_number', message: phoneNumberError(form.mobile_country_code ?? '+91', form.mobile_number ?? ''), failed: () => !!phoneNumberError(form.mobile_country_code ?? '+91', form.mobile_number ?? '') },
     { field: 'whatsapp_number', message: phoneNumberError(form.whatsapp_country_code ?? '+91', form.whatsapp_number ?? ''), failed: () => !!phoneNumberError(form.whatsapp_country_code ?? '+91', form.whatsapp_number ?? '') },
     { field: 'alternate_number', message: phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? ''), failed: () => !!phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? '') },
+    { field: 'email', message: 'Please enter the Email address.', failed: () => isAdd && !form.email?.trim() },
     { field: 'email', message: 'Please enter a valid Email address.', failed: () => !!form.email && !EMAIL_RE.test(form.email) },
+    { field: 'follow_up', message: followUpError(), failed: () => !!followUpError() },
   ];
   const getFirstInvalid = () => validationChecks.find((c) => c.failed()) ?? null;
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -183,6 +208,13 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
       setReview(rr);
       const v = rr.record as Partial<CreateLeadPayload>;
       setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(v).filter(([k, val]) => k in EMPTY_FORM && val !== undefined)) }));
+      // The request's follow-up, when it falls on a slot of the list.
+      const at = v.next_call_scheduled_at ? new Date(v.next_call_scheduled_at) : null;
+      if (at && !Number.isNaN(at.getTime())) {
+        const ymd = toLocalYmd(at.toISOString());
+        const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+        if (ymd >= todayYmd()) { setFuDate(ymd); if (TIME_SLOTS.some((x) => x.value === hhmm)) setFuTime(hhmm); }
+      }
     }).catch((e) => {
       toast.error(e instanceof Error && /^This request was already/.test(e.message) ? e.message : 'This request could not be opened. It may already be approved or rejected.');
       navigate(`${basePath}?approvals=1`);
@@ -242,14 +274,15 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     if (invalid) { revealInvalidField(invalid.field); return; }
     setSaving(true);
     try {
+      const followUpAt = fuDate && fuTime ? new Date(`${fuDate}T${fuTime}:00`).toISOString() : '';
       if (reviewId) {
-        await createLead(form, reviewId);
+        await createLead({ ...form, next_call_scheduled_at: followUpAt || form.next_call_scheduled_at }, reviewId);
         showAlert.approved('The new lead was approved and added.');
         navigate(`${basePath}?approvals=1`);
         return;
       }
       if (isAdd) {
-        const res = await createLead({ ...form, status: 'new', next_call_scheduled_at: localDateTimeToIso(form.next_call_scheduled_at) });
+        const res = await createLead({ ...form, status: form.status || 'new', next_call_scheduled_at: followUpAt });
         if (res.pending) {
           toast.success('Lead submitted for admin approval.');
           navigate(basePath);
@@ -365,29 +398,40 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
       <form onSubmit={handleSubmit}>
         {isAdd ? (
         <div style={cardStyle}>
+          {/* V_32.0 (client review) — the Add Lead fields, in this order. */}
           <div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
-            <FormField label="Name *" t={t} error={errorFor('name')} fieldRef={setFieldRef('name')}>
+            <FormField label="Full Name *" t={t} error={errorFor('name')} fieldRef={setFieldRef('name')}>
               <input required value={form.name} onChange={(e) => set('name', e.target.value)} style={getFormInputStyle(t)} />
             </FormField>
-            <FormField label="Mobile Number" t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
+            <FormField label="Mobile Number *" t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
               <PhoneInput theme={t} placeholder="Enter mobile number"
                 code={form.mobile_country_code ?? '+91'} onCodeChange={(v) => set('mobile_country_code', v)}
                 number={form.mobile_number ?? ''} onNumberChange={(v) => set('mobile_number', v)} />
             </FormField>
+            <FormField label="Email *" t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
+              <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} placeholder="name@example.com" />
+            </FormField>
             <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Initial Comment" t={t}><input value={form.initial_comment ?? ''} onChange={(e) => set('initial_comment', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Source" t={t}>
-              <select value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={{ ...getFormInputStyle(t), textTransform: 'capitalize' }}>
-                {LEAD_SOURCES.map((x) => <option key={x} value={x}>{x}</option>)}
+            <FormField label="Project Name" t={t}>
+              <select value={form.project_id ?? ''} onChange={(e) => set('project_id', e.target.value)} style={getFormInputStyle(t)}>
+                <option value="">Select project</option>
+                {projectOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {!!form.project_id && !projectOptions.some((p) => p.id === String(form.project_id)) && <option value={form.project_id}>Project #{form.project_id}</option>}
               </select>
             </FormField>
-            <FormField label="Category" t={t}>
-              <select value={form.category ?? 'cold'} onChange={(e) => set('category', e.target.value)} style={getFormInputStyle(t)}>
-                {['hot', 'warm', 'cold'].map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
+            <FormField label="Lead Category" t={t}>
+              <select value={form.status ?? 'new'} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
+                {ADD_LEAD_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Source" t={t}>
+              <select value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
+                {LEAD_SOURCE_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+                {!LEAD_SOURCE_OPTIONS.some((x) => x.value === sourceKey(form.source)) && <option value={form.source ?? ''}>{form.source}</option>}
               </select>
             </FormField>
             {canAssignLeads && !reviewId && (
-              <FormField label="Assigned Employees" t={t}>
+              <FormField label="Assign Employee" t={t}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 120, overflowY: 'auto' }}>
                   {employeeOptions.map((e) => {
                     const checked = selectedEmployeeIds.includes(e.id);
@@ -407,9 +451,19 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
                 </div>
               </FormField>
             )}
-            <FormField label="Follow-up" t={t}>
-              <input type="datetime-local" value={form.next_call_scheduled_at ?? ''} onChange={(e) => set('next_call_scheduled_at', e.target.value)} style={getFormInputStyle(t)} />
+            <FormField label={`Follow-up Date & Time${needsFollowUp ? ' *' : ''}`} t={t} error={errorFor('follow_up')} fieldRef={setFieldRef('follow_up')}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ flex: '1 1 60%', minWidth: 0 }}>
+                  <DateInput t={t} value={fuDate} min={todayYmd()} aria-label="Follow-up date"
+                    onChange={(v) => { setFuDate(v); if (v && fuTime && slotPast(v, fuTime)) setFuTime(''); }} style={getFormInputStyle(t)} />
+                </div>
+                <select aria-label="Follow-up time" value={fuTime} onChange={(e) => setFuTime(e.target.value)} style={{ ...getFormInputStyle(t), flex: '1 1 40%', minWidth: 0 }}>
+                  <option value="">Time</option>
+                  {TIME_SLOTS.map((x) => <option key={x.value} value={x.value} disabled={!!fuDate && slotPast(fuDate, x.value)}>{x.label}</option>)}
+                </select>
+              </div>
             </FormField>
+            <FormField label="Initial Comment" t={t}><input value={form.initial_comment ?? ''} onChange={(e) => set('initial_comment', e.target.value)} style={getFormInputStyle(t)} /></FormField>
           </div>
         </div>
         ) : (<>
@@ -458,7 +512,13 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
           <div style={gridStyle}>
             <FormField label="Source" t={t}>
               <select disabled={isView} value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
-                {(LEAD_SOURCES.includes(form.source ?? '') ? LEAD_SOURCES : [...LEAD_SOURCES, form.source ?? 'other']).map((s) => <option key={s} value={s}>{s}</option>)}
+                {/* V_32.0 — same list as Add Lead; an older value (e.g. "Walk-in") still shows. */}
+                {LEAD_SOURCE_OPTIONS.map((x) => {
+                  // A stored "Channel Partner" stays as written unless another source is picked.
+                  const v = form.source && sourceKey(form.source) === x.value ? form.source : x.value;
+                  return <option key={x.value} value={v}>{x.label}</option>;
+                })}
+                {!!form.source && !LEAD_SOURCE_OPTIONS.some((x) => x.value === sourceKey(form.source)) && <option value={form.source}>{form.source}</option>}
               </select>
             </FormField>
             <FormField label="Temperature" t={t}>

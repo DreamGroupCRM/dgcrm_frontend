@@ -46,7 +46,24 @@ export function stageOf(status: string | null | undefined): LeadStage | null {
   return null;
 }
 
-const RANK: Partial<Record<LeadStage, number>> = { new: 0, follow_up: 1, site_visit: 2, visited: 3, booked: 4, not_booked: 4 };
+// V_32.0 (client review) — where an employee may move a lead, stage by
+// stage (an admin may move it anywhere, back included). Same table as the
+// backend's shared/leadStages.ts, which enforces it on save.
+//   New        → Follow-up, Site Visit, Visited, Not Interested
+//   Follow-up  → Site Visit, Visited, Not Interested
+//   Site Visit → Visited, Not Interested
+//   Visited    → Booked, Not Booked
+//   Booked, Not Booked, Not Interested → nowhere (admin only)
+export const EMPLOYEE_NEXT_STAGES: Record<LeadStage, LeadStage[]> = {
+  new: ['follow_up', 'site_visit', 'visited', 'not_interested', 'existing_customer'],
+  follow_up: ['site_visit', 'visited', 'not_interested', 'existing_customer'],
+  site_visit: ['visited', 'not_interested'],
+  visited: ['booked', 'not_booked'],
+  booked: [],
+  not_booked: [],
+  not_interested: [],
+  existing_customer: ['follow_up'],
+};
 
 /** Whether a non-admin may change a lead's status from `from` to `to`. */
 export function canMoveLead(from: string | null | undefined, to: string): boolean {
@@ -54,13 +71,6 @@ export function canMoveLead(from: string | null | undefined, to: string): boolea
   const a = stageOf(from);
   const b = stageOf(to);
   if (!a || !b) return true;
-  if (a === 'booked') return to === 'cancelled';
   if (a === b) return true;
-  if (a === 'not_interested' || a === 'existing_customer') return b === 'follow_up';
-  if (b === 'not_interested') return true;
-  if (b === 'existing_customer') return a === 'new' || a === 'follow_up';
-  if (a === 'not_booked') return b === 'booked';
-  const ra = RANK[a];
-  const rb = RANK[b];
-  return ra != null && rb != null && rb > ra;
+  return EMPLOYEE_NEXT_STAGES[a].includes(b);
 }

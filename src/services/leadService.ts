@@ -275,3 +275,11 @@ export const mergeDuplicateLead = async (duplicateId: string): Promise<{ origina
   (await axiosInstance.post<{ data: { original_id: number; filled: string[] } }>(`/leads/${duplicateId}/merge`)).data.data;
 
 export type { Lead };
+
+// ── V_32.0 — Project Name dropdown on the Add Lead form (Masters → Projects) ──
+/** GET /api/masters/projects — the company's active projects. */
+export const fetchLeadProjects = async (): Promise<{ id: string; name: string }[]> => {
+  const res = await axiosInstance.get('/masters/projects');
+  const rows = (res.data?.data ?? []) as { id: number | string; project_name?: string | null }[];
+  return rows.map((p) => ({ id: String(p.id), name: String(p.project_name ?? '') })).filter((p) => p.name);
+};
