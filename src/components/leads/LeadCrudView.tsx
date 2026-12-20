@@ -34,7 +34,14 @@ import { useAppSelector } from '../../hooks';
 import { canMoveLead } from '../../utils/leadStages';
 import { LEAD_SOURCE_OPTIONS, sourceKey } from '../../utils/leadCode';
 import { TIME_SLOTS, slotPast, todayYmd } from './LeadStageSelect';
-import { fetchLeadProjects } from '../../services/leadService';
+import { fetchLeadProjects, changeLeadStage, LeadStageChange } from '../../services/leadService';
+import { stageOf } from '../../utils/leadStages';
+
+const STAGE_REASONS: { value: NonNullable<LeadStageChange['reason']>; label: string }[] = [
+  { value: 'budget', label: 'Budget too high' }, { value: 'location', label: 'Location not suitable' },
+  { value: 'already_bought', label: 'Bought elsewhere' }, { value: 'just_enquiry', label: 'Just enquiring' },
+  { value: 'possession', label: 'Wants ready possession' }, { value: 'other', label: 'Other reason' },
+];
 
 // V_31.0 (client review) — the Add Lead form keeps only the old screen's
 // fields; Edit / View still show every field.
@@ -122,6 +129,9 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   // or later) plus an hourly time slot.
   const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
   const [fuDate, setFuDate] = useState('');
+  // V_32.0 — a stage change on Edit, like the list's popup, needs a remark (and a reason for Not Interested).
+  const [stageRemark, setStageRemark] = useState('');
+  const [stageReason, setStageReason] = useState<LeadStageChange['reason'] | ''>('');
   const [fuTime, setFuTime] = useState('');
   // V_32.0 (client review) — Edit Lead uses the same short form as Add Lead.
   const isForm = !isView;
@@ -159,6 +169,8 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     { field: 'email', message: 'Please enter the Email address.', failed: () => isAdd && !form.email?.trim() },
     { field: 'email', message: 'Please enter a valid Email address.', failed: () => !!form.email && !EMAIL_RE.test(form.email) },
     { field: 'follow_up', message: followUpError(), failed: () => !!followUpError() },
+    { field: 'stage_reason', message: 'Pick why they are not interested.', failed: () => isEdit && statusChanged && form.status === 'not_interested' && !stageReason },
+    { field: 'stage_remark', message: 'Write a remark for the stage change.', failed: () => isEdit && statusChanged && !stageRemark.trim() },
   ];
   const getFirstInvalid = () => validationChecks.find((c) => c.failed()) ?? null;
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -312,7 +324,18 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
         navigate(basePath);
       } else if (id) {
         // A follow-up picked here replaces the saved one; else the saved one stays.
-        await updateLead(id, { ...form, next_call_scheduled_at: followUpAt || lead?.next_call_scheduled_at || undefined });
+        // A stage change goes through the same rule as the list's popup
+        // (follow-up + remark → Chat History), after the other fields save.
+        const newStage = statusChanged ? stageOf(form.status) : null;
+        await updateLead(id, { ...form, status: newStage ? lead?.status : form.status, next_call_scheduled_at: followUpAt || lead?.next_call_scheduled_at || undefined });
+        if (newStage && newStage !== 'existing_customer') {
+          await changeLeadStage(id, {
+            stage: newStage as LeadStageChange['stage'],
+            at: followUpAt ? new Date(followUpAt).getTime() : null,
+            reason: form.status === 'not_interested' && stageReason ? stageReason : undefined,
+            note: stageRemark.trim(),
+          });
+        }
         // Assign Employee is on the same form now.
         const before = (lead?.assigned_employees ?? []).map((x) => String(x.id)).sort().join(',');
         const ids = leadTeam.length > 0
@@ -498,6 +521,22 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
               </div>
             </FormField>
             <FormField label="Initial Comment" t={t}><input value={form.initial_comment ?? ''} onChange={(e) => set('initial_comment', e.target.value)} style={getFormInputStyle(t)} /></FormField>
+            {isEdit && statusChanged && form.status === 'not_interested' && (
+              <FormField label="Why not interested? *" t={t} error={errorFor('stage_reason')} fieldRef={setFieldRef('stage_reason')}>
+                <select value={stageReason ?? ''} onChange={(e) => setStageReason(e.target.value as LeadStageChange['reason'])} style={getFormInputStyle(t)}>
+                  <option value="">Select reason</option>
+                  {STAGE_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </FormField>
+            )}
+            {isEdit && statusChanged && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <FormField label="Remark for the stage change *" t={t} error={errorFor('stage_remark')} fieldRef={setFieldRef('stage_remark')}>
+                  <textarea value={stageRemark} onChange={(e) => setStageRemark(e.target.value)} maxLength={500} rows={2}
+                    placeholder="What did the customer say? (shows in Chat History)" style={{ ...getFormInputStyle(t), resize: 'vertical' as const }} />
+                </FormField>
+              </div>
+            )}
           </div>
         </div>
         ) : (<>
