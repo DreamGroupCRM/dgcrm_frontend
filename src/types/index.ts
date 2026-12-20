@@ -1366,6 +1366,8 @@ export interface Lead {
   updated_at: string;
   /** V_31.0 — missed calls from this lead since its last connected call. */
   missed_calls?: number;
+  /** V_32.0 — written remarks (the number on the Follow-up chat icon). */
+  remark_count?: number;
 }
 
 export interface LeadListFilters {

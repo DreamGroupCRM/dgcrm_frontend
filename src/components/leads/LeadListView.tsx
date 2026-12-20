@@ -10,6 +10,7 @@ import { toast } from '@/utils/toast';
 import {
   MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled, MdMergeType,
   MdToday, MdCallMissed, MdForum, MdPendingActions,
+  MdVisibility, MdEdit, MdDelete,
 } from 'react-icons/md';
 
 import { useAppDispatch } from '../../hooks';
@@ -17,14 +18,12 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { setPageTitle } from '../../redux/slices/uiSlice';
 import { useAppearanceTokens } from '../../styles/appearanceTokens';
 import {
-  fetchLeadList, fetchLeadStatusCounts, deleteLead, exportLeadsCSV, importLeadsCSV,
+  fetchLeadList, fetchLeadStatusCounts, deleteLead, exportLeadsCSV, importLeadsCSV, fetchLeadEmployeeOptions,
 } from '../../services/leadService';
-import { FetchEmployeeDetails } from '../../services/employeeDetailsService';
 import { Lead, LeadStatus } from '../../types/index';
 import { LeadStage, STAGE_HINTS, STAGE_LABELS, STAGE_STATUSES, STAGE_TABS } from '../../utils/leadStages';
 import DateInput from '../common/DateInput';
 import { formatDate, showAlert } from '../../utils';
-import MasterIconButtons from '../../components/masters/MasterIconButtons';
 import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadTodayPanel, { todayCount } from './LeadTodayPanel';
@@ -37,7 +36,7 @@ import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, 
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-const ACTION_COL_WIDTH = 96;
+const ACTION_COL_WIDTH = 140;
 
 type SortKey = 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at';
 
@@ -145,8 +144,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [todayLoading, setTodayLoading] = useState(false);
   const loadToday = useCallback(async () => {
     setTodayLoading(true);
-    try { setToday(await fetchTodayWork(isAdmin ? (employeeFilter || undefined) : undefined)); } catch { setToday(null); } finally { setTodayLoading(false); }
-  }, [isAdmin, employeeFilter]);
+    try { setToday(await fetchTodayWork(employeeFilter || undefined)); } catch { setToday(null); } finally { setTodayLoading(false); }
+  }, [employeeFilter]);
   useEffect(() => { void loadToday(); }, [loadToday]);
   // V_31.0 (client review) — missed calls not returned yet.
   const [showMissed, setShowMissed] = useState(false);
@@ -154,8 +153,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [missedLoading, setMissedLoading] = useState(false);
   const loadMissed = useCallback(async () => {
     setMissedLoading(true);
-    try { setMissed(await fetchMissedCalls(isAdmin ? (employeeFilter || undefined) : undefined)); } catch { setMissed([]); } finally { setMissedLoading(false); }
-  }, [isAdmin, employeeFilter]);
+    try { setMissed(await fetchMissedCalls(employeeFilter || undefined)); } catch { setMissed([]); } finally { setMissedLoading(false); }
+  }, [employeeFilter]);
   useEffect(() => { void loadMissed(); }, [loadMissed]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -173,7 +172,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       const [listRes, countsRes] = await Promise.all([
         fetchLeadList(page, limit, {
           ...listFilters,
-          employee_id: isAdmin ? (employeeFilter || undefined) : undefined,
+          // The backend keeps a Head to their own team (and others to themselves).
+          employee_id: employeeFilter || undefined,
           is_duplicate: statusFilter === 'duplicate' ? true : undefined,
           no_recent_call: statusFilter === 'no_recent_call' ? true : undefined,
           sort: sortKey,
@@ -210,13 +210,17 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     }
   };
 
-  // Employee filter dropdown — admin only.
+  // Employee filter dropdown — V_32.0 (client review): an Admin sees every
+  // employee, a Head their own team; each with Employee ID and Head.
   useEffect(() => {
-    if (!isAdmin) return;
-    FetchEmployeeDetails(1, 500, undefined, true)
-      .then((res) => { if (res.success) setEmployeeOptions(res.rows.map((e) => ({ id: e.id, name: `${e.first_name} ${e.last_name}`.trim() }))); })
+    fetchLeadEmployeeOptions()
+      .then((rows) => setEmployeeOptions(rows.map((e) => ({
+        id: e.id,
+        name: `${e.name}${e.employee_code ? ` (${e.employee_code})` : ''} — Head: ${e.head_name || 'Admin'}`,
+      }))))
       .catch(() => { /* dropdown staying empty is a harmless degrade */ });
-  }, [isAdmin]);
+  }, []);
+  const showEmployeeFilter = isAdmin || employeeOptions.length > 0;
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(page, totalPages);
@@ -375,7 +379,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           Source, From / To, Category (the lead's stage), then the search
           (name, mobile, email, Lead ID). */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px' }}>
-        {isAdmin && (
+        {showEmployeeFilter && (
           <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
             style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
             <option value="">All Employees</option>
@@ -452,20 +456,17 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                 }}>Action</th>
                 <SortableTh label="Name" active={sortKey === 'name'} dir={sortDir} onClick={() => toggleSort('name')} />
                 <SortableTh label="Stage" active={sortKey === 'status'} dir={sortDir} onClick={() => toggleSort('status')} />
-                <th className="master-table-th">Source</th>
-                <th className="master-table-th">Property interest</th>
+                <th className="master-table-th">Lead By Source</th>
                 <th className="master-table-th">Next step</th>
-                <SortableTh label="Temperature" active={sortKey === 'category'} dir={sortDir} onClick={() => toggleSort('category')} />
-                <SortableTh label="Budget" active={sortKey === 'budget'} dir={sortDir} onClick={() => toggleSort('budget')} />
-                <th className="master-table-th">Owner</th>
+                <th className="master-table-th">Assign To</th>
                 <SortableTh label="Created On" active={sortKey === 'created_at'} dir={sortDir} onClick={() => toggleSort('created_at')} />
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} style={{ padding: 28, textAlign: 'center' }}>Loading leads...</td></tr>
+                <tr><td colSpan={7} style={{ padding: 28, textAlign: 'center' }}>Loading leads...</td></tr>
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={10} style={{ padding: 28, textAlign: 'center' }}>No leads found.</td></tr>
+                <tr><td colSpan={7} style={{ padding: 28, textAlign: 'center' }}>No leads found.</td></tr>
               ) : (
                 pageRows.map((l) => (
                   <tr key={l.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}` }}>
@@ -474,17 +475,28 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       background: t.surfaceBg, borderRight: `2px solid ${t.divider}`, boxShadow: '4px 0 8px rgba(0,0,0,0.06)',
                     }}>
                       <div className="flex items-center justify-center gap-1.5">
-                        <MasterIconButtons
-                          onView={() => navigate(`${basePath}/view/${l.id}`)}
-                          onEdit={() => navigate(`${basePath}/edit/${l.id}`)}
-                          // V_25.0 — deleting a lead is Admin-only (the API
-                          // refuses everyone else), so employees get no Delete.
-                          onDelete={isAdmin ? () => handleDelete(l) : undefined}
-                        />
-                        {/* V_32.0 (client review) — the lead's follow-up history as a chat. */}
-                        <button type="button" className="master-icon-btn" onClick={() => setChatLead(l)}
-                          title="Follow-up history" aria-label={`Follow-up history — ${l.name}`}>
+                        {/* V_32.0 (client review) — View, Edit, Delete (Admin only: the
+                            API refuses everyone else) and Follow-up, as small icons. */}
+                        <button type="button" className="master-icon-btn" onClick={() => navigate(`${basePath}/view/${l.id}`)}
+                          title="View" aria-label={`View — ${l.name}`}><MdVisibility size={15} /></button>
+                        <button type="button" className="master-icon-btn" onClick={() => navigate(`${basePath}/edit/${l.id}`)}
+                          title="Edit" aria-label={`Edit — ${l.name}`}><MdEdit size={15} /></button>
+                        {isAdmin && (
+                          <button type="button" className="master-icon-btn" onClick={() => handleDelete(l)}
+                            title="Delete" aria-label={`Delete — ${l.name}`} style={{ color: '#DC2626' }}><MdDelete size={15} /></button>
+                        )}
+                        {/* The lead's follow-up history as a chat; the number is how many remarks it has. */}
+                        <button type="button" className="master-icon-btn" onClick={() => setChatLead(l)} style={{ position: 'relative' }}
+                          title={`Follow-up history — ${l.remark_count ?? 0} remark${(l.remark_count ?? 0) === 1 ? '' : 's'}`}
+                          aria-label={`Follow-up history — ${l.name}, ${l.remark_count ?? 0} remarks`}>
                           <MdForum size={15} />
+                          {(l.remark_count ?? 0) > 0 && (
+                            <span aria-hidden="true" style={{
+                              position: 'absolute', top: -6, right: -7, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 999,
+                              background: '#DC2626', color: '#fff', fontSize: 9.5, fontWeight: 800, lineHeight: '16px', textAlign: 'center',
+                              boxShadow: `0 0 0 2px ${t.surfaceBg}`, pointerEvents: 'none',
+                            }}>{(l.remark_count ?? 0) > 99 ? '99+' : l.remark_count}</span>
+                          )}
                         </button>
                       </div>
                     </td>
@@ -530,7 +542,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         </span>
                       ) : '—'}
                     </td>
-                    <td>{[l.looking_for, l.project_name].filter(Boolean).join(' · ') || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap', maxWidth: 260 }}>
                       {formatNext(l.next_call_scheduled_at) ? (
                         <span style={new Date(l.next_call_scheduled_at).getTime() < Date.now() && !['booked', 'not_interested', 'wrong_number', 'cancelled', 'not_booked', 'visited'].includes(l.status) ? { color: '#DC2626', fontWeight: 600 } : undefined}>
@@ -544,8 +555,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         </div>
                       )}
                     </td>
-                    <td style={{ textTransform: 'capitalize' }}>{l.category || '—'}</td>
-                    <td>{l.budget != null ? `₹${Number(l.budget).toLocaleString('en-IN')}` : '—'}</td>
                     <td>{l.assigned_to || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{formatDate(l.created_at)}</td>
                   </tr>

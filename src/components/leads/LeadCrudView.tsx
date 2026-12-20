@@ -123,13 +123,17 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
   const [fuDate, setFuDate] = useState('');
   const [fuTime, setFuTime] = useState('');
-  const needsFollowUp = isAdd && (form.status === 'follow_up' || form.status === 'site_visit_scheduled');
+  // V_32.0 (client review) — Edit Lead uses the same short form as Add Lead.
+  const isForm = !isView;
+  const isEdit = mode === 'edit';
+  const statusChanged = isAdd || (!!lead && form.status !== lead.status);
+  const needsFollowUp = isForm && statusChanged && (form.status === 'follow_up' || form.status === 'site_visit_scheduled');
   useEffect(() => {
-    if (!isAdd) return;
+    if (!isForm) return;
     fetchLeadProjects().then(setProjectOptions).catch(() => { /* the dropdown stays empty — harmless */ });
-  }, [isAdd]);
+  }, [isForm]);
   const followUpError = (): string => {
-    if (!isAdd) return '';
+    if (!isForm) return '';
     if (!fuDate && !fuTime) return needsFollowUp ? 'Pick the follow-up date and time.' : '';
     if (!fuDate) return 'Pick the follow-up date.';
     if (!fuTime) return 'Pick the follow-up time.';
@@ -191,6 +195,13 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
           cp_validity: toDateOnly(l.cp_validity), channel_partner_id: l.channel_partner_id,
         });
         setSelectedEmployeeIds((l.assigned_employees ?? []).map((e) => e.id));
+        // The follow-up already set, when it is still ahead (its time if it is on a slot).
+        const at = l.next_call_scheduled_at ? new Date(l.next_call_scheduled_at) : null;
+        if (at && !Number.isNaN(at.getTime()) && at.getTime() > Date.now()) {
+          const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+          setFuDate(toLocalYmd(at.toISOString()));
+          setFuTime(TIME_SLOTS.some((x) => x.value === hhmm) ? hhmm : '');
+        } else { setFuDate(''); setFuTime(''); }
       } else {
         toast.error('Failed to load lead');
       }
@@ -297,14 +308,27 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
           catch (err: any) { toast.error(err?.response?.data?.message || 'Lead created, but it could not be assigned. Assign it from the lead page.'); }
         }
         toast.success(res.data.is_duplicate ? 'Lead created — flagged as a possible duplicate.' : 'Lead created successfully.');
-        navigate(`${basePath}/view/${res.data.id}`);
+        // V_32.0 — back to the Leads list (newest first), the new lead on top.
+        navigate(basePath);
       } else if (id) {
-        await updateLead(id, form);
+        // A follow-up picked here replaces the saved one; else the saved one stays.
+        await updateLead(id, { ...form, next_call_scheduled_at: followUpAt || lead?.next_call_scheduled_at || undefined });
+        // Assign Employee is on the same form now.
+        const before = (lead?.assigned_employees ?? []).map((x) => String(x.id)).sort().join(',');
+        const ids = leadTeam.length > 0
+          ? selectedEmployeeIds.filter((eid) => leadTeam.some((m) => String(m.id) === String(eid)))
+          : selectedEmployeeIds;
+        if (canAssignLeads && ids.length > 0 && [...ids].map(String).sort().join(',') !== before) {
+          try { await assignLead(id, ids); }
+          catch (err: any) { toast.error(err?.response?.data?.message || 'Lead updated, but the assignment could not be saved.'); }
+        }
         toast.success('Lead updated successfully.');
-        navigate(`${basePath}/view/${id}`);
+        navigate(basePath);
       }
     } catch (err: any) {
       const detail = err?.response?.data?.errors?.[0]?.message || err?.response?.data?.message;
+      // V_32.0 — same mobile + email as another lead: say who has it.
+      if (err?.response?.data?.code === 'LEAD_EXISTS') { void showAlert.warning(detail, 'Lead already exists'); return; }
       toast.error(detail || (isAdd ? 'Failed to create lead.' : 'Failed to update lead.'));
     } finally {
       setSaving(false);
@@ -396,19 +420,19 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
 
       {review && <ReviewBanner t={t} isDark={isDark} review={review} noun="lead" />}
       <form onSubmit={handleSubmit}>
-        {isAdd ? (
+        {isForm ? (
         <div style={cardStyle}>
-          {/* V_32.0 (client review) — the Add Lead fields, in this order. */}
+          {/* V_32.0 (client review) — the Add / Edit Lead fields, in this order. */}
           <div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             <FormField label="Full Name *" t={t} error={errorFor('name')} fieldRef={setFieldRef('name')}>
               <input required value={form.name} onChange={(e) => set('name', e.target.value)} style={getFormInputStyle(t)} />
             </FormField>
-            <FormField label="Mobile Number *" t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
+            <FormField label={isAdd ? 'Mobile Number *' : 'Mobile Number'} t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
               <PhoneInput theme={t} placeholder="Enter mobile number"
                 code={form.mobile_country_code ?? '+91'} onCodeChange={(v) => set('mobile_country_code', v)}
                 number={form.mobile_number ?? ''} onNumberChange={(v) => set('mobile_number', v)} />
             </FormField>
-            <FormField label="Email *" t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
+            <FormField label={isAdd ? 'Email *' : 'Email'} t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
               <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} placeholder="name@example.com" />
             </FormField>
             <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
@@ -421,13 +445,23 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             </FormField>
             <FormField label="Lead Category" t={t}>
               <select value={form.status ?? 'new'} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
-                {ADD_LEAD_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                {/* On Edit: the lead's own stage, then only the stages it may move to
+                    (an Admin may pick any — the only one who can move a lead back). */}
+                {isEdit && lead && !ADD_LEAD_CATEGORIES.some((c) => c.value === lead.status) && (
+                  <option value={lead.status}>{LEAD_STATUS_LABELS[lead.status] ?? lead.status}</option>
+                )}
+                {ADD_LEAD_CATEGORIES.filter((c) => !isEdit || !lead || isAdminUser || c.value === lead.status || canMoveLead(lead.status, c.value))
+                  .map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             </FormField>
             <FormField label="Source" t={t}>
               <select value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
-                {LEAD_SOURCE_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
-                {!LEAD_SOURCE_OPTIONS.some((x) => x.value === sourceKey(form.source)) && <option value={form.source ?? ''}>{form.source}</option>}
+                {LEAD_SOURCE_OPTIONS.map((x) => {
+                  // A stored "Channel Partner" stays as written unless another source is picked.
+                  const v = form.source && sourceKey(form.source) === x.value ? form.source : x.value;
+                  return <option key={x.value} value={v}>{x.label}</option>;
+                })}
+                {!!form.source && !LEAD_SOURCE_OPTIONS.some((x) => x.value === sourceKey(form.source)) && <option value={form.source}>{form.source}</option>}
               </select>
             </FormField>
             {canAssignLeads && !reviewId && (
@@ -566,7 +600,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
         </>)}
 
         {!isView && (
-          <div className="flex items-center gap-2" style={{ marginBottom: 24 }}>
+          <div className="flex items-center justify-center gap-2" style={{ marginBottom: 24 }}>
             <button type="submit" disabled={saving} className="master-btn-primary">
               <MdSave size={17} /> {saving ? 'Saving...' : reviewId ? 'Approve' : isAdd ? 'Create Lead' : 'Update Lead'}
             </button>
@@ -584,7 +618,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
         )}
       </form>
 
-      {!isAdd && (
+      {isView && (
         <>
           {/* ── Assign Employees — hidden entirely (not just disabled) for a
               caller without the Leads.assign permission, same reasoning as

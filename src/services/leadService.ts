@@ -283,3 +283,10 @@ export const fetchLeadProjects = async (): Promise<{ id: string; name: string }[
   const rows = (res.data?.data ?? []) as { id: number | string; project_name?: string | null }[];
   return rows.map((p) => ({ id: String(p.id), name: String(p.project_name ?? '') })).filter((p) => p.name);
 };
+
+// ── V_32.0 — Leads page "All Employees": Admin → everyone, Head → their team ──
+/** GET /api/leads/employee-options */
+export const fetchLeadEmployeeOptions = async (): Promise<{ id: string; name: string; employee_code: string | null; head_name: string | null }[]> => {
+  const res = await axiosInstance.get('/leads/employee-options');
+  return (res.data?.data ?? []) as { id: string; name: string; employee_code: string | null; head_name: string | null }[];
+};
