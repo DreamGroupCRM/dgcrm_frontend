@@ -5,7 +5,8 @@
 // "Next Follow-up" cell (next follow-up + last call: when, who, how).
 import React, { useEffect, useRef, useState } from 'react';
 import { FaFacebook, FaGlobe, FaHandshake, FaInstagram, FaUserFriends, FaWhatsapp, FaYoutube } from 'react-icons/fa';
-import { MdCallMade, MdCallMissed, MdCallReceived, MdEvent, MdExpandMore, MdMoreHoriz, MdPhone, MdCheck, MdLayers, MdDirectionsWalk } from 'react-icons/md';
+import { MdCallMade, MdCallMissed, MdCallReceived, MdEvent, MdExpandMore, MdMoreHoriz, MdPhone, MdCheck, MdLayers, MdDirectionsWalk, MdPlace } from 'react-icons/md';
+import DateInput from '../common/DateInput';
 import type { AppTheme } from '../../styles/theme';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
 import { LEAD_SOURCE_OPTIONS, sourceKey, sourceLabel } from '../../utils/leadCode';
@@ -107,23 +108,88 @@ export const LeadAgeBadge: React.FC<{ createdAt: string | null | undefined }> = 
 
 // ── Stage tabs ──────────────────────────────────────────────────────────
 export const StageTab: React.FC<{ status: string | null; label: string; count: number | null; active: boolean; hint?: string; onClick: () => void }> = ({ status, label, count, active, hint, onClick }) => {
-  // V_32.0 (client review) — every tab white with black text; only the
-  // picked one takes its stage colour (blue, yellow, green, red…).
+  // V_32.0 (client review) — every tab on one light background, its count in
+  // a badge of the stage colour; the picked tab is filled in that colour.
   const { family, accent } = useAppearanceTokens();
   const c = status ? family(LEAD_STATUS_FAMILY[status] ?? 'accentInfo') : { bg: `${accent}14`, fg: accent };
   return (
     <button type="button" onClick={onClick} aria-pressed={active} title={hint}
       style={{
-        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '6px 11px',
-        borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
-        border: `1px solid ${active ? c.fg : '#d1d5db'}`, background: active ? c.fg : '#fff', color: active ? '#fff' : '#111827',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '7px 14px',
+        borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+        border: `1px solid ${active ? c.fg : '#dbe3ea'}`, background: active ? c.fg : '#f4f7f9', color: active ? '#fff' : '#1f2937',
         boxShadow: active ? `0 3px 10px ${c.fg}40` : 'none', transition: 'background .15s, box-shadow .15s',
       }}>
       {label}
       {count != null && (
-        <span style={{ minWidth: 20, padding: '0 6px', borderRadius: 6, fontSize: 11.5, lineHeight: '18px', background: active ? 'rgba(255,255,255,0.25)' : '#f3f4f6', color: active ? '#fff' : '#111827', fontVariantNumeric: 'tabular-nums' }}>{count}</span>
+        <span style={{ minWidth: 24, padding: '0 7px', borderRadius: 999, fontSize: 12, lineHeight: '20px', fontWeight: 800,
+          background: active ? '#fff' : c.fg, color: active ? c.fg : '#fff', fontVariantNumeric: 'tabular-nums' }}>{count}</span>
       )}
     </button>
+  );
+};
+
+// ── One calendar for From – To ──────────────────────────────────────────
+const fmtYmd = (ymd: string) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
+const ymdShift = (base: string, days: number) => { const d = new Date(`${base}T00:00:00`); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+/**
+ * V_32.0 (client review) — one "Created" date control: a single button
+ * opens a small panel that asks From and To (with quick picks). No future
+ * days; From never after To.
+ */
+export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; today: string; onChange: (from: string, to: string) => void; style?: React.CSSProperties }> = ({ t, from, to, today, onChange, style }) => {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(from); const [tt, setT] = useState(to);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) { setF(from); setT(to); } }, [open, from, to]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      // The calendars of the two date boxes open in their own portal.
+      if (box.current?.contains(el) || el.closest?.('[data-date-calendar], [role="dialog"], [role="grid"]')) return;
+      setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const label = from || to ? `${fmtYmd(from) || '…'} – ${fmtYmd(to) || '…'}` : 'From – To date';
+  const quick = (a: string, b: string) => { onChange(a, b); setOpen(false); };
+  const chipStyle: React.CSSProperties = { padding: '5px 10px', borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer', border: `1px solid ${t.surfaceBorder}`, background: t.insetBg, color: t.textPrimary };
+  const monthStart = `${today.slice(0, 8)}01`;
+  return (
+    <div ref={box} style={{ position: 'relative', ...style }}>
+      <button type="button" aria-label="Created date range" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: from || to ? t.inputText : t.textSecondary, fontSize: 12.5, cursor: 'pointer', textAlign: 'left' }}>
+        <MdEvent size={16} style={{ color: t.textPrimary, flexShrink: 0 }} />
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums' }}>{label}</span>
+        <MdExpandMore size={16} />
+      </button>
+      {open && (
+        <div role="group" aria-label="Pick From and To"
+          style={{ position: 'absolute', zIndex: 70, top: 'calc(100% + 4px)', right: 0, width: 'min(300px, calc(100vw - 24px))', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 14px 36px rgba(15,23,42,0.2)', padding: 12, display: 'grid', gap: 10 }}>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" style={chipStyle} onClick={() => quick(today, today)}>Today</button>
+            <button type="button" style={chipStyle} onClick={() => quick(ymdShift(today, -1), ymdShift(today, -1))}>Yesterday</button>
+            <button type="button" style={chipStyle} onClick={() => quick(ymdShift(today, -6), today)}>Last 7 days</button>
+            <button type="button" style={chipStyle} onClick={() => quick(monthStart, today)}>This month</button>
+          </div>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary }}>From
+            <DateInput t={t} value={f} onChange={(v) => { setF(v); if (v && tt && v > tt) setT(v); }} max={tt && tt < today ? tt : today} calendarZIndex={1400} aria-label="Created from"
+              style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 13, width: '100%' }} />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary }}>To
+            <DateInput t={t} value={tt} onChange={setT} min={f || undefined} max={today} calendarZIndex={1400} aria-label="Created to"
+              style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 13, width: '100%' }} />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button type="button" onClick={() => quick('', '')} style={{ ...chipStyle, padding: '8px 10px' }}>Clear</button>
+            <button type="button" className="master-btn-primary" style={{ justifyContent: 'center' }} onClick={() => quick(f, tt)}>Apply</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -172,5 +238,71 @@ export const NextFollowUpCell: React.FC<{ t: AppTheme; status: string; nextAt: s
         </div>
       )}
     </div>
+  );
+};
+
+// ── Last Comment / Follow-up columns (V_32.0, client review) ────────────
+/** The remark part of a stored remark ("Stage: …\nRemark: text" → "text"; old "Follow-up · … · text" → "text"). */
+export const remarkText = (raw: string): { stage: string | null; text: string } => {
+  const lines = raw.split('\n');
+  const st = /^Stage: (.+)$/.exec(lines[0] ?? '');
+  if (st) return { stage: st[1], text: lines.find((l) => l.startsWith('Remark: '))?.slice(8).trim() ?? '' };
+  const parts = raw.split(' · ');
+  if (parts.length >= 2 && /^(New|Follow-up|Site Visit|Visited|Booked|Not Booked|Not Interested)$/.test(parts[0])) {
+    const rest = parts.slice(1).filter((p) => !/^(Next call|Site visit) /.test(p) && !p.startsWith('Reason: '));
+    return { stage: parts[0], text: rest.join(' · ') };
+  }
+  return { stage: null, text: raw.trim() };
+};
+
+/** What was said last time (the latest remark), clamped to 2 lines. */
+export const LastCommentCell: React.FC<{ t: AppTheme; remark: { text: string; at: string; employee: string | null } | null | undefined }> = ({ t, remark }) => {
+  if (!remark) return <span style={{ fontSize: 12, color: t.textSecondary }}>No comment yet</span>;
+  const { stage, text } = remarkText(remark.text);
+  return (
+    <div style={{ display: 'grid', gap: 3, minWidth: 0 }} title={text || undefined}>
+      <div style={{ fontSize: 13, lineHeight: 1.35, color: t.textPrimary, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>
+        {text || <span style={{ color: t.textSecondary }}>{stage ?? '—'}</span>}
+      </div>
+      {stage && text && <span style={{ fontSize: 10.5, fontWeight: 700, color: t.textSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{stage.replace(' → ', ' → ')}</span>}
+    </div>
+  );
+};
+
+/** When the last follow-up happened (remark or call, whoever), and the next one as a badge. */
+export const FollowUpCell: React.FC<{ t: AppTheme; status: string; nextAt: string | null | undefined; lastRemark: { at: string; employee: string | null } | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, nextAt, lastRemark, lastCall }) => {
+  const next = nextAt && !Number.isNaN(new Date(nextAt).getTime()) ? nextAt : null;
+  const overdue = !!next && new Date(next).getTime() < Date.now() && !CLOSED.includes(status);
+  const last = [lastRemark ? { at: lastRemark.at, who: lastRemark.employee, call: false } : null, lastCall ? { at: lastCall.at, who: lastCall.employee, call: true } : null]
+    .filter((x): x is { at: string; who: string | null; call: boolean } => !!x)
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0];
+  return (
+    <div style={{ display: 'grid', gap: 5, minWidth: 0 }}>
+      {last ? (
+        <div style={{ fontSize: 11.5, color: t.textSecondary, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 700, color: t.textPrimary }}>Last:</span> {whenLabel(last.at)}{last.who ? ` · ${last.who}` : ''}
+        </div>
+      ) : <div style={{ fontSize: 11.5, color: t.textSecondary }}>No follow-up yet</div>}
+      {next ? (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, justifySelf: 'start', padding: '3px 8px', borderRadius: 7, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
+          background: overdue ? '#fee2e2' : '#e0f2fe', color: overdue ? '#b91c1c' : '#075985', border: `1px solid ${overdue ? '#fecaca' : '#bae6fd'}` }}>
+          <MdEvent size={14} /> {whenLabel(next)}{overdue && <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
+        </span>
+      ) : null}
+    </div>
+  );
+};
+
+/** Lead ID, phone and city as small badges under the name. */
+export const ContactBadges: React.FC<{ t: AppTheme; isDark: boolean; code: string; mobile?: string | null; place?: string | null; tel?: boolean }> = ({ t, isDark, code, mobile, place, tel }) => {
+  const badge: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 3, height: 19, padding: '0 7px', borderRadius: 6, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' };
+  return (
+    <span className="flex items-center gap-1.5" style={{ flexWrap: 'wrap' }}>
+      <span style={{ ...badge, fontWeight: 800, background: isDark ? 'rgba(99,102,241,0.2)' : '#eef2ff', color: isDark ? '#c7d2fe' : '#4338ca', border: `1px solid ${isDark ? 'rgba(165,180,252,0.35)' : '#c7d2fe'}` }}>{code}</span>
+      {mobile && (tel
+        ? <a href={`tel:${mobile}`} style={{ ...badge, background: t.insetBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, fontVariantNumeric: 'tabular-nums', textDecoration: 'none' }}><MdPhone size={11} /> {mobile}</a>
+        : <span style={{ ...badge, background: t.insetBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, fontVariantNumeric: 'tabular-nums' }}><MdPhone size={11} /> {mobile}</span>)}
+      {place && <span title={place} style={{ ...badge, background: isDark ? 'rgba(16,185,129,0.15)' : '#ecfdf5', color: isDark ? '#6ee7b7' : '#047857', border: `1px solid ${isDark ? 'rgba(110,231,183,0.3)' : '#a7f3d0'}` }}><MdPlace size={11} /> {place}</span>}
+    </span>
   );
 };

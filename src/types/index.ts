@@ -1368,6 +1368,8 @@ export interface Lead {
   missed_calls?: number;
   /** V_32.0 — written remarks (the number on the Follow-up chat icon). */
   remark_count?: number;
+  /** V_32.0 — the latest written remark (list's Last Comment column). */
+  last_remark?: { text: string; at: string; employee: string | null } | null;
 }
 
 export interface LeadListFilters {

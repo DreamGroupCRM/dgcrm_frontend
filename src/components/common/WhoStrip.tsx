@@ -52,6 +52,10 @@ const WhoStrip: React.FC = () => {
       {/* V_29.0 (E2) — who they report to for this page's department. */}
       {pageDept?.reports_to && <span style={chip}>Reports to {pageDept.reports_to}</span>}
       {headHere && teamIds.size > 0 && <span style={chip}>Team of {teamIds.size}</span>}
+      {/* V_32.0 (client review) — on the Leads pages the page name sits here, big and white. */}
+      {/\/leads(\/|$)/.test(pathname) && (
+        <span style={{ marginLeft: 'auto', fontSize: 22, fontWeight: 800, letterSpacing: 0.2, lineHeight: 1.1 }}>Leads</span>
+      )}
     </div>
   );
 };

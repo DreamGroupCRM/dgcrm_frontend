@@ -39,6 +39,11 @@ export const TIME_SLOTS: { value: string; label: string }[] = Array.from({ lengt
   const h = 9 + i;
   return { value: `${pad2(h)}:00`, label: `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'AM' : 'PM'}` };
 });
+/** V_32.0 (client review) — the Category column's names for the stages. */
+export const CATEGORY_LABELS: Record<string, string> = {
+  new: 'New Lead', follow_up: 'Follow Up', site_visit: 'Site Visit', visited: 'Visited', booked: 'Booked',
+  not_booked: 'Not Booked', not_interested: 'Not Interested', existing_customer: 'Existing Customer',
+};
 /** V_32.0 (client review) — follow-ups per lead, and the latest follow-up day (2 months ahead). */
 export const MAX_FOLLOW_UPS = 10;
 export const maxFollowUpYmd = () => { const d = new Date(); d.setMonth(d.getMonth() + 2); return ymdOf(d); };
@@ -151,24 +156,28 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     <>
       {/* White with black text for every stage (V_32.0, client review). */}
       <button ref={trigger} type="button" onClick={openMenu} disabled={saving} aria-haspopup="menu" aria-expanded={!!menu}
-        aria-label={`Stage of ${lead.name}: ${current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}`}
+        aria-label={`Category of ${lead.name}: ${current ? CATEGORY_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}`}
         title={current && STAGE_STATUSES[current].length > 1 ? LEAD_STATUS_LABELS[lead.status] : undefined}
         style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 118, maxWidth: 160, minHeight: 32,
           padding: '5px 8px 5px 11px', borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: '#fff', color: '#111827',
           fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? STAGE_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}</span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? CATEGORY_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}</span>
         <MdExpandMore size={16} style={{ flexShrink: 0 }} />
       </button>
       {menu && createPortal(
         <div ref={menuRef} role="menu" aria-label={`Move ${lead.name} to`}
           style={{ position: 'fixed', zIndex: 1240, left: menu.left, ...(menu.up ? { bottom: window.innerHeight - menu.top } : { top: menu.top }), width: 200,
-            background: '#fff', color: '#111827', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.2)', padding: '4px 0', fontFamily: t.fontFamily }}>
-          {options.map((st) => (
+            background: '#f1f5f9', color: '#111827', border: '1px solid #cbd5e1', borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.22)', overflow: 'hidden', fontFamily: t.fontFamily }}>
+          {/* V_32.0 (client review) — a soft background with a line between the options. */}
+          {options.map((st, i) => (
             <button key={st} type="button" role="menuitem" onClick={() => pick(st)}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: '9px 12px', border: 0,
-                background: st === current ? '#f3f4f6' : 'transparent', color: '#111827', fontSize: 13, fontWeight: st === current ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
-              <span>{STAGE_LABELS[st]}</span>
-              {st === current && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280' }}>+ follow-up</span>}
+              onMouseEnter={(e) => { if (st !== current) e.currentTarget.style.background = '#e2e8f0'; }}
+              onMouseLeave={(e) => { if (st !== current) e.currentTarget.style.background = 'transparent'; }}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: '10px 12px', border: 0,
+                borderTop: i === 0 ? 0 : '1px solid #d5dde6',
+                background: st === current ? '#dbeafe' : 'transparent', color: st === current ? '#1e3a8a' : '#111827', fontSize: 13, fontWeight: st === current ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
+              <span>{CATEGORY_LABELS[st]}</span>
+              {st === current && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#1e40af' }}>+ follow-up</span>}
             </button>
           ))}
         </div>,
