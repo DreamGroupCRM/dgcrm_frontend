@@ -59,7 +59,7 @@ const STAGES: { key: StageKey; label: string; hint?: string; statuses: LeadStatu
 // V_32.0 (client review) — the All Status dropdown (in place of All Sources):
 // the same stages as the tabs above, and in step with them.
 const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
-  { key: 'all', label: 'All Leads' }, { key: 'new', label: 'New Leads' }, { key: 'follow_up', label: 'Follow Up' },
+  { key: 'all', label: 'Category' }, { key: 'new', label: 'New Leads' }, { key: 'follow_up', label: 'Follow Up' },
   { key: 'site_visit', label: 'Site Visit' }, { key: 'visited', label: 'Visited' }, { key: 'booked', label: 'Booked' },
   { key: 'not_booked', label: 'Not Booked' }, { key: 'not_interested', label: 'Not Interested' },
 ];
@@ -91,7 +91,7 @@ function useNarrow(): boolean {
 const LIST_CSS = `
 .lv-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
-.lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
 .lv-assign select { width: 190px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
@@ -113,7 +113,7 @@ const LIST_CSS = `
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .lv-assign select { width: 100%; min-height: 40px; font-size: 14px !important; }
-  .lv-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .lv-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0; }
   .lv-add .master-btn-primary { justify-content: center; }
   .lv-filters { display: grid; grid-template-columns: minmax(0, 1fr); }
   .lv-filters > * { min-width: 0 !important; max-width: none !important; width: 100% !important; margin: 0 !important; box-sizing: border-box; }
@@ -464,11 +464,26 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
           </button>
         )}
+        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), then Calls app last. */}
+        {isAdmin && (
+          <>
+            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdUpload size={17} className={importing ? 'animate-spin' : ''} /> Upload Sample CSV
+            </button>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdDownload size={17} /> Export CSV
+            </button>
+          </>
+        )}
         <AppDownloadButton t={t} accent={accent} />
       </div>
 
-      {/* Filters, right above the table: Search, All Employees, All Sources,
-          All Leads (category) and one From – To calendar. */}
+      {/* Filters, right above the table: Search, All Employees, Category,
+          Source and one From – To calendar; Add Lead and Refresh at the right. */}
       <div className="lv-filters">
         <div className="master-search-box master-search-box-accent lv-search" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}` }}>
           <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
@@ -482,12 +497,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         )}
-        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
         <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Category"
           onChange={(e) => pickStage(e.target.value as StageKey)}
           style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, width: 140 }}>
           {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
+        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
         <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 220 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
         {anyFilterApplied && (
@@ -496,31 +511,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdClose size={18} />
           </button>
         )}
-        {/* V_32.0 (client review) — Add Lead, Upload, Download, Refresh beside the dates. */}
+        {/* V_32.0 (client review) — Add Lead and Refresh at the right end of the filters. */}
         <div className="lv-add">
           <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
-          <MdAdd size={18} /> Add Lead
-        </button>
-        <div className="lv-icons">
-          {isAdmin && (
-            <>
-              <button type="button" onClick={handleImportClick} title="Import CSV" aria-label="Import CSV" disabled={importing} className="master-btn-icon"
-                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-                <MdUpload size={18} className={importing ? 'animate-spin' : ''} />
-              </button>
-              <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-              {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-              <button type="button" onClick={handleExport} title="Export CSV" aria-label="Export CSV" className="master-btn-icon"
-                style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-                <MdDownload size={18} />
-              </button>
-            </>
-          )}
+            <MdAdd size={18} /> Add Lead
+          </button>
           <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
             style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
             <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
           </button>
-        </div>
         </div>
       </div>
 

@@ -70,7 +70,7 @@ export const SourceFilter: React.FC<{ t: AppTheme; value: string; onChange: (v: 
       <button type="button" aria-label="Source" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, cursor: 'pointer', textAlign: 'left' }}>
         {current ? <SourceIcon source={current.value} /> : <MdLayers size={15} />}
-        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? current.label : 'All Sources'}</span>
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? current.label : 'Source'}</span>
         <MdExpandMore size={16} />
       </button>
       {open && (
@@ -154,7 +154,7 @@ export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; 
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
-  const label = from || to ? `${fmtYmd(from) || '…'} – ${fmtYmd(to) || '…'}` : 'From – To date';
+  const label = from || to ? `${fmtYmd(from) || 'From date'} – ${fmtYmd(to) || 'To date'}` : 'From date – To date';
   const quick = (a: string, b: string) => { onChange(a, b); setOpen(false); };
   const chipStyle: React.CSSProperties = { padding: '5px 10px', borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer', border: `1px solid ${t.surfaceBorder}`, background: t.insetBg, color: t.textPrimary };
   const monthStart = `${today.slice(0, 8)}01`;
