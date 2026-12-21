@@ -19,7 +19,8 @@ export const versionLabel = (v: string) => {
 
 /** Downloads one kept APK ("latest" or an exact version) with the login's session. */
 export async function downloadAppRelease(version: string): Promise<void> {
-  const res = await axiosInstance.get(`/app-releases/calls/${encodeURIComponent(version)}/file`, {
+  // "0.8.0-12", not "0.8.0+12": IIS refuses a URL with "+" in its path (404).
+  const res = await axiosInstance.get(`/app-releases/calls/${encodeURIComponent(version.replace('+', '-'))}/file`, {
     responseType: 'blob',
     // An APK is tens of MB: give slow office connections time.
     timeout: 10 * 60 * 1000,
