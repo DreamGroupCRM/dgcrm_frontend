@@ -3,8 +3,9 @@
 // ==========================================
 // V_27.0 — the DGCRM Calls phone app (backend modules/callSync):
 //  * Company PIN: employees enter it on the phone (stored hashed only).
-//  * Phones: a phone that entered the PIN waits here as "Waiting" until an
-//    admin approves it once. "Block" stops a lost phone or a departed
+//  * Phones: V_32.0 — the correct PIN is enough, a phone is approved at once
+//    (one left "Waiting" by the old flow is approved by its next correct
+//    PIN; Approve still works). "Block" stops a lost phone or a departed
 //    employee's phone at once; a blocked phone can never re-join.
 //  * WhatsApp: brochure link + message per project, sent from the phone
 //    after a call ({name} {employee} {project} {brochure} are filled in).
@@ -173,7 +174,7 @@ const CallDevicesPage: React.FC = () => {
         <div style={header}>
           <span className="flex items-center gap-2" style={title}><MdPin size={18} /> Calls app PIN</span>
           <span style={{ ...muted, fontWeight: 700, color: settings?.pin_set ? '#047857' : '#DC2626' }}>
-            {settings == null ? '' : settings.pin_set ? 'PIN is set' : 'No PIN yet — phones cannot join'}
+            {settings == null ? '' : settings.pin_set ? 'PIN is set — the correct PIN is enough, no approval needed' : 'No PIN yet — phones cannot join'}
           </span>
         </div>
         <div style={{ padding: 16 }}>
