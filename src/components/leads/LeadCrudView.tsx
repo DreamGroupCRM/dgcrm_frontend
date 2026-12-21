@@ -167,7 +167,6 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     { field: 'mobile_number', message: phoneNumberError(form.mobile_country_code ?? '+91', form.mobile_number ?? ''), failed: () => !!phoneNumberError(form.mobile_country_code ?? '+91', form.mobile_number ?? '') },
     { field: 'whatsapp_number', message: phoneNumberError(form.whatsapp_country_code ?? '+91', form.whatsapp_number ?? ''), failed: () => !!phoneNumberError(form.whatsapp_country_code ?? '+91', form.whatsapp_number ?? '') },
     { field: 'alternate_number', message: phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? ''), failed: () => !!phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? '') },
-    { field: 'email', message: 'Please enter the Email address.', failed: () => isAdd && !form.email?.trim() },
     { field: 'email', message: 'Please enter a valid Email address.', failed: () => !!form.email && !EMAIL_RE.test(form.email) },
     // V_32.0 (client review) — Lead Category, Source and Project Name are needed on Add and Edit.
     { field: 'project_id', message: 'Please select the Project Name.', failed: () => isForm && !form.project_id && !form.project_name?.trim() },
@@ -460,9 +459,12 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
                 code={form.mobile_country_code ?? '+91'} onCodeChange={(v) => set('mobile_country_code', v)}
                 number={form.mobile_number ?? ''} onNumberChange={(v) => set('mobile_number', v)} />
             </FormField>
-            <FormField label={isAdd ? 'Email *' : 'Email'} t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
-              <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} placeholder="name@example.com" />
-            </FormField>
+            {/* V_32.0 (client review, 21 Dec) — no Email on Add Lead; an older lead's email still shows on Edit. */}
+            {!isAdd && (
+              <FormField label="Email" t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
+                <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} placeholder="name@example.com" />
+              </FormField>
+            )}
             <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
             <FormField label="Project Name *" t={t} error={errorFor('project_id')} fieldRef={setFieldRef('project_id')}>
               {/* V_32.0 — Projects plus the project names on Buildings ("name:…" until the server makes its row). */}

@@ -160,10 +160,19 @@ export const LeadAgeBadge: React.FC<{ createdAt: string | null | undefined }> = 
   const d = leadAgeDays(createdAt);
   if (d == null) return null;
   const [bg, fg] = d <= 3 ? ['#dcfce7', '#166534'] : d <= 10 ? ['#fef9c3', '#854d0e'] : d <= 30 ? ['#ffedd5', '#9a3412'] : ['#fee2e2', '#991b1b'];
+  // V_32.0 (client review, 21 Dec) — the day it came in, small, under the
+  // age (in place of a Created On column).
+  const day = createdAt ? new Date(createdAt) : null;
+  const dayLabel = day && !Number.isNaN(day.getTime())
+    ? day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(day.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) })
+    : '';
   return (
-    <span title={`Lead came in ${d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'} ago`}`}
-      style={{ display: 'inline-flex', alignItems: 'center', height: 18, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', background: bg, color: fg }}>
-      {d === 0 ? 'Today' : `${d} day${d === 1 ? '' : 's'}`}
+    <span title={`Lead came in ${d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'} ago`}${dayLabel ? ` (${dayLabel})` : ''}`}
+      style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', height: 18, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', background: bg, color: fg }}>
+        {d === 0 ? 'Today' : `${d} day${d === 1 ? '' : 's'}`}
+      </span>
+      {dayLabel && <span style={{ fontSize: 10, color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{dayLabel}</span>}
     </span>
   );
 };

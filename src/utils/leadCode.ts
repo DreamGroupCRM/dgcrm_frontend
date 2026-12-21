@@ -16,6 +16,7 @@ export const LEAD_SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: 'channel-partner', label: 'Channel Partner' },
   { value: 'website', label: 'Website' },
   { value: 'referral', label: 'Referral' },
+  { value: 'walk-in', label: 'Walk-in' },
   { value: 'other', label: 'Other' },
 ];
 /** "Channel Partner" / "channel_partner" → "channel-partner". */

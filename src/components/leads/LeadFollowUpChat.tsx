@@ -12,7 +12,7 @@ import { MdClose, MdEvent, MdForum } from 'react-icons/md';
 import type { AppTheme } from '../../styles/theme';
 import { LEAD_STATUS_LABELS, LeadActivity, LeadStatus } from '../../types/index';
 import { fetchLeadActivities, fetchLeadFollowUps, LeadFollowUps } from '../../services/leadService';
-import { fetchLeadCalls, CallLog, CallOutcome } from '../../services/callService';
+import { fetchLeadCalls, CallLog, CallOutcome, callRecordingUrl } from '../../services/callService';
 import { leadCode } from '../../utils/leadCode';
 import { STAGE_LABELS, STAGE_STATUSES, LeadStage, stageOf } from '../../utils/leadStages';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
@@ -69,7 +69,7 @@ const withStatusNames = (text: string) => text.replace(/"([a-z_]+)"/g, (m, code:
 
 type Msg =
   | { side: 'employee'; at: string; who: string | null; title?: string; text: string; stage?: StageRemark | null }
-  | { side: 'customer'; at: string; who: string | null; title: string; lines: string[]; missed?: boolean }
+  | { side: 'customer'; at: string; who: string | null; title: string; lines: string[]; missed?: boolean; callId?: string; by?: string | null }
   | { side: 'note'; at: string; text: string };
 
 /** The chat messages from the lead's comments, calls (with what was decided after each) and tasks. */
@@ -119,6 +119,9 @@ export function followUpMessages(activities: LeadActivity[], calls: CallLog[], f
       side: 'customer', at: c.started_at, who: c.contact_name,
       title: missed ? 'Missed call' : `${c.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} call · ${talk(Number(c.duration_sec) || 0)}`,
       lines, missed,
+      // V_32.0 (client review, 21 Dec) — who took the call, and its recording when the phone saved one.
+      by: c.employee_name,
+      callId: c.recording_status === 'completed' ? String(c.id) : undefined,
     });
     if ((c.note ?? '').trim()) {
       out.push({ side: 'employee', at: c.note_at || c.started_at, who: c.employee_name, title: 'Call note', text: String(c.note).trim() });
@@ -249,6 +252,8 @@ const LeadFollowUpChat: React.FC<{
                   {metaLine(m.who || 'Customer', m.at)}
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: m.missed ? '#b91c1c' : t.textPrimary, marginBottom: m.lines.length ? 3 : 0 }}>{m.title}</div>
                   {m.lines.map((ln, j) => <div key={j} style={{ fontSize: 14 }}>{ln}</div>)}
+                  {m.by && <div style={{ fontSize: 11.5, color: t.textSecondary, marginTop: 2 }}>Call by {m.by}</div>}
+                  {m.callId && <audio controls preload="none" src={callRecordingUrl(m.callId)} style={{ width: '100%', maxWidth: 280, height: 32, marginTop: 6 }} aria-label="Call recording" />}
                 </div>
               ))}
             </React.Fragment>

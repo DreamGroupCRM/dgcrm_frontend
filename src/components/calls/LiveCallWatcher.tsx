@@ -11,17 +11,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MdCall, MdClose, MdOpenInNew, MdPhoneCallback, MdHistory } from 'react-icons/md';
+import { MdCall, MdClose, MdOpenInNew, MdPhoneCallback, MdHistory, MdLock } from 'react-icons/md';
 import { useAppSelector } from '../../hooks';
 import { getTheme, AppTheme } from '../../styles/theme';
 import './LiveCallWatcher.css';
 import { toast } from '@/utils/toast';
 import { LEAD_STATUS_LABELS, LeadStatus } from '../../types/index';
 import type { CallOutcome } from '../../services/callService';
-import { maxFollowUpYmd } from '../leads/LeadStageSelect';
+import { maxFollowUpYmd, slotPast, TIME_SLOTS } from '../leads/LeadStageSelect';
+import { EMPLOYEE_NEXT_STAGES, LeadStage, stageOf } from '../../utils/leadStages';
+import { fetchLeadById } from '../../services/leadService';
+import { leadCode } from '../../utils/leadCode';
 import {
   BuyingTimeline, LiveCallDetails, LiveEvent, LiveState, NextStep, NotInterestedReason,
-  closeLiveCall, fetchLiveCalls, saveLiveCallDetails, setLiveStatus,
+  closeLiveCall, fetchLiveCalls, fetchLiveCallWhatsapp, markLiveCallPersonal, saveLiveCallDetails, setLiveStatus,
 } from '../../services/liveCallService';
 
 const HIDDEN_POLL_MS = 30_000;
@@ -103,6 +106,7 @@ function quickTimes(now = new Date()): { label: string; at: Date }[] {
   ];
   return list.filter((q) => q.at.getTime() > now.getTime() + 5 * 60e3);
 }
+const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const toLocalInput = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -135,7 +139,6 @@ const Label: React.FC<{ t: AppTheme; children: React.ReactNode; required?: boole
 
 const CallerSummary: React.FC<{ t: AppTheme; ev: LiveEvent; compact?: boolean }> = ({ t, ev, compact }) => {
   const c = ev.card;
-  const tone = c.category ? CATEGORY_TONE[c.category] : null;
   // After the call, "last conversation" means the one before this call.
   const past = (ev.history?.calls ?? []).filter((x) => !ev.call || x.at !== ev.call.started_at);
   const last = past.find((x) => x.note) ?? past[0];
@@ -147,7 +150,6 @@ const CallerSummary: React.FC<{ t: AppTheme; ev: LiveEvent; compact?: boolean }>
       <div className="flex items-center gap-2 flex-wrap">
         <span style={{ fontSize: compact ? 15 : 16, fontWeight: 800, color: t.textPrimary }}>{title}</span>
         {c.kind === 'customer' && <Pill bg="#dcfce7" fg="#15803d">Customer</Pill>}
-        {tone && <Pill bg={tone.bg} fg={tone.fg}>{tone.label}</Pill>}
         {c.status && <Pill bg={t.insetBg} fg={t.textSecondary}>{LEAD_STATUS_LABELS[c.status as LeadStatus] ?? c.status}</Pill>}
       </div>
       {facts.length > 0 && <div style={{ fontSize: 12.5, color: t.textSecondary, marginTop: 3 }}>{facts.join(' · ')}</div>}
@@ -204,105 +206,150 @@ const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onOpen: () => void; on
 );
 
 // ── After-call form ──────────────────────────────────────────────────────
+// V_32.0 (client review, 21 Dec) — like Add Lead: the name (from the call,
+// can be changed), the mobile (fixed), address, project, the category, the
+// next follow-up (Follow-up / Site Visit; none once the lead is closed) and a
+// remark. Below: Personal call (nothing kept), WhatsApp details, Wrong
+// number, Existing customer, Later (stays in New → Incomplete) and Save.
+
+const FORM_STAGES: { v: LeadStage; label: string }[] = [
+  { v: 'new', label: 'New' }, { v: 'follow_up', label: 'Follow-up' }, { v: 'site_visit', label: 'Site Visit' },
+  { v: 'visited', label: 'Visited' }, { v: 'booked', label: 'Booked' }, { v: 'not_booked', label: 'Not Booked' },
+  { v: 'not_interested', label: 'Not Interested' },
+];
+const CLOSING: LeadStage[] = ['booked', 'not_booked', 'not_interested'];
 
 const AfterCallForm: React.FC<{
   t: AppTheme; ev: LiveEvent; projects: { id: number; name: string }[]; pending: number;
-  onDone: () => void; onLater: () => void; onSkip: () => void; onOpen: () => void;
-}> = ({ t, ev, projects, pending, onDone, onLater, onSkip, onOpen }) => {
+  onDone: () => void; onLater: () => void; onOpen: () => void;
+}> = ({ t, ev, projects, pending, onDone, onLater, onOpen }) => {
   const c = ev.card;
-  const isLead = c.kind === 'lead';
+  const isLead = c.kind === 'lead' && !!ev.lead_id;
+  const call = ev.call;
+  const current = stageOf(c.status) ?? 'new';
+  const choices = FORM_STAGES.filter((s) => s.v === current || EMPLOYEE_NEXT_STAGES[current].includes(s.v));
   const unknownName = !c.name || /^Unknown caller/i.test(c.name);
-  const [outcome, setOutcome] = useState<CallOutcome | null>(null);
-  const [step, setStep] = useState<NextStep | null>(null);
-  const [at, setAt] = useState('');
-  const [reason, setReason] = useState<NotInterestedReason | null>(null);
-  const [timeline, setTimeline] = useState<BuyingTimeline | null>(null);
-  const [lookingFor, setLookingFor] = useState<string | null>(null);
-  const [purpose, setPurpose] = useState<string | null>(null);
-  const [funding, setFunding] = useState<string | null>(null);
-  const [category, setCategory] = useState<'hot' | 'warm' | 'cold' | null>(null);
-  const [budget, setBudget] = useState(c.budget != null ? String(c.budget / 100000) : '');
-  const [projectId, setProjectId] = useState<number | ''>(c.project_id ?? '');
   const [name, setName] = useState(unknownName ? '' : c.name ?? '');
+  const [address, setAddress] = useState('');
+  const [projectId, setProjectId] = useState<number | ''>(c.project_id ?? '');
+  const [stage, setStage] = useState<LeadStage>(choices.some((x) => x.v === current) ? current : choices[0]?.v ?? 'follow_up');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [reason, setReason] = useState<NotInterestedReason | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmPersonal, setConfirmPersonal] = useState(false);
 
-  const effStep: NextStep | null = outcome === 'call_later' ? 'call_again' : outcome === 'interested' ? step : null;
-  const needsTime = effStep === 'call_again' || effStep === 'site_visit';
-  const showNeeds = outcome === 'interested' || outcome === 'call_later';
-  const missing = !isLead ? (note.trim() ? null : 'Write a short note.')
-    : !outcome ? 'Pick how the call went.'
-      : outcome === 'interested' && !step ? 'Pick the next step.'
-        : needsTime && !at ? `Pick when to ${effStep === 'site_visit' ? 'visit' : 'call again'}.`
-          : outcome === 'not_interested' && !reason ? 'Pick why they are not interested.' : null;
+  // The lead's address as saved (the card leaves it out).
+  useEffect(() => {
+    if (!ev.lead_id) return;
+    let live = true;
+    fetchLeadById(String(ev.lead_id)).then((r) => { if (live && r?.data?.address) setAddress(String(r.data.address)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [ev.lead_id]);
+
+  const needsAt = stage === 'follow_up' || stage === 'site_visit';
+  const closes = CLOSING.includes(stage);
+  const pickStage = (v: LeadStage) => {
+    setStage(v); setError('');
+    if ((v === 'follow_up' || v === 'site_visit') && !date) { setDate(ymdOf(new Date(Date.now() + 86400000))); setTime('11:00'); }
+  };
+
+  const fail = (e: unknown, fallback: string) => {
+    const r = (e as { response?: { status?: number; data?: { message?: string } } })?.response;
+    if (r?.status === 404) { toast.error(r.data?.message || 'This call form is no longer available.'); onDone(); return; }
+    setError(r?.data?.message || fallback);
+  };
 
   const save = async () => {
-    if (missing) { setError(missing); return; }
-    // V_32.0 (client review) — the next call / visit is at most 2 months ahead.
-    if (needsTime && at && at.slice(0, 10) > maxFollowUpYmd()) { setError('Pick a date at most 2 months ahead.'); return; }
-    const d: LiveCallDetails = {};
-    if (note.trim()) d.note = note.trim();
-    if (isLead && outcome) {
-      d.outcome = outcome;
-      if (outcome === 'interested' && step) d.next_step = step;
-      if (needsTime) d.next_at = new Date(at).getTime();
-      if (outcome === 'not_interested' && reason) d.reason = reason;
-      if (showNeeds && timeline) d.timeline = timeline;
-      const lead: NonNullable<LiveCallDetails['lead']> = {};
-      if (showNeeds) {
-        if (lookingFor) lead.looking_for = lookingFor;
-        if (purpose) lead.purpose_buying = purpose;
-        if (funding) lead.how_will_fund = funding;
-        if (category) lead.category = category;
-        const l = parseFloat(budget);
-        const before = c.budget != null ? c.budget / 100000 : null;
-        if (budget.trim() && Number.isFinite(l) && l >= 0 && l !== before) lead.budget = Math.round(l * 100000);
-        if (projectId !== '' && projectId !== (c.project_id ?? '')) lead.project_id = Number(projectId);
-      }
-      if (name.trim() && name.trim() !== (c.name ?? '')) lead.name = name.trim();
-      if (Object.keys(lead).length) d.lead = lead;
+    setError('');
+    if (!isLead) {
+      if (!note.trim()) { setError('Write a short note.'); return; }
+      setSaving(true);
+      try { await saveLiveCallDetails(ev.id, { note: note.trim() }); toast.success('Call note saved.'); onDone(); } catch (e) { fail(e, 'Could not save. Try again.'); } finally { setSaving(false); }
+      return;
     }
+    let at: number | null = null;
+    if (!closes && (needsAt || date || time)) {
+      if (!date || !time) { setError(`Pick the ${stage === 'site_visit' ? 'visit' : 'next follow-up'} date and time.`); return; }
+      if (slotPast(date, time)) { setError('Pick a date and time from now on.'); return; }
+      if (date > maxFollowUpYmd()) { setError('A follow-up can be at most 2 months ahead.'); return; }
+      at = new Date(`${date}T${time}:00`).getTime();
+    }
+    if (stage === 'not_interested' && !reason) { setError('Pick why they are not interested.'); return; }
+    if (!note.trim()) { setError('Write a remark — what did the customer say?'); return; }
+    const lead: NonNullable<LiveCallDetails['lead']> = {};
+    if (name.trim() && name.trim() !== (c.name ?? '')) lead.name = name.trim();
+    if (address.trim()) lead.address = address.trim();
+    if (projectId !== '' && projectId !== (c.project_id ?? '')) lead.project_id = Number(projectId);
+    setSaving(true);
+    try {
+      await saveLiveCallDetails(ev.id, {
+        stage: stage as NonNullable<LiveCallDetails['stage']>, next_at: at, note: note.trim(),
+        ...(stage === 'not_interested' && reason ? { reason } : {}),
+        ...(Object.keys(lead).length ? { lead } : {}),
+      });
+      toast.success(stage === 'site_visit' ? 'Saved — site visit added.' : 'Saved.');
+      onDone();
+    } catch (e) { fail(e, 'Could not save. Try again.'); } finally { setSaving(false); }
+  };
+
+  /** Wrong number / Existing customer: one click (the note goes along when written). */
+  const quick = async (outcome: CallOutcome) => {
     setSaving(true); setError('');
     try {
-      await saveLiveCallDetails(ev.id, d);
-      toast.success(effStep === 'site_visit' ? 'Saved — site visit added to Tasks.' : 'Call details saved.');
+      await saveLiveCallDetails(ev.id, { outcome, ...(note.trim() ? { note: note.trim() } : {}), ...(name.trim() && name.trim() !== (c.name ?? '') ? { lead: { name: name.trim() } } : {}) });
+      toast.success(outcome === 'wrong_number' ? 'Marked as wrong number.' : 'Marked as existing customer.');
       onDone();
-    } catch (e: any) {
-      // The form is gone on the server (another employee's call, or removed):
-      // say so and close it, instead of leaving it stuck on an error.
-      if (e?.response?.status === 404) {
-        toast.error(e?.response?.data?.message || 'This call form is no longer available. Add the details on the lead page.');
-        onDone();
-        return;
-      }
-      setError(e?.response?.data?.message || 'Could not save. Try again.');
-    } finally {
-      setSaving(false);
+    } catch (e) { fail(e, 'Could not save. Try again.'); } finally { setSaving(false); }
+  };
+
+  const personal = async () => {
+    setSaving(true); setError('');
+    try {
+      const r = await markLiveCallPersonal(ev.id);
+      toast.success(r.lead_removed ? 'Personal call — removed from the CRM (lead removed too).' : 'Personal call — removed from the CRM.');
+      onDone();
+    } catch (e) { fail(e, 'Could not remove the call. Try again.'); } finally { setSaving(false); setConfirmPersonal(false); }
+  };
+
+  const whatsapp = async () => {
+    try {
+      const w = await fetchLiveCallWhatsapp(ev.id);
+      window.open(`https://wa.me/${w.phone}?text=${encodeURIComponent(w.text)}`, '_blank', 'noopener');
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not open WhatsApp for this lead.');
     }
   };
 
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 10, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText, fontSize: 13 };
-  const call = ev.call;
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 10, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText, fontSize: 13, boxSizing: 'border-box' };
+  const btn = (bg: string, fg: string, border = 'none'): React.CSSProperties => ({ padding: '8px 13px', borderRadius: 10, border, background: bg, color: fg, fontWeight: 700, fontSize: 12.5, cursor: saving ? 'wait' : 'pointer', whiteSpace: 'nowrap' });
+  const already = isLead && call && call.lead_created === false;
 
   return createPortal(
     <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 16 }}>
       <div role="dialog" aria-modal="true" aria-labelledby="after-call-title"
-        style={{ width: 'min(680px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', background: t.surfaceBg, color: t.textPrimary, borderRadius: 18, overflow: 'hidden', boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
+        style={{ width: 'min(720px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', background: t.surfaceBg, color: t.textPrimary, borderRadius: 18, overflow: 'hidden', boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
         <div className="flex items-start justify-between gap-3" style={{ padding: '14px 18px', borderBottom: `1px solid ${t.surfaceBorder}` }}>
           <div>
             <div id="after-call-title" style={{ fontSize: 17, fontWeight: 800 }}>How was the call?</div>
             {call && (
               <div style={{ fontSize: 12.5, color: t.textSecondary, marginTop: 2 }}>
-                {call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} · {talk(call.duration_sec)} · {when(call.started_at)}
+                {call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} · talked {talk(call.duration_sec)} · {when(call.started_at)}
                 {pending > 1 && <> · <b style={{ color: '#b45309' }}>{pending - 1} more call{pending > 2 ? 's' : ''} to fill</b></>}
               </div>
             )}
           </div>
-          <button type="button" onClick={onLater} aria-label="Ask again later" style={{ background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer', display: 'flex' }}><MdClose size={20} /></button>
+          <button type="button" onClick={onLater} aria-label="Close" title="Close — same as Later: the lead stays in New → Incomplete" style={{ background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer', display: 'flex' }}><MdClose size={20} /></button>
         </div>
 
         <div style={{ padding: '6px 18px 16px', overflowY: 'auto' }}>
+          {already && (
+            <div style={{ marginTop: 10, padding: '8px 11px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: 12.5, fontWeight: 600 }}>
+              Already in the system · {leadCode(ev.lead_id!)}{c.assigned_to?.length ? ` · assigned to ${c.assigned_to.join(', ')}` : ' · not assigned yet'}
+            </div>
+          )}
           <div style={{ marginTop: 10 }}><CallerSummary t={t} ev={ev} /></div>
           {(ev.lead_id || ev.customer_id) && (
             <button type="button" onClick={onOpen} className="flex items-center gap-1" style={{ marginTop: 8, background: 'transparent', border: 'none', color: 'var(--brand-ink, #0f766e)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>
@@ -312,34 +359,49 @@ const AfterCallForm: React.FC<{
 
           {isLead && (
             <>
-              <Label t={t} required>How did it go</Label>
-              <div className="flex flex-wrap gap-2">
-                {OUTCOMES.map((o) => <Chip key={o.v} t={t} on={outcome === o.v} tone={o.v === 'not_interested' || o.v === 'wrong_number' ? 'red' : 'brand'} onClick={() => { setOutcome(o.v); setError(''); }}>{o.label}</Chip>)}
+              <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', marginTop: 12 }}>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Full Name
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder={unknownName ? 'Caller’s name' : ''} maxLength={120} style={inputStyle} />
+                </label>
+                <div style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Mobile Number
+                  <div className="flex items-center gap-1.5" style={{ ...inputStyle, background: t.insetBg, color: t.textSecondary }} title="The number of the call — cannot be changed">
+                    <MdLock size={13} /> {call?.phone_number || (ev.number_last4 ? `…${ev.number_last4}` : '—')}
+                  </div>
+                </div>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Address
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Where are they calling from?" maxLength={200} style={inputStyle} />
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Project
+                  <select value={projectId} onChange={(e) => setProjectId(e.target.value ? Number(e.target.value) : '')} style={inputStyle}>
+                    <option value="">Select project</option>
+                    {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </label>
               </div>
 
-              {outcome === 'interested' && (
+              <Label t={t} required>Category</Label>
+              <div className="flex flex-wrap gap-2">
+                {choices.map((o) => <Chip key={o.v} t={t} on={stage === o.v} tone={o.v === 'not_interested' || o.v === 'not_booked' ? 'red' : 'brand'} onClick={() => pickStage(o.v)}>{o.label}{o.v === current ? ' (same)' : ''}</Chip>)}
+              </div>
+
+              {!closes && (
                 <>
-                  <Label t={t} required>Next step</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {NEXT_STEPS.map((s) => <Chip key={s.v} t={t} on={step === s.v} onClick={() => { setStep(s.v); setError(''); }}>{s.label}</Chip>)}
+                  <Label t={t} required={needsAt}>{stage === 'site_visit' ? 'Site visit on' : 'Next follow-up'}</Label>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', maxWidth: 420 }}>
+                    <input type="date" value={date} min={ymdOf(new Date())} max={maxFollowUpYmd()} onChange={(e) => { setDate(e.target.value); if (e.target.value && time && slotPast(e.target.value, time)) setTime(''); }} style={inputStyle} aria-label="Date" />
+                    <select value={time} onChange={(e) => setTime(e.target.value)} style={inputStyle} aria-label="Time">
+                      <option value="">Time</option>
+                      {TIME_SLOTS.map((s) => <option key={s.value} value={s.value} disabled={!!date && slotPast(date, s.value)}>{s.label}</option>)}
+                    </select>
                   </div>
                 </>
               )}
 
-              {needsTime && (
-                <>
-                  <Label t={t} required>{effStep === 'site_visit' ? 'Site visit on' : 'Call again on'}</Label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {quickTimes().map((q) => {
-                      const v = toLocalInput(q.at);
-                      return <Chip key={q.label} t={t} on={at === v} onClick={() => setAt(v)}>{q.label}</Chip>;
-                    })}
-                    <input type="datetime-local" value={at} min={toLocalInput(new Date())} max={`${maxFollowUpYmd()}T23:59`} onChange={(e) => setAt(e.target.value)} style={{ ...inputStyle, width: 'auto' }} aria-label="Date and time" />
-                  </div>
-                </>
-              )}
-
-              {outcome === 'not_interested' && (
+              {stage === 'not_interested' && (
                 <>
                   <Label t={t} required>Why not interested</Label>
                   <div className="flex flex-wrap gap-2">
@@ -347,73 +409,35 @@ const AfterCallForm: React.FC<{
                   </div>
                 </>
               )}
-
-              {showNeeds && (
-                <>
-                  <Label t={t}>What they want</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {LOOKING_FOR.map((v) => <Chip key={v} t={t} on={lookingFor === v} onClick={() => setLookingFor(lookingFor === v ? null : v)}>{v}</Chip>)}
-                    <span style={{ width: 1, background: t.surfaceBorder, margin: '0 2px' }} />
-                    {PURPOSE.map((v) => <Chip key={v} t={t} on={purpose === v} onClick={() => setPurpose(purpose === v ? null : v)}>{v}</Chip>)}
-                    <span style={{ width: 1, background: t.surfaceBorder, margin: '0 2px' }} />
-                    {FUNDING.map((v) => <Chip key={v} t={t} on={funding === v} onClick={() => setFunding(funding === v ? null : v)}>{v}</Chip>)}
-                  </div>
-                  <Label t={t}>Buying in</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {TIMELINES.map((v) => <Chip key={v.v} t={t} on={timeline === v.v} onClick={() => setTimeline(timeline === v.v ? null : v.v)}>{v.label}</Chip>)}
-                  </div>
-                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginTop: 14 }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary, marginBottom: 5 }}>TEMPERATURE</div>
-                      <div className="flex gap-1.5">
-                        {(['hot', 'warm', 'cold'] as const).map((k) => <Chip key={k} t={t} on={(category ?? c.category) === k} onClick={() => setCategory(k)}>{CATEGORY_TONE[k].label}</Chip>)}
-                      </div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary, marginBottom: 5 }}>BUDGET (LAKH ₹)</div>
-                      <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 75" style={inputStyle} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary, marginBottom: 5 }}>PROJECT</div>
-                      <select value={projectId} onChange={(e) => setProjectId(e.target.value ? Number(e.target.value) : '')} style={inputStyle}>
-                        <option value="">—</option>
-                        {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </select>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {unknownName && (
-                <>
-                  <Label t={t}>Caller's name</Label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Replaces “Unknown caller”" maxLength={120} style={inputStyle} />
-                </>
-              )}
             </>
           )}
 
-          <Label t={t} required={!isLead}>Note</Label>
-          <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 700))} rows={3}
-            placeholder={isLead ? 'What was discussed, questions they asked…' : 'What the customer asked or said…'}
-            style={{ ...inputStyle, resize: 'vertical' }} />
-          <div style={{ fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/700</div>
+          <Label t={t} required>{isLead ? 'Remark' : 'Note'}</Label>
+          <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 500))} rows={3}
+            placeholder="What did the customer say?" style={{ ...inputStyle, resize: 'vertical' }} />
+          <div style={{ fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/500</div>
+          {error && <div role="alert" style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600, marginTop: 4 }}>{error}</div>}
         </div>
 
-        <div className="flex items-center justify-between gap-3 flex-wrap" style={{ padding: '12px 18px', borderTop: `1px solid ${t.surfaceBorder}`, background: t.insetBg }}>
-          {error
-            ? <span role="alert" style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600 }}>{error}</span>
-            : <button type="button" onClick={onSkip} disabled={saving} style={{ background: 'transparent', border: 'none', color: t.textSecondary, fontSize: 12, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>Skip this call</button>}
-          <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
-            <button type="button" onClick={onLater} disabled={saving} title="Ask again in 15 minutes"
-              style={{ padding: '9px 16px', borderRadius: 11, border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: t.textPrimary, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-              Later
-            </button>
-            <button type="button" onClick={save} disabled={saving}
-              style={{ padding: '9px 20px', borderRadius: 11, border: 'none', background: missing ? '#9ca3af' : 'var(--brand-gradient, #0f766e)', color: '#fff', fontWeight: 700, fontSize: 13, cursor: saving ? 'wait' : 'pointer' }}>
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          </div>
+        <div className="flex items-center gap-2 flex-wrap" style={{ padding: '12px 18px', borderTop: `1px solid ${t.surfaceBorder}`, background: t.insetBg }}>
+          {confirmPersonal ? (
+            <>
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: '#b91c1c' }}>Remove this call from the CRM{call?.lead_created ? ' (and the lead it made)' : ''}?</span>
+              <button type="button" disabled={saving} onClick={() => void personal()} style={btn('#dc2626', '#fff')}>Yes, personal call</button>
+              <button type="button" disabled={saving} onClick={() => setConfirmPersonal(false)} style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>No</button>
+            </>
+          ) : (
+            <>
+              <button type="button" disabled={saving} onClick={() => setConfirmPersonal(true)} title="Nothing of this call is kept in the CRM" style={btn(t.surfaceBg, '#b91c1c', '1px solid #fca5a5')}>Personal call</button>
+              {isLead && <button type="button" disabled={saving} onClick={() => void whatsapp()} style={btn('#16a34a', '#fff')}>WhatsApp details</button>}
+              {isLead && current === 'new' && <button type="button" disabled={saving} onClick={() => void quick('wrong_number')} style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Wrong number</button>}
+              {isLead && (current === 'new' || current === 'follow_up') && <button type="button" disabled={saving} onClick={() => void quick('existing_customer')} style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Existing customer</button>}
+              <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
+                <button type="button" onClick={onLater} disabled={saving} title="The lead stays in New → Incomplete" style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Later</button>
+                <button type="button" onClick={() => void save()} disabled={saving} style={{ ...btn('var(--brand-gradient, #0f766e)', '#fff'), padding: '8px 20px' }}>{saving ? 'Saving…' : 'Save'}</button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>,
@@ -498,6 +522,8 @@ const LiveCallWatcher: React.FC = () => {
   const form = forms[0];
 
   const hide = (id: number, ms = Infinity) => setHidden((h) => new Map(h).set(id, Date.now() + ms));
+  // V_32.0 — a saved form changed a lead: an open Leads list reloads.
+  const saved = (id: number) => { hide(id); window.dispatchEvent(new Event('dgcrm:leads-changed')); };
   const close = (id: number) => { hide(id); void closeLiveCall(id).catch(() => {}); };
   const snooze = (id: number) => { hide(id, SNOOZE_MS); window.setTimeout(() => setTick((n) => n + 1), SNOOZE_MS + 500); };
   const pathOf = (ev: LiveEvent) => (ev.customer_id
@@ -513,7 +539,7 @@ const LiveCallWatcher: React.FC = () => {
       {ringing && !form && <RingingCard t={t} ev={ringing} onOpen={() => open(ringing)} onClose={() => close(ringing.id)} />}
       {form && (
         <AfterCallForm key={form.id} t={t} ev={form} projects={state.projects} pending={forms.length}
-          onDone={() => hide(form.id)} onLater={() => snooze(form.id)} onSkip={() => close(form.id)} onOpen={() => openNewTab(form)} />
+          onDone={() => saved(form.id)} onLater={() => close(form.id)} onOpen={() => openNewTab(form)} />
       )}
     </>
   );

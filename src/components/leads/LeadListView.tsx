@@ -12,6 +12,7 @@ import {
   MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
   MdToday, MdCallMissed, MdForum, MdPendingActions,
   MdVisibility, MdEdit, MdDelete, MdPersonAdd,
+  MdInsights,
 } from 'react-icons/md';
 
 import { useAppDispatch } from '../../hooks';
@@ -32,6 +33,7 @@ import { leadCode } from '../../utils/leadCode';
 import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import AppDownloadButton from './AppDownloadButton';
+import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 
@@ -63,6 +65,19 @@ const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
   { key: 'site_visit', label: 'Site Visit' }, { key: 'visited', label: 'Visited' }, { key: 'booked', label: 'Booked' },
   { key: 'not_booked', label: 'Not Booked' }, { key: 'not_interested', label: 'Not Interested' },
 ];
+
+// V_32.0 (client review) — the tabs in 4 groups: All, Active (being worked
+// on), Booked and Inactive (closed: Not Booked, Not Interested).
+type GroupKey = 'all' | 'active' | 'booked' | 'inactive';
+const GROUPS: { key: GroupKey; label: string; hint: string; stages: LeadStage[] }[] = [
+  { key: 'all', label: 'All', hint: 'Every lead', stages: ['new', 'follow_up', 'site_visit', 'visited', 'booked', 'not_booked', 'not_interested'] },
+  { key: 'active', label: 'Active', hint: 'Being worked on: New, Follow-up, Site Visit, Visited', stages: ['new', 'follow_up', 'site_visit', 'visited'] },
+  { key: 'booked', label: 'Booked', hint: 'Booked leads', stages: ['booked'] },
+  { key: 'inactive', label: 'Inactive', hint: 'Closed: Not Booked, Not Interested', stages: ['not_booked', 'not_interested'] },
+];
+const groupOf = (k: StageKey): GroupKey => (k === 'all' ? 'all' : GROUPS.slice(1).find((g) => g.stages.includes(k as LeadStage))?.key ?? 'all');
+type NewSub = 'missed' | 'incomplete';
+type DueKey = 'overdue' | 'today' | 'upcoming';
 
 /** V_32.0 (client review) — a small filter button with icon, name and count; filled when on. */
 const QuickFilter: React.FC<{ t: { surfaceBg: string }; active: boolean; color: string; icon: React.ReactNode; label: string; count: number; onClick: () => void }> = ({ t, active, color, icon, label, count, onClick }) => (
@@ -172,18 +187,25 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [createdTo, setCreatedTo] = useState('');
   // V_32.0 (client review, Leads 3) — Source filter is back, with the new list.
   const [sourceFilter, setSourceFilter] = useState('');
-  const [missedOnly, setMissedOnly] = useState(false);
+  // V_32.0 (client review) — Missed and Incomplete are inside New only.
+  const [group, setGroup] = useState<GroupKey>('all');
+  const [newSub, setNewSub] = useState<NewSub | null>(null);
+  const missedOnly = newSub === 'missed';
+  // V_32.0 (client review) — follow-ups by date (open leads only).
+  const [dueFilter, setDueFilter] = useState<DueKey | null>(null);
 
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
   // it; search/categoryFilter/employeeFilter had no equivalent, so there was
   // no single control to clear all of them together.
-  const anyFilterApplied = missedOnly || !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
+  const anyFilterApplied = !!newSub || !!dueFilter || group !== 'all' || !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
   const clearAllFilters = () => {
-    setMissedOnly(false); setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
+    setNewSub(null); setDueFilter(null); setGroup('all'); setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
   };
   // V_32.0 (client review) — the Follow-up icon's chat popup.
   const [chatLead, setChatLead] = useState<Lead | null>(null);
-  const pickStage = (k: StageKey) => { setStage(k); setStatusFilter('all'); };
+  const [editLead, setEditLead] = useState<Lead | null>(null);
+  const pickStage = (k: StageKey) => { setStage(k); setStatusFilter('all'); setGroup((g) => (k === 'all' ? g : groupOf(k))); if (k !== 'new') setNewSub(null); };
+  const pickGroup = (g: GroupKey) => { setGroup(g); setStage(g === 'booked' ? 'booked' : 'all'); setStatusFilter('all'); setNewSub(null); };
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useListPageState('page', 1);
   const [limit, setLimit] = useListPageState('limit', 20);
@@ -194,28 +216,29 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // filter buttons on the table (no separate panel or page). Each shows its
   // count for the chosen employee.
   const todayYmd = serverTodayYmd();
-  const todayOn = createdFrom === todayYmd && createdTo === todayYmd;
-  const toggleToday = () => { if (todayOn) { setCreatedFrom(''); setCreatedTo(''); } else { setCreatedFrom(todayYmd); setCreatedTo(todayYmd); } };
-  // V_32.0 (client review) — Missed calls / Duplicates / Today's work are one-at-a-time:
-  // turning one on turns the other two off.
-  const clearQuick = () => {
-    setMissedOnly(false);
-    setStatusFilter((f) => (f === 'duplicate' ? 'all' : f));
-    if (todayOn) { setCreatedFrom(''); setCreatedTo(''); }
-  };
   const [missedCount, setMissedCount] = useState(0);
-  const [todayLeadCount, setTodayLeadCount] = useState(0);
+  const [incompleteCount, setIncompleteCount] = useState(0);
+  const [dueCounts, setDueCounts] = useState<Record<DueKey, number>>({ overdue: 0, today: 0, upcoming: 0 });
   const loadQuickCounts = useCallback(async () => {
     const emp = employeeFilter || undefined;
-    const [m, d] = await Promise.all([
-      fetchLeadList(1, 1, { missed: true, employee_id: emp }).catch(() => null),
-      fetchLeadList(1, 1, { created_from: todayYmd, created_to: todayYmd, employee_id: emp }).catch(() => null),
+    const newStatuses = STAGE_STATUSES.new.join(',');
+    const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...f, employee_id: emp }).then((r) => r?.total ?? 0).catch(() => 0);
+    const [m, inc, od, td, up] = await Promise.all([
+      total({ missed: true, status: newStatuses }), total({ incomplete: true }),
+      total({ due: 'overdue' }), total({ due: 'today' }), total({ due: 'upcoming' }),
     ]);
-    setMissedCount(m?.total ?? 0); setTodayLeadCount(d?.total ?? 0);
-  }, [employeeFilter, todayYmd]);
+    setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up });
+  }, [employeeFilter]);
   useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
+  // V_32.0 — the after-call popup saved a lead: show it at once.
+  useEffect(() => {
+    const on = () => { void fetchLeadsRef.current?.(); void loadQuickCounts(); };
+    window.addEventListener('dgcrm:leads-changed', on);
+    return () => window.removeEventListener('dgcrm:leads-changed', on);
+  }, [loadQuickCounts]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const fetchLeadsRef = useRef<(() => Promise<void>) | null>(null);
   const fetchLeads = useCallback(async () => {
     setLoading(true);
     try {
@@ -225,7 +248,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         created_from: createdFrom || undefined,
         created_to: createdTo || undefined,
         status: statusFilter !== 'all' && statusFilter !== 'duplicate' && statusFilter !== 'no_recent_call' ? statusFilter
-          : statusFilter === 'all' && stage !== 'all' ? STAGES.find((s) => s.key === stage)!.statuses.join(',') : undefined,
+          : statusFilter === 'all' && stage !== 'all' ? STAGES.find((s) => s.key === stage)!.statuses.join(',')
+            : group !== 'all' ? GROUPS.find((g) => g.key === group)!.stages.flatMap((k) => STAGE_STATUSES[k]).join(',') : undefined,
       };
       const [listRes, countsRes] = await Promise.all([
         fetchLeadList(page, limit, {
@@ -235,6 +259,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           is_duplicate: statusFilter === 'duplicate' ? true : undefined,
           no_recent_call: statusFilter === 'no_recent_call' ? true : undefined,
           missed: missedOnly || undefined,
+          incomplete: newSub === 'incomplete' || undefined,
+          due: dueFilter ?? undefined,
           sort: sortKey,
           sort_dir: sortDir,
         }),
@@ -255,10 +281,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, missedOnly, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
+  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
+  fetchLeadsRef.current = fetchLeads;
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useOnChange(() => setPage(1), [missedOnly, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
+  useOnChange(() => setPage(1), [newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -370,18 +397,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
 
   // V_32.0 (client review) — the row's action icons and markers, shared by
   // the table (desktop) and the cards (phone).
-  const renderActions = (l: Lead) => (
+  // V_32.0 (client review, 21 Dec) — the Chat History icon sits next to the
+  // Last Comment, so the last talk is one click away.
+  const renderChat = (l: Lead) => (
     <>
-                        {/* V_32.0 (client review) — View, Edit, Delete (Admin only: the
-                            API refuses everyone else) and Follow-up, as small icons. */}
-                        <button type="button" className="master-icon-btn" onClick={() => navigate(`${basePath}/view/${l.id}`)}
-                          title="View" aria-label={`View — ${l.name}`}><MdVisibility size={15} /></button>
-                        <button type="button" className="master-icon-btn" onClick={() => navigate(`${basePath}/edit/${l.id}`)}
-                          title="Edit" aria-label={`Edit — ${l.name}`}><MdEdit size={15} /></button>
-                        {isAdmin && (
-                          <button type="button" className="master-icon-btn" onClick={() => handleDelete(l)}
-                            title="Delete" aria-label={`Delete — ${l.name}`} style={{ color: '#DC2626' }}><MdDelete size={15} /></button>
-                        )}
                         {/* Chat History; the number is how many written remarks the lead has. */}
                         <button type="button" className="master-icon-btn" onClick={() => setChatLead(l)} style={{ position: 'relative' }}
                           title={`Chat History — ${l.remark_count ?? 0} of ${MAX_FOLLOW_UPS} follow-ups`}
@@ -398,15 +417,24 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         </button>
     </>
   );
+  const renderActions = (l: Lead) => (
+    <>
+                        {/* V_32.0 (client review) — View, Edit, Delete (Admin only: the
+                            API refuses everyone else) and Follow-up, as small icons. */}
+                        {/* V_32.0 (client review, 21 Dec) — View and Edit are one small popup. */}
+                        <button type="button" className="master-icon-btn" onClick={() => setEditLead(l)}
+                          title="Edit" aria-label={`Edit — ${l.name}`}><MdEdit size={15} /></button>
+                        {isAdmin && (
+                          <button type="button" className="master-icon-btn" onClick={() => handleDelete(l)}
+                            title="Delete" aria-label={`Delete — ${l.name}`} style={{ color: '#DC2626' }}><MdDelete size={15} /></button>
+                        )}
+
+    </>
+  );
   const renderFlags = (l: Lead) => (
     <>
                         {pending.rows.filter((r) => String(r.entity_id) === String(l.id)).map((r) => <RequestTag key={r.id} action={r.action} onClick={() => openReview(r)} />)}
                         {pendingDeletes.rows.some((d) => String(d.id) === String(l.id)) && <RequestTag action="delete" onClick={() => setShowRequests(true)} />}
-                        {l.is_duplicate && (
-                          <span title="Possible duplicate lead" style={{ color: duplicateIcon, display: 'inline-flex' }}>
-                            <MdContentCopy size={13} />
-                          </span>
-                        )}
                         {(l.missed_calls ?? 0) > 0 && (
                           <span title="Missed calls not returned yet" style={{ background: '#fff7ed', color: '#9a3412', borderRadius: 999, padding: '0 7px', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
                             Missed {l.missed_calls}×
@@ -434,19 +462,36 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       <style>{LIST_CSS}</style>
       {/* V_32.0 (client review) — the page name is in the strip above; here the
           category tabs, then the tools row, then the filters right above the table. */}
-      <div className="lv-tabs" role="group" aria-label="Categories">
-        {STAGES.map((st) => {
-          // V_32.0 (client review) — "All" always shows its total: every stage's leads added up.
-          const count = st.key === 'all' ? allStagesCount : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
-          const active = stage === st.key && statusFilter === 'all';
+      <div className="lv-tabs" role="group" aria-label="Lead groups">
+        {GROUPS.map((g) => {
+          const count = g.stages.reduce((n, k) => n + STAGE_STATUSES[k].reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
           return (
-            <StageTab key={st.key} status={st.key === 'all' ? null : st.statuses[0]} label={st.label} hint={st.hint}
-              count={count} active={active} onClick={() => pickStage(st.key)} />
+            <StageTab key={g.key} status={g.key === 'booked' ? 'booked' : g.key === 'inactive' ? 'not_interested' : g.key === 'active' ? 'follow_up' : null}
+              label={g.label} hint={g.hint} count={count} active={group === g.key && statusFilter === 'all'} onClick={() => pickGroup(g.key)} />
           );
         })}
       </div>
+      {(group === 'active' || group === 'inactive') && (
+        <div className="lv-tabs lv-subtabs" role="group" aria-label="Categories">
+          {STAGES.filter((st) => st.key !== 'all' && GROUPS.find((g) => g.key === group)!.stages.includes(st.key as LeadStage)).map((st) => {
+            const count = st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
+            return (
+              <StageTab key={st.key} status={st.statuses[0]} label={st.label} hint={st.hint}
+                count={count} active={stage === st.key && statusFilter === 'all'} onClick={() => pickStage(stage === st.key ? 'all' : st.key)} />
+            );
+          })}
+        </div>
+      )}
+      {stage === 'new' && (
+        <div className="lv-tabs lv-subtabs" role="group" aria-label="New leads">
+          <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
+            onClick={() => setNewSub((v) => (v === 'missed' ? null : 'missed'))} />
+          <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
+            onClick={() => setNewSub((v) => (v === 'incomplete' ? null : 'incomplete'))} />
+        </div>
+      )}
 
-      {/* Tools: Missed calls, Duplicates, Today's work (they filter the table),
+      {/* Tools: Overdue / Due today / Upcoming follow-ups (they filter the table),
           Assign Employee (for the ticked leads) first; Calls app, then the CSV buttons. */}
       <div className="lv-tools">
         {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
@@ -465,12 +510,18 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             </button>
           </div>
         )}
-        <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-          onClick={() => { const on = !missedOnly; clearQuick(); setMissedOnly(on); }} />
-        <QuickFilter t={t} active={statusFilter === 'duplicate'} color="#7c3aed" icon={<MdContentCopy size={15} />} label="Duplicates" count={duplicateCount}
-          onClick={() => { const on = statusFilter !== 'duplicate'; clearQuick(); if (on) { setStage('all'); setStatusFilter('duplicate'); } }} />
-        <QuickFilter t={t} active={todayOn} color={accent} icon={<MdToday size={16} />} label="Today's work" count={todayLeadCount}
-          onClick={() => { const on = !todayOn; clearQuick(); if (on) toggleToday(); }} />
+        {/* V_32.0 (client review) — follow-ups by their date (open leads only). */}
+        <QuickFilter t={t} active={dueFilter === 'overdue'} color="#dc2626" icon={<MdToday size={16} />} label="Overdue" count={dueCounts.overdue}
+          onClick={() => setDueFilter((v) => (v === 'overdue' ? null : 'overdue'))} />
+        <QuickFilter t={t} active={dueFilter === 'today'} color={accent} icon={<MdToday size={16} />} label="Due today" count={dueCounts.today}
+          onClick={() => setDueFilter((v) => (v === 'today' ? null : 'today'))} />
+        <QuickFilter t={t} active={dueFilter === 'upcoming'} color="#047857" icon={<MdToday size={16} />} label="Upcoming" count={dueCounts.upcoming}
+          onClick={() => setDueFilter((v) => (v === 'upcoming' ? null : 'upcoming'))} />
+        {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
+          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+          <MdInsights size={17} /> Report
+        </button>
         {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
         <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
         {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
@@ -586,7 +637,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                 <div className="lv-card-split">
                   <div style={{ background: t.insetBg, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
                     <div className="lv-card-label" style={{ color: t.textSecondary }}>Last Comment</div>
-                    <LastCommentCell t={t} remark={l.last_remark} />
+                    <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
                   </div>
                   <div style={{ background: t.insetBg, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
                     <div className="lv-card-label" style={{ color: t.textSecondary }}>Follow-up</div>
@@ -594,7 +645,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                   </div>
                 </div>
                 <div className="lv-card-foot">
-                  <span style={{ fontSize: 11.5, color: t.textSecondary }}>Created {formatDate(l.created_at)}</span>
+                  <span />
                   <div className="flex items-center gap-2">{renderActions(l)}</div>
                 </div>
               </article>
@@ -620,14 +671,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                 <th className="master-table-th">Last Comment</th>
                 <th className="master-table-th">Follow-up</th>
                 <th className="master-table-th">Assign To</th>
-                <SortableTh label="Created On" active={sortKey === 'created_at'} dir={sortDir} onClick={() => toggleSort('created_at')} />
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} style={{ padding: 28, textAlign: 'center' }}>Loading leads...</td></tr>
+                <tr><td colSpan={8} style={{ padding: 28, textAlign: 'center' }}>Loading leads...</td></tr>
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={9} style={{ padding: 28, textAlign: 'center' }}>No leads found.</td></tr>
+                <tr><td colSpan={8} style={{ padding: 28, textAlign: 'center' }}>No leads found.</td></tr>
               ) : (
                 pageRows.map((l) => (
                   <tr key={l.id} className="master-table-row-hover" style={{ borderTop: `1px solid ${t.divider}`, background: selectedIds.has(String(l.id)) ? `${accent}10` : undefined }}>
@@ -663,10 +713,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     </td>
                     <td><LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} /></td>
                     <td><SourceBadge source={l.source} /></td>
-                    <td style={{ minWidth: 200, maxWidth: 260 }}><LastCommentCell t={t} remark={l.last_remark} /></td>
+                    <td style={{ minWidth: 220, maxWidth: 290 }}>
+                      <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
+                    </td>
                     <td style={{ minWidth: 190 }}><FollowUpCell t={t} status={l.status} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} /></td>
                     <td>{l.assigned_to || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{formatDate(l.created_at)}</td>
                   </tr>
                 ))
               )}
@@ -717,6 +768,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         </div>
       </div>
       </div>
+      {editLead && <LeadEditModal t={t} accent={accent} lead={editLead} onClose={() => setEditLead(null)} onSaved={() => void fetchLeads()} />}
       {chatLead && <LeadFollowUpChat t={t} accent={accent} lead={chatLead} onClose={() => setChatLead(null)} />}
     </div>
   );

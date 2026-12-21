@@ -50,7 +50,13 @@ export interface LiveEvent {
   /** full = notes and comments may be shown; basic = name and progress only. */
   access: 'full' | 'basic' | 'none';
   history: LiveHistory | null;
-  call: { id: number; direction: string; duration_sec: number; started_at: string; outcome: CallOutcome | null; contact_name: string | null } | null;
+  call: {
+    id: number; direction: string; duration_sec: number; started_at: string; outcome: CallOutcome | null; contact_name: string | null;
+    /** V_32.0 — true when this call made the lead (else it was already in the CRM). */
+    lead_created?: boolean;
+    /** V_32.0 — the caller's number, on the after-call form of the employee's own call. */
+    phone_number?: string | null;
+  } | null;
 }
 
 export interface LiveState {
@@ -63,6 +69,8 @@ export interface LiveState {
 }
 
 export interface LiveCallDetails {
+  /** V_32.0 (client review, 21 Dec) — category + next follow-up + remark, like Add Lead. */
+  stage?: 'new' | 'follow_up' | 'site_visit' | 'visited' | 'booked' | 'not_booked' | 'not_interested';
   outcome?: CallOutcome;
   next_step?: NextStep;
   next_at?: number | null;
@@ -72,12 +80,25 @@ export interface LiveCallDetails {
   lead?: {
     name?: string; project_id?: number | null; budget?: number | null; category?: 'hot' | 'warm' | 'cold';
     looking_for?: string | null; purpose_buying?: string | null; how_will_fund?: string | null;
+    address?: string | null;
   };
 }
 
 export async function fetchLiveCalls(): Promise<LiveState> {
   const res = await axiosInstance.get('/call-sync/live');
   return res.data as LiveState;
+}
+
+/** V_32.0 (client review) — "Personal call": nothing of this call stays in the CRM. */
+export async function markLiveCallPersonal(id: number): Promise<{ lead_removed: boolean }> {
+  const res = await axiosInstance.post(`/call-sync/live/${id}/personal`);
+  return { lead_removed: Boolean(res.data?.lead_removed) };
+}
+
+/** V_32.0 (client review) — the project's brochure message for this call's lead. */
+export async function fetchLiveCallWhatsapp(id: number): Promise<{ phone: string; text: string }> {
+  const res = await axiosInstance.get(`/call-sync/live/${id}/whatsapp`);
+  return { phone: String(res.data?.phone ?? ''), text: String(res.data?.text ?? '') };
 }
 
 export async function closeLiveCall(id: number): Promise<void> {

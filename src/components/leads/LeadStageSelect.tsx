@@ -124,6 +124,9 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   };
 
   const needsAt = (st: LeadStage | null) => st === 'follow_up' || st === 'site_visit';
+  // V_32.0 (client review) — Booked, Not Booked and Not Interested close the
+  // lead: no next follow-up is asked (and it leaves Today's work).
+  const closes = (st: LeadStage | null) => st === 'booked' || st === 'not_booked' || st === 'not_interested';
   const pick = (stage: LeadStage) => {
     setMenu(null);
     // V_32.0 (client review) — 10 follow-ups at most; then only an admin acts on the lead.
@@ -140,7 +143,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     if (!ask) return;
     if (ask === 'not_interested' && !reason) { toast.error('Pick why they are not interested.'); return; }
     let at: number | null = null;
-    if (needsAt(ask) || date || time) {
+    if (!closes(ask) && (needsAt(ask) || date || time)) {
       if (!date) { toast.error('Pick the follow-up date.'); return; }
       if (!time) { toast.error('Pick the follow-up time.'); return; }
       at = new Date(`${date}T${time}:00`).getTime();
@@ -220,7 +223,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                 </div>
               </div>
             )}
-            <div style={{ display: 'grid', gap: 5, fontSize: 12.5, fontWeight: 700 }}>
+            {!closes(ask) && <div style={{ display: 'grid', gap: 5, fontSize: 12.5, fontWeight: 700 }}>
               <span>{ask === 'site_visit' ? 'Site visit date & time *' : `Next follow-up date & time${needsAt(ask) ? ' *' : ' (optional)'}`}</span>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 8 }}>
                 {/* The calendar closes as soon as a day is picked; past days are blocked. */}
@@ -233,7 +236,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                 </select>
               </div>
               {ask === 'site_visit' && <span style={{ fontWeight: 400, color: t.textSecondary }}>The visit is added to Tasks for the lead's employee.</span>}
-            </div>
+            </div>}
             <label style={{ display: 'grid', gap: 5, fontSize: 12.5, fontWeight: 700 }}>
               Remark *
               <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3}

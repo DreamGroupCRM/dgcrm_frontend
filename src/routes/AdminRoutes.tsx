@@ -22,6 +22,7 @@ const CustomerSchemeViewPage = lazyPage(() => import('../pages/Admin/CRM/Custome
 
 const LeadListPage = lazyPage(() => import('../pages/Admin/CRM/Leads/LeadListPage'));
 const LeadCrudPage = lazyPage(() => import('../pages/Admin/CRM/Leads/LeadCrudPage'));
+const LeadReportPage = lazyPage(() => import('../pages/Admin/CRM/Leads/LeadReportPage'));
 
 const RoleListPage = lazyPage(() => import('../pages/Admin/Masters/Roles/RoleListPage'));
 const RoleCrudPage = lazyPage(() => import('../pages/Admin/Masters/Roles/RoleCrudPage'));
@@ -155,6 +156,7 @@ const AdminRoutes: React.FC = () => (
       <Route path="crm/payment-upcoming" element={<PaymentUpcomingPage />} />
       <Route path="crm/leads" element={<LeadListPage />} />
       <Route path="crm/leads/duplicates" element={<ProtectedRoute allowedRoles={['superadmin', 'admin']}><DuplicateLeadsPage /></ProtectedRoute>} />
+      <Route path="crm/leads/report" element={<LeadReportPage />} />
       <Route path="crm/leads/add" element={<LeadCrudPage mode="add" />} />
       <Route path="crm/leads/view/:id" element={<LeadCrudPage mode="view" />} />
       <Route path="crm/leads/edit/:id" element={<LeadCrudPage mode="edit" />} />

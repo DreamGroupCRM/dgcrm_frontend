@@ -53,6 +53,7 @@ const CustomizeSchemePage = lazyPage(() => import('../pages/Admin/CustomizeSchem
 const Building2DViewPage = lazyPage(() => import('../pages/Admin/Building2D/Building2DViewPage'));
 const LeadListPage = lazyPage(() => import('../pages/Employee/Leads/LeadListPage'));
 const LeadCrudPage = lazyPage(() => import('../pages/Employee/Leads/LeadCrudPage'));
+const LeadReportPage = lazyPage(() => import('../pages/Employee/Leads/LeadReportPage'));
 // Attendance — replaces its former PlaceholderPage, backed by the existing
 // working attendance API, self-scoped (V_21.0).
 const AttendancePage = lazyPage(() => import('../pages/Employee/Attendance/AttendancePage'));
@@ -96,6 +97,7 @@ const EmployeeRoutes: React.FC = () => (
       <Route path="cancelled-booking/view/:id" element={area(['cancelled_booking'], <CustomerDetailsCrudPage mode="view" from="cancelled" />)} />
       <Route path="cancelled-booking/scheme/:id" element={area(['cancelled_booking'], <CustomerSchemeViewPage from="cancelled" />)} />
       <Route path="leads" element={area(['leads'], <LeadListPage />)} />
+      <Route path="leads/report" element={area(['leads'], <LeadReportPage />)} />
       <Route path="leads/add" element={area(['leads'], <LeadCrudPage mode="add" />)} />
       <Route path="leads/view/:id" element={area(['leads'], <LeadCrudPage mode="view" />)} />
       <Route path="leads/edit/:id" element={area(['leads'], <LeadCrudPage mode="edit" />)} />
