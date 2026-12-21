@@ -77,7 +77,7 @@ const GROUPS: { key: GroupKey; label: string; hint: string; stages: LeadStage[] 
 ];
 const groupOf = (k: StageKey): GroupKey => (k === 'all' ? 'all' : GROUPS.slice(1).find((g) => g.stages.includes(k as LeadStage))?.key ?? 'all');
 type NewSub = 'missed' | 'incomplete';
-type DueKey = 'overdue' | 'today' | 'upcoming';
+type DueKey = 'overdue' | 'today' | 'upcoming' | 'none';
 
 /** V_32.0 (client review) — a small filter button with icon, name and count; filled when on. */
 const QuickFilter: React.FC<{ t: { surfaceBg: string }; active: boolean; color: string; icon: React.ReactNode; label: string; count: number; onClick: () => void }> = ({ t, active, color, icon, label, count, onClick }) => (
@@ -192,7 +192,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [newSub, setNewSub] = useState<NewSub | null>(null);
   const missedOnly = newSub === 'missed';
   // V_32.0 (client review) — follow-ups by date (open leads only).
-  const [dueFilter, setDueFilter] = useState<DueKey | null>(null);
+  const [dueFilter, setDueFilter] = useState<DueKey | null>(() => {
+    // Opened from the Leads Report ("View" on a follow-up tile).
+    try { const v = new URLSearchParams(window.location.search).get('due'); return v === 'overdue' || v === 'today' || v === 'upcoming' || v === 'none' ? v : null; } catch { return null; }
+  });
 
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
   // it; search/categoryFilter/employeeFilter had no equivalent, so there was
@@ -218,16 +221,16 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const todayYmd = serverTodayYmd();
   const [missedCount, setMissedCount] = useState(0);
   const [incompleteCount, setIncompleteCount] = useState(0);
-  const [dueCounts, setDueCounts] = useState<Record<DueKey, number>>({ overdue: 0, today: 0, upcoming: 0 });
+  const [dueCounts, setDueCounts] = useState<Record<DueKey, number>>({ overdue: 0, today: 0, upcoming: 0, none: 0 });
   const loadQuickCounts = useCallback(async () => {
     const emp = employeeFilter || undefined;
     const newStatuses = STAGE_STATUSES.new.join(',');
     const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...f, employee_id: emp }).then((r) => r?.total ?? 0).catch(() => 0);
-    const [m, inc, od, td, up] = await Promise.all([
+    const [m, inc, od, td, up, nd] = await Promise.all([
       total({ missed: true, status: newStatuses }), total({ incomplete: true }),
-      total({ due: 'overdue' }), total({ due: 'today' }), total({ due: 'upcoming' }),
+      total({ due: 'overdue' }), total({ due: 'today' }), total({ due: 'upcoming' }), total({ due: 'none' }),
     ]);
-    setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up });
+    setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up, none: nd });
   }, [employeeFilter]);
   useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
   // V_32.0 — the after-call popup saved a lead: show it at once.
@@ -517,6 +520,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           onClick={() => setDueFilter((v) => (v === 'today' ? null : 'today'))} />
         <QuickFilter t={t} active={dueFilter === 'upcoming'} color="#047857" icon={<MdToday size={16} />} label="Upcoming" count={dueCounts.upcoming}
           onClick={() => setDueFilter((v) => (v === 'upcoming' ? null : 'upcoming'))} />
+        <QuickFilter t={t} active={dueFilter === 'none'} color="#b45309" icon={<MdToday size={16} />} label="No date set" count={dueCounts.none}
+          onClick={() => setDueFilter((v) => (v === 'none' ? null : 'none'))} />
         {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
         <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
           style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>

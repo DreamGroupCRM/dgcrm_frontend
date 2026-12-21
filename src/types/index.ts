@@ -1380,7 +1380,7 @@ export interface LeadListFilters {
   /** V_32.0 (client review) — New leads talked to but left without a remark / next follow-up. */
   incomplete?: boolean;
   /** V_32.0 (client review) — follow-ups past their date, due today, or later. */
-  due?: 'overdue' | 'today' | 'upcoming';
+  due?: 'overdue' | 'today' | 'upcoming' | 'none';
   source?: string;
   status?: LeadStatus | '' | string; // V_31.0 — or a comma-separated stage
   project_id?: string;

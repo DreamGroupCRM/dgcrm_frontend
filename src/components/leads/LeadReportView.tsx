@@ -1,36 +1,61 @@
 // ==========================================
 // DREAM GROUP CRM - LEADS REPORT (V_32.0, client review 21 Dec)
 // ==========================================
-// One page to watch the leads: follow-ups (overdue / today / upcoming),
-// leads by group (Active / Booked / Inactive) and stage, New leads (missed
-// call / incomplete), leads added (by source, manual vs from calls), missed
-// calls per day (office time 10 AM – 8 PM vs after) and each employee's
-// work. Data: GET /leads/report (scope as the Leads page).
-import React, { useCallback, useEffect, useState } from 'react';
+// The client's dashboard picture: KPI cards (with the change against the
+// same number of days before), lead status donut, team performance,
+// follow-up control center, call analytics, top lead sources, recent
+// activity, overdue / due-today follow-ups, closed leads by reason and quick
+// filters (period, department). Data: GET /leads/report (scope as the Leads
+// page: Admin everyone, a Head their team, others themselves).
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MdArrowBack, MdRefresh } from 'react-icons/md';
+import {
+  MdArrowBack, MdArrowDownward, MdArrowForward, MdArrowUpward, MdCall, MdCallMissed, MdCheckCircle, MdDownload,
+  MdEventAvailable, MdEventBusy, MdEventNote, MdFilterAlt, MdGroups, MdInfo, MdNotificationsActive, MdPhoneInTalk,
+  MdRefresh, MdSchedule, MdShoppingBag, MdTimeline, MdWarning, MdCampaign, MdBolt, MdPieChart, MdBarChart,
+} from 'react-icons/md';
+import { Cell, CartesianGrid, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import axiosInstance from '../../services/axiosConfig';
 import { useAppearanceTokens } from '../../styles/appearanceTokens';
 import { serverTodayYmd } from '../../utils/serverTime';
-import { sourceLabel } from '../../utils/leadCode';
+import { leadCode, sourceLabel } from '../../utils/leadCode';
 import { DateRangeFilter } from './leadListBits';
 
+interface Kpi { value: number; change: number | null }
 interface LeadReport {
-  from: string; to: string; office_hours: { from: number; to: number };
+  from: string; to: string; previous: { from: string; to: string }; office_hours: { from: number; to: number };
+  kpis: { total_calls: Kpi; connected_calls: Kpi; missed_calls: Kpi; leads_added: Kpi; follow_ups_done: Kpi; bookings: Kpi };
   groups: { all: number; active: number; booked: number; inactive: number };
   stages: Record<string, number>;
-  follow_ups: { overdue: number; today: number; upcoming: number };
+  follow_ups: { overdue: number; today: number; upcoming: number; no_date: number };
   new_leads: { missed: number; incomplete: number };
   added: { total: number; manual: number; from_calls: number; by_source: { source: string; count: number }[] };
   missed_calls: { total: number; office: number; after_hours: number; by_day: { day: string; office: number; after: number }[] };
-  employees: { id: number; name: string; employee_code: string | null; answered: number; missed: number; remarks: number; active: number; overdue: number }[];
+  calls_by_day: { day: string; total: number; connected: number; missed: number }[];
+  employees: { id: number; name: string; employee_code: string | null; answered: number; missed: number; remarks: number; active: number; overdue: number; total_leads: number; visits: number; bookings: number; closure_pct: number }[];
+  recent_activity: { at: string; employee: string | null; lead_id: number; lead: string | null; stage: string | null; text: string }[];
+  pending: { lead_id: number; name: string; mobile: string | null; last_call: string | null; next_follow_up: string | null; assigned_to: string | null; status: 'overdue' | 'today' }[];
+  closure: { total: number; by: { label: string; count: number }[] };
+  departments: { id: number; name: string }[];
 }
 
-const STAGE_LABEL: Record<string, string> = {
-  new: 'New', follow_up: 'Follow-up', site_visit: 'Site Visit', visited: 'Visited', booked: 'Booked', not_booked: 'Not Booked', not_interested: 'Not Interested',
-};
+const STAGES: { key: string; label: string; color: string }[] = [
+  { key: 'new', label: 'New Lead', color: '#3b82f6' }, { key: 'follow_up', label: 'Follow-up', color: '#f59e0b' },
+  { key: 'site_visit', label: 'Site Visit', color: '#a855f7' }, { key: 'visited', label: 'Visited', color: '#14b8a6' },
+  { key: 'booked', label: 'Booked', color: '#16a34a' }, { key: 'not_booked', label: 'Not Booked', color: '#ef4444' },
+  { key: 'not_interested', label: 'Not Interested', color: '#94a3b8' },
+];
+const CLOSE_COLORS = ['#3b82f6', '#f97316', '#a855f7', '#ef4444', '#14b8a6', '#eab308', '#64748b', '#ec4899'];
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
-const dayLabel = (ymd: string) => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const dayLabel = (ymd: string) => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '—');
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 60) return `${Math.max(m, 1)} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} hr ago` : `${Math.round(h / 24)} days ago`;
+};
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const { t, accent, cssVars } = useAppearanceTokens();
@@ -38,6 +63,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const today = serverTodayYmd();
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
+  const [dept, setDept] = useState('');
+  const [emp, setEmp] = useState('');
   const [data, setData] = useState<LeadReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,49 +72,118 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined } });
+      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined, department_id: dept || undefined, employee_id: emp || undefined } });
       setData(res.data?.data ?? null);
     } catch (e: unknown) {
       setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not load the report.');
     } finally {
       setLoading(false);
     }
-  }, [from, to]);
+  }, [from, to, dept, emp]);
   useEffect(() => { void load(); }, [load]);
 
-  const card: React.CSSProperties = { background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 14, padding: 16 };
-  const h: React.CSSProperties = { fontSize: 14, fontWeight: 800, color: t.textPrimary, margin: '0 0 12px' };
-  const Stat: React.FC<{ label: string; value: number; color: string; hint?: string }> = ({ label, value, color, hint }) => (
-    <div title={hint} style={{ ...card, padding: '12px 14px', borderTop: `3px solid ${color}` }}>
-      <div style={{ fontSize: 11.5, fontWeight: 700, color: t.textSecondary, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
-      <div style={{ fontSize: 26, fontWeight: 900, color, fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}>{value.toLocaleString('en-IN')}</div>
+  // Quick periods.
+  const now = new Date(`${today}T00:00:00`);
+  const periods = useMemo(() => ([
+    { key: 'this', label: 'This Month', from: `${today.slice(0, 7)}-01`, to: today },
+    { key: 'last', label: 'Last Month', from: ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)) },
+    { key: '3m', label: 'Last 3 Months', from: ymd(new Date(now.getFullYear(), now.getMonth() - 3, 1)), to: ymd(new Date(now.getFullYear(), now.getMonth(), 0)) },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ]), [today]);
+
+  const exportCsv = () => {
+    if (!data) return;
+    const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const k = data.kpis;
+    const lines = [
+      ['Leads Report', `${data.from} to ${data.to}`].map(q).join(','), '',
+      ['Total calls', 'Connected', 'Missed', 'Leads added', 'Follow-ups done', 'Bookings'].map(q).join(','),
+      [k.total_calls.value, k.connected_calls.value, k.missed_calls.value, k.leads_added.value, k.follow_ups_done.value, k.bookings.value].map(q).join(','), '',
+      ['Employee', 'Employee ID', 'Total leads', 'Follow-ups', 'Visits', 'Bookings', 'Closure %', 'Calls answered', 'Calls missed', 'Overdue'].map(q).join(','),
+      ...data.employees.map((e) => [e.name, e.employee_code, e.total_leads, e.remarks, e.visits, e.bookings, e.closure_pct, e.answered, e.missed, e.overdue].map(q).join(',')),
+    ];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' }));
+    a.download = `Leads_Report_${data.from}_${data.to}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  const card: React.CSSProperties = { background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 14, padding: 16, minWidth: 0, boxShadow: '0 1px 3px rgba(15,23,42,0.05)' };
+  const title = (icon: React.ReactNode, text: string, right?: React.ReactNode) => (
+    <div className="flex items-center gap-2" style={{ marginBottom: 12 }}>
+      <span style={{ color: accent, display: 'flex' }}>{icon}</span>
+      <span style={{ fontSize: 15, fontWeight: 800, color: t.textPrimary }}>{text}</span>
+      {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
     </div>
   );
-  const Bar: React.FC<{ label: string; value: number; max: number; color: string }> = ({ label, value, max, color }) => (
-    <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 44px', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-      <span style={{ color: t.textPrimary, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-      <span style={{ height: 10, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
-        <span style={{ display: 'block', height: '100%', width: `${max ? Math.max(2, (value / max) * 100) : 0}%`, background: color, borderRadius: 6 }} />
-      </span>
-      <span style={{ textAlign: 'right', fontWeight: 800, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{value}</span>
-    </div>
+  const select: React.CSSProperties = { background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 };
+  const d = data;
+
+  const Kpi: React.FC<{ icon: React.ReactNode; label: string; kpi: Kpi; color: string; bg: string; downIsGood?: boolean }> = ({ icon, label, kpi, color, bg, downIsGood }) => {
+    const ch = kpi.change;
+    const good = ch == null ? null : downIsGood ? ch <= 0 : ch >= 0;
+    return (
+      <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px' }}>
+        <span style={{ width: 46, height: 46, borderRadius: '50%', background: bg, color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{icon}</span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12.5, color: t.textSecondary, fontWeight: 600 }}>{label}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: t.textPrimary, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{kpi.value.toLocaleString('en-IN')}</div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: good == null ? t.textSecondary : good ? '#16a34a' : '#dc2626', display: 'flex', alignItems: 'center', gap: 2 }}>
+            {ch == null ? 'no earlier data' : <>{ch >= 0 ? <MdArrowUpward size={12} /> : <MdArrowDownward size={12} />}{Math.abs(ch)}%</>}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const Tile: React.FC<{ icon: React.ReactNode; label: string; value: number; color: string; bg: string; to: string }> = ({ icon, label, value, color, bg, to: link }) => (
+    <button type="button" onClick={() => navigate(link)}
+      style={{ background: bg, border: `1px solid ${color}55`, borderRadius: 12, padding: '14px 8px', display: 'grid', justifyItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0 }}>
+      <span style={{ color, display: 'flex' }}>{icon}</span>
+      <span style={{ fontSize: 12.5, fontWeight: 800, color }}>{label}</span>
+      <span style={{ fontSize: 28, fontWeight: 900, color, lineHeight: 1 }}>{value}</span>
+      <span style={{ fontSize: 12, fontWeight: 700, color, display: 'flex', alignItems: 'center', gap: 2 }}>View <MdArrowForward size={13} /></span>
+    </button>
   );
 
-  const d = data;
-  const stageMax = d ? Math.max(1, ...Object.values(d.stages)) : 1;
-  const sourceMax = d ? Math.max(1, ...d.added.by_source.map((s) => s.count)) : 1;
-  const dayMax = d ? Math.max(1, ...d.missed_calls.by_day.map((x) => x.office + x.after)) : 1;
-  const th: React.CSSProperties = { textAlign: 'left', padding: '8px 10px', fontSize: 11.5, color: t.textSecondary, fontWeight: 800, borderBottom: `1px solid ${t.divider}`, whiteSpace: 'nowrap' };
-  const td: React.CSSProperties = { padding: '8px 10px', fontSize: 13, borderBottom: `1px solid ${t.divider}`, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' };
+  const th: React.CSSProperties = { textAlign: 'left', padding: '8px 8px', fontSize: 12, color: t.textPrimary, fontWeight: 800, background: t.insetBg, whiteSpace: 'nowrap' };
+  const td: React.CSSProperties = { padding: '8px 8px', fontSize: 13, borderTop: `1px solid ${t.divider}`, color: t.textPrimary, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+  const pill = (bg: string, fg: string, text: string) => <span style={{ background: bg, color: fg, borderRadius: 999, padding: '2px 9px', fontSize: 11.5, fontWeight: 800 }}>{text}</span>;
+
+  const stageData = d ? STAGES.map((s) => ({ ...s, value: d.stages[s.key] ?? 0 })).filter((s) => s.value > 0) : [];
+  const stageTotal = stageData.reduce((n, s) => n + s.value, 0);
+  const sourceTotal = d ? Math.max(1, d.added.total) : 1;
+  const closureData = d ? d.closure.by.map((c, i) => ({ name: c.label, value: c.count, color: CLOSE_COLORS[i % CLOSE_COLORS.length] })) : [];
+  const leadsLink = (due?: string) => `${basePath}${due ? `?due=${due}` : ''}`;
 
   return (
     <div className="master-page" style={cssVars}>
+      <style>{`
+        .lr-row { display: grid; gap: 14px; }
+        .lr-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        .lr-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+        @media (max-width: 1280px) { .lr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lr-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 767px) { .lr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lr-3 { grid-template-columns: minmax(0, 1fr); } }
+      `}</style>
       <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 14 }}>
         <button type="button" onClick={() => navigate(basePath)} className="master-btn-primary" style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
           <MdArrowBack size={17} /> Leads
         </button>
-        <span style={{ fontSize: 18, fontWeight: 900, color: t.textPrimary, marginRight: 'auto' }}>Leads Report</span>
+        <div style={{ marginRight: 'auto' }}>
+          <div style={{ fontSize: 20, fontWeight: 900, color: t.textPrimary, lineHeight: 1.2 }}>Leads Report</div>
+          <div style={{ fontSize: 12.5, color: t.textSecondary }}>Complete sales overview{d ? ` · compared with ${dayLabel(d.previous.from)} – ${dayLabel(d.previous.to)}` : ''}</div>
+        </div>
         <DateRangeFilter t={t} from={from} to={to} today={today} style={{ width: 230 }} onChange={(f, tt) => { setFrom(f); setTo(tt); }} />
+        <select value={dept} onChange={(e) => { setDept(e.target.value); setEmp(''); }} style={select} aria-label="Team">
+          <option value="">All Teams</option>
+          {d?.departments.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+        <select value={emp} onChange={(e) => setEmp(e.target.value)} style={select} aria-label="Employee">
+          <option value="">All Employees</option>
+          {d?.employees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+        <button type="button" onClick={exportCsv} disabled={!d} className="master-btn-primary"><MdDownload size={17} /> Export Report</button>
         <button type="button" onClick={() => void load()} className="master-btn-icon" title="Refresh" aria-label="Refresh"
           style={{ background: 'var(--brand-gradient)', color: '#fff', border: 'none' }}><MdRefresh size={18} className={loading ? 'animate-spin' : ''} /></button>
       </div>
@@ -95,100 +191,227 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
       {!d ? (
         <div style={{ padding: 40, textAlign: 'center', color: t.textSecondary }}>{loading ? 'Loading report…' : 'No data.'}</div>
       ) : (
-        <div style={{ display: 'grid', gap: 14 }}>
-          <section>
-            <h2 style={h}>Follow-ups</h2>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-              <Stat label="Overdue" value={d.follow_ups.overdue} color="#dc2626" hint="Follow-up date has gone by" />
-              <Stat label="Due today" value={d.follow_ups.today} color={accent} />
-              <Stat label="Upcoming" value={d.follow_ups.upcoming} color="#047857" />
-              <Stat label="New · Missed calls" value={d.new_leads.missed} color="#c2410c" hint="New leads with missed calls not returned yet" />
-              <Stat label="New · Incomplete" value={d.new_leads.incomplete} color="#b45309" hint="Talked to, but no remark / next follow-up written" />
-            </div>
-          </section>
+        <div className="lr-row">
+          <div className="lr-row lr-kpis">
+            <Kpi icon={<MdCall size={24} />} label="Total Calls" kpi={d.kpis.total_calls} color="#2563eb" bg="#dbeafe" />
+            <Kpi icon={<MdPhoneInTalk size={24} />} label="Connected Calls" kpi={d.kpis.connected_calls} color="#16a34a" bg="#dcfce7" />
+            <Kpi icon={<MdCallMissed size={24} />} label="Missed Calls" kpi={d.kpis.missed_calls} color="#dc2626" bg="#fee2e2" downIsGood />
+            <Kpi icon={<MdGroups size={24} />} label="Leads Added" kpi={d.kpis.leads_added} color="#4f46e5" bg="#e0e7ff" />
+            <Kpi icon={<MdEventNote size={24} />} label="Follow-ups Done" kpi={d.kpis.follow_ups_done} color="#0284c7" bg="#e0f2fe" />
+            <Kpi icon={<MdShoppingBag size={24} />} label="Bookings" kpi={d.kpis.bookings} color="#059669" bg="#d1fae5" />
+          </div>
 
-          <section>
-            <h2 style={h}>Leads</h2>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-              <Stat label="All leads" value={d.groups.all} color="#334155" />
-              <Stat label="Active" value={d.groups.active} color="#2563eb" hint="New, Follow-up, Site Visit, Visited" />
-              <Stat label="Booked" value={d.groups.booked} color="#059669" />
-              <Stat label="Inactive" value={d.groups.inactive} color="#64748b" hint="Not Booked, Not Interested" />
-            </div>
-          </section>
-
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
+          <div className="lr-row lr-3">
             <section style={card}>
-              <h2 style={h}>By category</h2>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {Object.entries(d.stages).map(([k, v]) => <Bar key={k} label={STAGE_LABEL[k] ?? k} value={v} max={stageMax} color={k === 'booked' ? '#059669' : k === 'not_booked' || k === 'not_interested' ? '#94a3b8' : '#2563eb'} />)}
+              {title(<MdPieChart size={20} />, 'Lead Status Overview')}
+              <div className="flex items-center gap-3 flex-wrap">
+                <div style={{ width: 170, height: 170, position: 'relative', flexShrink: 0 }}>
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie data={stageData.length ? stageData : [{ key: 'none', label: 'None', value: 1, color: '#e2e8f0' }]} dataKey="value" nameKey="label" innerRadius={52} outerRadius={80} paddingAngle={1} stroke="none">
+                        {(stageData.length ? stageData : [{ color: '#e2e8f0' }]).map((s, i) => <Cell key={i} fill={s.color} />)}
+                      </Pie>
+                      {stageData.length > 0 && <Tooltip />}
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
+                    <div><div style={{ fontSize: 24, fontWeight: 900, color: t.textPrimary }}>{d.groups.all}</div><div style={{ fontSize: 11, color: t.textSecondary }}>Total Leads</div></div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gap: 5, flex: 1, minWidth: 150 }}>
+                  {STAGES.map((s) => {
+                    const v = d.stages[s.key] ?? 0;
+                    return (
+                      <div key={s.key} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
+                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: s.color }} />
+                        <span style={{ color: t.textPrimary, flex: 1 }}>{s.label}</span>
+                        <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{v} ({stageTotal ? ((v / stageTotal) * 100).toFixed(1) : '0.0'}%)</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex gap-2 flex-wrap" style={{ marginTop: 10, fontSize: 12 }}>
+                {pill('#dbeafe', '#1d4ed8', `Active ${d.groups.active}`)}{pill('#dcfce7', '#15803d', `Booked ${d.groups.booked}`)}{pill('#f1f5f9', '#475569', `Inactive ${d.groups.inactive}`)}
               </div>
             </section>
+
             <section style={card}>
-              <h2 style={h}>Leads added · {dayLabel(d.from)} – {dayLabel(d.to)}</h2>
-              <div className="flex gap-4 flex-wrap" style={{ marginBottom: 12, fontSize: 13, color: t.textPrimary }}>
-                <span><b style={{ fontSize: 18 }}>{d.added.total}</b> total</span>
-                <span><b style={{ fontSize: 18, color: '#7c3aed' }}>{d.added.manual}</b> manual</span>
-                <span><b style={{ fontSize: 18, color: '#0f766e' }}>{d.added.from_calls}</b> from calls</span>
+              {title(<MdGroups size={20} />, 'Team Performance')}
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr>
+                    <th style={th}>Employee</th><th style={th}>Total Leads</th><th style={th}>Follow-ups</th><th style={th}>Visits</th><th style={th}>Bookings</th>
+                    <th style={th} title="Closed (Booked, Not Booked, Not Interested) out of the employee's leads">Closure %</th>
+                  </tr></thead>
+                  <tbody>
+                    {d.employees.length === 0 ? <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No activity.</td></tr>
+                      : d.employees.map((e) => (
+                        <tr key={e.id}>
+                          <td style={{ ...td, fontWeight: 700 }}>{e.name}</td>
+                          <td style={td}>{e.total_leads}</td><td style={td}>{e.remarks}</td><td style={td}>{e.visits}</td><td style={td}>{e.bookings}</td>
+                          <td style={td}>{pill('#dcfce7', '#15803d', `${e.closure_pct}%`)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
               </div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
-                  : d.added.by_source.map((s) => <Bar key={s.source} label={sourceLabel(s.source) || s.source} value={s.count} max={sourceMax} color="#7c3aed" />)}
+            </section>
+
+            <section style={card}>
+              {title(<MdEventAvailable size={20} />, 'Follow-up Control Center')}
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                <Tile icon={<MdEventNote size={24} />} label="Due Today" value={d.follow_ups.today} color="#1d4ed8" bg="#eff6ff" to={leadsLink('today')} />
+                <Tile icon={<MdWarning size={24} />} label="Overdue" value={d.follow_ups.overdue} color="#dc2626" bg="#fef2f2" to={leadsLink('overdue')} />
+                <Tile icon={<MdSchedule size={24} />} label="Upcoming" value={d.follow_ups.upcoming} color="#047857" bg="#ecfdf5" to={leadsLink('upcoming')} />
+                <Tile icon={<MdEventBusy size={24} />} label="No Date Set" value={d.follow_ups.no_date} color="#b45309" bg="#fffbeb" to={leadsLink('none')} />
+              </div>
+              <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+                {pill('#fff7ed', '#c2410c', `New · Missed ${d.new_leads.missed}`)}{pill('#fef3c7', '#92400e', `New · Incomplete ${d.new_leads.incomplete}`)}
               </div>
             </section>
           </div>
 
-          <section style={card}>
-            <h2 style={h}>Missed calls · {d.missed_calls.total} ({d.missed_calls.office} in office time {hourLabel(d.office_hours.from)}–{hourLabel(d.office_hours.to)}, {d.missed_calls.after_hours} outside)</h2>
-            {d.missed_calls.by_day.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No missed calls.</span> : (
-              <div style={{ overflowX: 'auto' }}>
-                <div className="flex items-end gap-2" style={{ minHeight: 140, padding: '4px 2px 0' }}>
-                  {d.missed_calls.by_day.map((x) => (
-                    <div key={x.day} title={`${dayLabel(x.day)}: ${x.office} in office time, ${x.after} outside`} style={{ display: 'grid', justifyItems: 'center', gap: 4, minWidth: 34 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: t.textPrimary }}>{x.office + x.after}</span>
-                      <div style={{ width: 22, display: 'flex', flexDirection: 'column-reverse', height: 100 }}>
-                        <span style={{ height: `${(x.office / dayMax) * 100}%`, background: '#dc2626', borderRadius: '0 0 4px 4px' }} />
-                        <span style={{ height: `${(x.after / dayMax) * 100}%`, background: '#fca5a5', borderRadius: '4px 4px 0 0' }} />
+          <div className="lr-row lr-3">
+            <section style={card}>
+              {title(<MdTimeline size={20} />, 'Call Analytics')}
+              {d.calls_by_day.length === 0 ? <div style={{ color: t.textSecondary, fontSize: 13, padding: 20 }}>No calls in this period.</div> : (
+                <div style={{ height: 220 }}>
+                  <ResponsiveContainer>
+                    <LineChart data={d.calls_by_day.map((x) => ({ ...x, label: dayLabel(x.day) }))} margin={{ top: 6, right: 10, bottom: 0, left: -18 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={t.divider} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: t.textSecondary }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: t.textSecondary }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Line type="monotone" dataKey="total" name="Total Calls" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="connected" name="Connected" stroke="#16a34a" strokeWidth={2} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="missed" name="Missed" stroke="#dc2626" strokeWidth={2} dot={{ r: 3 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 6 }}>
+                Missed: <b style={{ color: '#dc2626' }}>{d.missed_calls.office}</b> in office time ({hourLabel(d.office_hours.from)}–{hourLabel(d.office_hours.to)}), <b>{d.missed_calls.after_hours}</b> outside
+              </div>
+            </section>
+
+            <section style={card}>
+              {title(<MdCampaign size={20} />, 'Top Lead Sources', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
+              <div style={{ display: 'grid', gap: 10 }}>
+                {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
+                  : d.added.by_source.slice(0, 7).map((s) => {
+                    const pct = Math.round((s.count / sourceTotal) * 100);
+                    return (
+                      <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 44px', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                        <span style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sourceLabel(s.source) || s.source}</span>
+                        <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
+                          <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
+                        </span>
+                        <span style={{ textAlign: 'right', fontWeight: 800, color: t.textPrimary }}>{pct}%</span>
                       </div>
-                      <span style={{ fontSize: 10.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>{dayLabel(x.day)}</span>
+                    );
+                  })}
+              </div>
+            </section>
+
+            <section style={card}>
+              {title(<MdBolt size={20} />, 'Recent Activity')}
+              <div style={{ display: 'grid', gap: 9 }}>
+                {d.recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
+                  : d.recent_activity.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
+                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
+                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
+                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
+                      </div>
                     </div>
                   ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="lr-row lr-3">
+            <section style={card}>
+              {title(<MdNotificationsActive size={20} />, 'Missed & Pending Follow-ups', <button type="button" onClick={() => navigate(leadsLink('overdue'))} style={{ background: 'none', border: 'none', color: accent, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>View all →</button>)}
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr><th style={th}>Customer</th><th style={th}>Mobile</th><th style={th}>Last Call</th><th style={th}>Next Follow-up</th><th style={th}>Status</th></tr></thead>
+                  <tbody>
+                    {d.pending.length === 0 ? <tr><td colSpan={5} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>Nothing pending.</td></tr>
+                      : d.pending.map((p) => (
+                        <tr key={`${p.status}-${p.lead_id}`}>
+                          <td style={{ ...td, fontWeight: 700, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</td>
+                          <td style={td}>{p.mobile ?? '—'}</td>
+                          <td style={td}>{when(p.last_call)}</td>
+                          <td style={td}>{when(p.next_follow_up)}</td>
+                          <td style={td}>{p.status === 'overdue' ? pill('#fee2e2', '#b91c1c', 'Overdue') : pill('#ffedd5', '#c2410c', 'Due today')}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section style={card}>
+              {title(<MdBarChart size={20} />, 'Closure Report')}
+              <div className="flex items-center gap-3 flex-wrap">
+                <div style={{ width: 160, height: 160, position: 'relative', flexShrink: 0 }}>
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie data={closureData.length ? closureData : [{ name: 'None', value: 1, color: '#e2e8f0' }]} dataKey="value" nameKey="name" innerRadius={48} outerRadius={74} stroke="none">
+                        {(closureData.length ? closureData : [{ color: '#e2e8f0' }]).map((c, i) => <Cell key={i} fill={c.color} />)}
+                      </Pie>
+                      {closureData.length > 0 && <Tooltip />}
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
+                    <div><div style={{ fontSize: 22, fontWeight: 900, color: t.textPrimary }}>{d.closure.total}</div><div style={{ fontSize: 11, color: t.textSecondary }}>Closed</div></div>
+                  </div>
                 </div>
-                <div className="flex gap-4" style={{ fontSize: 12, color: t.textSecondary, marginTop: 8 }}>
-                  <span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#dc2626', borderRadius: 2, marginRight: 4 }} />Office time</span>
-                  <span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#fca5a5', borderRadius: 2, marginRight: 4 }} />Outside office time</span>
+                <div style={{ display: 'grid', gap: 6, flex: 1, minWidth: 150 }}>
+                  {closureData.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No closed leads.</span>
+                    : closureData.map((c) => (
+                      <div key={c.name} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
+                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: c.color }} />
+                        <span style={{ color: t.textPrimary, flex: 1 }}>{c.name}</span>
+                        <b style={{ color: t.textPrimary }}>{c.value} ({Math.round((c.value / d.closure.total) * 100)}%)</b>
+                      </div>
+                    ))}
                 </div>
               </div>
-            )}
-          </section>
+            </section>
 
-          <section style={card}>
-            <h2 style={h}>By employee</h2>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    <th style={th}>Employee</th><th style={th}>Calls answered</th><th style={th}>Calls missed</th>
-                    <th style={th}>Remarks written</th><th style={th}>Active leads</th><th style={th}>Overdue follow-ups</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.employees.length === 0 ? (
-                    <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No activity.</td></tr>
-                  ) : d.employees.map((e) => (
-                    <tr key={e.id}>
-                      <td style={{ ...td, fontWeight: 700 }}>{e.name}{e.employee_code ? <span style={{ color: t.textSecondary, fontWeight: 500 }}> · {e.employee_code}</span> : null}</td>
-                      <td style={td}>{e.answered}</td>
-                      <td style={{ ...td, color: e.missed ? '#dc2626' : t.textPrimary, fontWeight: e.missed ? 800 : 400 }}>{e.missed}</td>
-                      <td style={td}>{e.remarks}</td>
-                      <td style={td}>{e.active}</td>
-                      <td style={{ ...td, color: e.overdue ? '#dc2626' : t.textPrimary, fontWeight: e.overdue ? 800 : 400 }}>{e.overdue}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+            <section style={card}>
+              {title(<MdFilterAlt size={20} />, 'Quick Filters')}
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}>
+                {periods.map((p) => {
+                  const on = from === p.from && to === p.to;
+                  return (
+                    <button key={p.key} type="button" onClick={() => { setFrom(p.from); setTo(p.to); }} aria-pressed={on}
+                      style={{ padding: '9px 10px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: `1px solid ${on ? accent : t.inputBorder}`, background: on ? accent : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
+                      {p.label}
+                    </button>
+                  );
+                })}
+                {[{ id: '', name: 'All Teams' }, ...d.departments].map((x) => {
+                  const on = dept === String(x.id);
+                  return (
+                    <button key={`d-${x.id}`} type="button" onClick={() => { setDept(String(x.id)); setEmp(''); }} aria-pressed={on}
+                      style={{ padding: '9px 10px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: `1px solid ${on ? accent : t.inputBorder}`, background: on ? accent : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
+                      {x.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: t.insetBg, fontSize: 13, color: t.textPrimary }}>
+                <MdInfo size={18} style={{ color: accent, flexShrink: 0 }} />
+                <span>{d.kpis.leads_added.value.toLocaleString('en-IN')} leads added and {d.kpis.connected_calls.value.toLocaleString('en-IN')} connected calls between {dayLabel(d.from)} and {dayLabel(d.to)}.</span>
+              </div>
+            </section>
+          </div>
         </div>
       )}
     </div>
