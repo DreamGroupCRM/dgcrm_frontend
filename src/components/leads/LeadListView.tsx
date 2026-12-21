@@ -412,6 +412,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         )}
     </>
   );
+  const allStagesCount = STAGES.reduce((n, st) => n + st.statuses.reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
   const onStageChanged = () => { void fetchLeads(); void loadQuickCounts(); };
 
   return (
@@ -428,11 +429,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           category tabs, then the tools row, then the filters right above the table. */}
       <div className="lv-tabs" role="group" aria-label="Categories">
         {STAGES.map((st) => {
-          const count = st.key === 'all' ? total : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
+          // V_32.0 (client review) — "All" always shows its total: every stage's leads added up.
+          const count = st.key === 'all' ? allStagesCount : st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
           const active = stage === st.key && statusFilter === 'all';
           return (
             <StageTab key={st.key} status={st.key === 'all' ? null : st.statuses[0]} label={st.label} hint={st.hint}
-              count={st.key === 'all' ? (active ? count : null) : count} active={active} onClick={() => pickStage(st.key)} />
+              count={count} active={active} onClick={() => pickStage(st.key)} />
           );
         })}
       </div>

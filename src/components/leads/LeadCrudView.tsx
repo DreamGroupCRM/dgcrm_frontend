@@ -127,7 +127,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   const set = (field: keyof CreateLeadPayload, value: unknown) => setForm((f) => ({ ...f, [field]: value }));
   // V_32.0 — Add Lead: Project Name list, and the follow-up as a date (today
   // or later) plus an hourly time slot.
-  const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
+  const [projectOptions, setProjectOptions] = useState<{ id: string | null; name: string }[]>([]);
   const [fuDate, setFuDate] = useState('');
   // V_32.0 — a stage change on Edit, like the list's popup, needs a remark (and a reason for Not Interested).
   const [stageRemark, setStageRemark] = useState('');
@@ -461,10 +461,17 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             </FormField>
             <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
             <FormField label="Project Name" t={t}>
-              <select value={form.project_id ?? ''} onChange={(e) => set('project_id', e.target.value)} style={getFormInputStyle(t)}>
+              {/* V_32.0 — Projects plus the project names on Buildings ("name:…" until the server makes its row). */}
+              <select value={form.project_id ? String(form.project_id) : form.project_name ? `name:${form.project_name}` : ''}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setForm((f) => (v.startsWith('name:') ? { ...f, project_id: '', project_name: v.slice(5) } : { ...f, project_id: v, project_name: '' }));
+                }} style={getFormInputStyle(t)}>
                 <option value="">Select project</option>
-                {projectOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                {!!form.project_id && !projectOptions.some((p) => p.id === String(form.project_id)) && <option value={form.project_id}>Project #{form.project_id}</option>}
+                {projectOptions.map((p) => <option key={p.id ?? `n-${p.name}`} value={p.id ?? `name:${p.name}`}>{p.name}</option>)}
+                {!!form.project_id && projectOptions.length > 0 && !projectOptions.some((p) => p.id === String(form.project_id)) && (
+                  <option value={form.project_id}>{lead?.project_name || `Project #${form.project_id}`}</option>
+                )}
               </select>
             </FormField>
             <FormField label="Lead Category" t={t}>

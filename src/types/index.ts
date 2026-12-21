@@ -1441,6 +1441,8 @@ export interface LeadActivitiesResponse {
 
 export interface CreateLeadPayload extends Partial<Omit<Lead, 'id' | 'assigned_to' | 'assigned_employees' | 'project_name' | 'is_duplicate' | 'duplicate_of_lead_id' | 'is_active' | 'created_at' | 'updated_at' | 'imported_from_csv'>> {
   name: string;
+  /** V_32.0 — a project picked by name (a Building's project); the server makes it project_id. */
+  project_name?: string;
 }
 
 export type UpdateLeadPayload = Partial<CreateLeadPayload>;

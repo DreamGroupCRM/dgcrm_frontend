@@ -276,12 +276,13 @@ export const mergeDuplicateLead = async (duplicateId: string): Promise<{ origina
 
 export type { Lead };
 
-// ── V_32.0 — Project Name dropdown on the Add Lead form (Masters → Projects) ──
-/** GET /api/masters/projects — the company's active projects. */
-export const fetchLeadProjects = async (): Promise<{ id: string; name: string }[]> => {
-  const res = await axiosInstance.get('/masters/projects');
-  const rows = (res.data?.data ?? []) as { id: number | string; project_name?: string | null }[];
-  return rows.map((p) => ({ id: String(p.id), name: String(p.project_name ?? '') })).filter((p) => p.name);
+// ── V_32.0 — Project Name dropdown on the Add / Edit Lead form ──
+/** GET /api/leads/project-options — the Projects master plus Buildings' project
+ * names (id null: the server makes its Projects row when a lead is saved with it). */
+export const fetchLeadProjects = async (): Promise<{ id: string | null; name: string }[]> => {
+  const res = await axiosInstance.get('/leads/project-options');
+  const rows = (res.data?.data ?? []) as { id: number | string | null; name?: string | null }[];
+  return rows.map((p) => ({ id: p.id == null ? null : String(p.id), name: String(p.name ?? '') })).filter((p) => p.name);
 };
 
 // ── V_32.0 — Leads page "All Employees": Admin → everyone, Head → their team ──
