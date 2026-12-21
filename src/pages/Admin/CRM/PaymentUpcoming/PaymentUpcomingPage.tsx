@@ -25,7 +25,7 @@ import { useListPageState, useOnChange } from '../../../../hooks/useListPageStat
 import { toast } from '@/utils/toast';
 import { IconType } from 'react-icons';
 import {
-  MdUpcoming, MdRefresh, MdSearch, MdEvent, MdAccountBalanceWallet, MdClose,
+  MdRefresh, MdSearch, MdEvent, MdAccountBalanceWallet, MdClose,
   MdReceiptLong, MdSchedule, MdVpnKey, MdPayments, MdStars, MdWorkspacePremium, MdArrowBack, MdDownload,
 } from 'react-icons/md';
 import { useRoleBasePath } from '../../../../hooks/useRoleBasePath';
@@ -240,12 +240,7 @@ const PaymentUpcomingPage: React.FC = () => {
   return (
     <div className="payment-upcoming-page" style={{ fontFamily: t.fontFamily, ...cssVars }}>
       <div className="payment-upcoming-header flex items-center gap-3 mb-5">
-        <div className="flex items-center justify-center rounded-xl flex-shrink-0" style={{ width: 44, height: 44, background: isDark ? 'rgba(99,102,241,0.15)' : '#eef2ff' }}>
-          <MdUpcoming size={22} style={{ color: '#4f46e5' }} />
-        </div>
-        <div>
-          <h1 style={{ fontSize: 19.5, fontWeight: 800, color: t.textPrimary, margin: 0 }}>Payment Upcoming</h1>
-          </div>
+        {/* V_32.0 (client review) — the page name is in the strip above (WhoStrip); only Back stays here. */}
         {/* Back to Payment Received — this page is opened from its
             "Payment Upcoming" toolbar button and has no sidebar entry. */}
         <button type="button" onClick={() => navigate(ROUTES.ADMIN.PAYMENT_DUES)} title="Back to Payment Dues"

@@ -5,7 +5,10 @@
 // "Next Follow-up" cell (next follow-up + last call: when, who, how).
 import React, { useEffect, useRef, useState } from 'react';
 import { FaFacebook, FaGlobe, FaHandshake, FaInstagram, FaUserFriends, FaWhatsapp, FaYoutube } from 'react-icons/fa';
-import { MdCallMade, MdCallMissed, MdCallReceived, MdEvent, MdExpandMore, MdMoreHoriz, MdPhone, MdCheck, MdLayers, MdDirectionsWalk, MdPlace } from 'react-icons/md';
+import {
+  MdCallMade, MdCallMissed, MdCallReceived, MdEvent, MdExpandMore, MdMoreHoriz, MdPhone, MdCheck, MdLayers, MdDirectionsWalk, MdPlace,
+  MdViewList, MdFiberNew, MdPhoneCallback, MdLocationOn, MdHowToReg, MdVerified, MdRemoveCircleOutline, MdThumbDown, MdHome,
+} from 'react-icons/md';
 import DateInput from '../common/DateInput';
 import type { AppTheme } from '../../styles/theme';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
@@ -70,7 +73,7 @@ export const SourceFilter: React.FC<{ t: AppTheme; value: string; onChange: (v: 
       <button type="button" aria-label="Source" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, cursor: 'pointer', textAlign: 'left' }}>
         {current ? <SourceIcon source={current.value} /> : <MdLayers size={15} />}
-        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? current.label : 'Source'}</span>
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? current.label : 'All Sources'}</span>
         <MdExpandMore size={16} />
       </button>
       {open && (
@@ -78,6 +81,65 @@ export const SourceFilter: React.FC<{ t: AppTheme; value: string; onChange: (v: 
           style={{ position: 'absolute', zIndex: 60, top: 'calc(100% + 4px)', left: 0, minWidth: '100%', width: 220, maxHeight: 340, overflowY: 'auto', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.18)', padding: '4px 0' }}>
           {item('', 'All Sources', <MdLayers size={15} />)}
           {LEAD_SOURCE_OPTIONS.map((o) => item(o.value, o.label, <SourceIcon source={o.value} />))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ── Category (stage) filter with icons ──────────────────────────────────
+const CATEGORY_LOOK: Record<string, { status: string | null; Icon: React.ComponentType<{ size?: number }> }> = {
+  all: { status: null, Icon: MdViewList },
+  new: { status: 'new', Icon: MdFiberNew },
+  follow_up: { status: 'follow_up', Icon: MdPhoneCallback },
+  site_visit: { status: 'site_visit_scheduled', Icon: MdLocationOn },
+  visited: { status: 'visited', Icon: MdHowToReg },
+  booked: { status: 'booked', Icon: MdVerified },
+  not_booked: { status: 'not_booked', Icon: MdRemoveCircleOutline },
+  not_interested: { status: 'not_interested', Icon: MdThumbDown },
+  existing_customer: { status: 'existing_customer', Icon: MdHome },
+};
+/** The category's icon in its stage colour. */
+export const CategoryIcon: React.FC<{ stage: string; size?: number }> = ({ stage, size = 15 }) => {
+  const { family, accent } = useAppearanceTokens();
+  const look = CATEGORY_LOOK[stage] ?? CATEGORY_LOOK.all;
+  const color = look.status ? family(LEAD_STATUS_FAMILY[look.status] ?? 'accentInfo').fg : accent;
+  const { Icon } = look;
+  return <span aria-hidden="true" style={{ display: 'inline-flex', color }}><Icon size={size} /></span>;
+};
+
+/** "All Categories" filter as a dropdown with each category's icon (V_32.0, client review). */
+export const CategoryFilter: React.FC<{ t: AppTheme; value: string; options: { key: string; label: string }[]; onChange: (v: string) => void; style?: React.CSSProperties }> = ({ t, value, options, onChange, style }) => {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const current = options.find((o) => o.key === value) ?? options[0];
+  return (
+    <div ref={box} style={{ position: 'relative', ...style }}>
+      <button type="button" aria-label="Category" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, cursor: 'pointer', textAlign: 'left' }}>
+        <CategoryIcon stage={current?.key ?? 'all'} />
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{current?.label ?? 'All Categories'}</span>
+        <MdExpandMore size={16} />
+      </button>
+      {open && (
+        <div role="listbox" aria-label="Category"
+          style={{ position: 'absolute', zIndex: 60, top: 'calc(100% + 4px)', left: 0, minWidth: '100%', width: 220, maxHeight: 360, overflowY: 'auto', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.18)', padding: '4px 0' }}>
+          {options.map((o) => (
+            <button key={o.key} type="button" role="option" aria-selected={value === o.key}
+              onClick={() => { onChange(o.key); setOpen(false); }}
+              style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 12px', border: 0, background: value === o.key ? t.insetBg : 'transparent', color: t.textPrimary, fontSize: 13, fontWeight: value === o.key ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ width: 18, display: 'inline-flex', justifyContent: 'center' }}><CategoryIcon stage={o.key} /></span>
+              <span style={{ flex: 1 }}>{o.label}</span>
+              {value === o.key && <MdCheck size={15} />}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -132,6 +194,23 @@ export const StageTab: React.FC<{ status: string | null; label: string; count: n
 // ── One calendar for From – To ──────────────────────────────────────────
 const fmtYmd = (ymd: string) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
 const ymdShift = (base: string, days: number) => { const d = new Date(`${base}T00:00:00`); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+/** "Last month" = the whole previous month; "Last 2 months" = the two whole months before this one. */
+export const datePresets = (today: string): { label: string; from: string; to: string }[] => {
+  const y = Number(today.slice(0, 4)); const m = Number(today.slice(5, 7)) - 1;
+  const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const first = (back: number) => ymd(new Date(y, m - back, 1));
+  const lastOfPrev = ymd(new Date(y, m, 0));
+  return [
+    { label: 'Today', from: today, to: today },
+    { label: 'Yesterday', from: ymdShift(today, -1), to: ymdShift(today, -1) },
+    { label: 'Last 7 days', from: ymdShift(today, -6), to: today },
+    { label: 'Last 15 days', from: ymdShift(today, -14), to: today },
+    { label: 'This month', from: first(0), to: today },
+    { label: 'Last month', from: first(1), to: lastOfPrev },
+    { label: 'Last 2 months', from: first(2), to: lastOfPrev },
+  ];
+};
+
 /**
  * V_32.0 (client review) — one "Created" date control: a single button
  * opens a small panel that asks From and To (with quick picks). No future
@@ -157,7 +236,6 @@ export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; 
   const label = from || to ? `${fmtYmd(from) || 'From date'} – ${fmtYmd(to) || 'To date'}` : 'From date – To date';
   const quick = (a: string, b: string) => { onChange(a, b); setOpen(false); };
   const chipStyle: React.CSSProperties = { padding: '5px 10px', borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: 'pointer', border: `1px solid ${t.surfaceBorder}`, background: t.insetBg, color: t.textPrimary };
-  const monthStart = `${today.slice(0, 8)}01`;
   return (
     <div ref={box} style={{ position: 'relative', ...style }}>
       <button type="button" aria-label="Created date range" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
@@ -168,12 +246,12 @@ export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; 
       </button>
       {open && (
         <div role="group" aria-label="Pick From and To"
-          style={{ position: 'absolute', zIndex: 70, top: 'calc(100% + 4px)', right: 0, width: 'min(300px, calc(100vw - 24px))', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 14px 36px rgba(15,23,42,0.2)', padding: 12, display: 'grid', gap: 10 }}>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" style={chipStyle} onClick={() => quick(today, today)}>Today</button>
-            <button type="button" style={chipStyle} onClick={() => quick(ymdShift(today, -1), ymdShift(today, -1))}>Yesterday</button>
-            <button type="button" style={chipStyle} onClick={() => quick(ymdShift(today, -6), today)}>Last 7 days</button>
-            <button type="button" style={chipStyle} onClick={() => quick(monthStart, today)}>This month</button>
+          style={{ position: 'absolute', zIndex: 70, top: 'calc(100% + 4px)', right: 0, width: 'min(400px, calc(100vw - 24px))', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 14px 36px rgba(15,23,42,0.2)', padding: 12, display: 'grid', gap: 10 }}>
+          {/* V_32.0 (client review) — quick picks in two rows. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+            {datePresets(today).map((pr) => (
+              <button key={pr.label} type="button" style={{ ...chipStyle, padding: '6px 4px', textAlign: 'center', fontSize: 11.5, whiteSpace: 'nowrap' }} onClick={() => quick(pr.from, pr.to)}>{pr.label}</button>
+            ))}
           </div>
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary }}>From
             <DateInput t={t} value={f} onChange={(v) => { setF(v); if (v && tt && v > tt) setT(v); }} max={tt && tt < today ? tt : today} calendarZIndex={1400} aria-label="Created from"

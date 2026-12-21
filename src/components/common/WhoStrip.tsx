@@ -13,6 +13,15 @@ import { pageRoleLabel } from '../../utils/pageRole';
 import { ROUTES } from '../../constants';
 import { resolveFileUrl, resolveThumbUrl } from '../../utils';
 
+/** V_32.0 (client review) — pages whose name is shown big on the right of the strip. */
+const STRIP_TITLES: [RegExp, string][] = [
+  [/\/leads(\/|$)/, 'Leads'],
+  [/\/payment-dues(\/|$)/, 'Payment Dues'],
+  [/\/payment-received(\/|$)/, 'Payment Received'],
+  [/\/payment-upcoming(\/|$)/, 'Payment Upcoming'],
+  [/\/cancelled-booking(\/|$)/, 'Cancelled Booking'],
+];
+
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
 
 const WhoStrip: React.FC = () => {
@@ -23,6 +32,7 @@ const WhoStrip: React.FC = () => {
   if (pathname === ROUTES.ADMIN.DASHBOARD || pathname === ROUTES.EMPLOYEE.DASHBOARD) return null;
 
   const isAdmin = role === 'admin' || role === 'superadmin';
+  const bigTitle = STRIP_TITLES.find(([re]) => re.test(pathname))?.[1] ?? null;
   const authName = [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim();
   const name = (!isAdmin && profile?.me?.name) || authName || user?.email?.split('@')[0] || 'User';
   // V_32.0 (client review) — just "Admin" in the white badge.
@@ -52,9 +62,9 @@ const WhoStrip: React.FC = () => {
       {/* V_29.0 (E2) — who they report to for this page's department. */}
       {pageDept?.reports_to && <span style={chip}>Reports to {pageDept.reports_to}</span>}
       {headHere && teamIds.size > 0 && <span style={chip}>Team of {teamIds.size}</span>}
-      {/* V_32.0 (client review) — on the Leads pages the page name sits here, big and white. */}
-      {/\/leads(\/|$)/.test(pathname) && (
-        <span style={{ marginLeft: 'auto', fontSize: 22, fontWeight: 800, letterSpacing: 0.2, lineHeight: 1.1 }}>Leads</span>
+      {/* V_32.0 (client review) — on these pages the page name sits here, big and white (not above the page's boxes). */}
+      {bigTitle && (
+        <span style={{ marginLeft: 'auto', fontSize: 22, fontWeight: 800, letterSpacing: 0.2, lineHeight: 1.1 }}>{bigTitle}</span>
       )}
     </div>
   );

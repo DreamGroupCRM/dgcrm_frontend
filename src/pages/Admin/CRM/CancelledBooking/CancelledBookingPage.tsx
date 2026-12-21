@@ -463,14 +463,7 @@ const CancelledBookingPage: React.FC = () => {
 
   return (
     <div style={{ fontFamily: t.fontFamily }}>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center justify-center rounded-lg flex-shrink-0" style={{ width: 30, height: 30, background: 'rgba(220,38,38,0.1)' }}>
-            <MdEventBusy size={17} style={{ color: '#dc2626' }} />
-          </div>
-          <h1 style={{ fontSize: 16, fontWeight: 800, color: t.textPrimary, margin: 0 }}>Cancelled Booking</h1>
-        </div>
-      </div>
+      {/* V_32.0 (client review) — the page name is in the strip above (WhoStrip). */}
 
       {/* ── Summary boxes — admin only ─────────────────────────────────── */}
       {isAdmin && (

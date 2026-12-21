@@ -29,7 +29,7 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
-import { ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
+import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import AppDownloadButton from './AppDownloadButton';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
@@ -59,7 +59,7 @@ const STAGES: { key: StageKey; label: string; hint?: string; statuses: LeadStatu
 // V_32.0 (client review) — the All Status dropdown (in place of All Sources):
 // the same stages as the tabs above, and in step with them.
 const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
-  { key: 'all', label: 'Category' }, { key: 'new', label: 'New Leads' }, { key: 'follow_up', label: 'Follow Up' },
+  { key: 'all', label: 'All Categories' }, { key: 'new', label: 'New Leads' }, { key: 'follow_up', label: 'Follow Up' },
   { key: 'site_visit', label: 'Site Visit' }, { key: 'visited', label: 'Visited' }, { key: 'booked', label: 'Booked' },
   { key: 'not_booked', label: 'Not Booked' }, { key: 'not_interested', label: 'Not Interested' },
 ];
@@ -196,6 +196,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const todayYmd = serverTodayYmd();
   const todayOn = createdFrom === todayYmd && createdTo === todayYmd;
   const toggleToday = () => { if (todayOn) { setCreatedFrom(''); setCreatedTo(''); } else { setCreatedFrom(todayYmd); setCreatedTo(todayYmd); } };
+  // V_32.0 (client review) — Missed calls / Duplicates / Today's work are one-at-a-time:
+  // turning one on turns the other two off.
+  const clearQuick = () => {
+    setMissedOnly(false);
+    setStatusFilter((f) => (f === 'duplicate' ? 'all' : f));
+    if (todayOn) { setCreatedFrom(''); setCreatedTo(''); }
+  };
   const [missedCount, setMissedCount] = useState(0);
   const [todayLeadCount, setTodayLeadCount] = useState(0);
   const loadQuickCounts = useCallback(async () => {
@@ -459,11 +466,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           </div>
         )}
         <QuickFilter t={t} active={missedOnly} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-          onClick={() => setMissedOnly((v) => !v)} />
+          onClick={() => { const on = !missedOnly; clearQuick(); setMissedOnly(on); }} />
         <QuickFilter t={t} active={statusFilter === 'duplicate'} color="#7c3aed" icon={<MdContentCopy size={15} />} label="Duplicates" count={duplicateCount}
-          onClick={() => { setStage('all'); setStatusFilter(statusFilter === 'duplicate' ? 'all' : 'duplicate'); }} />
+          onClick={() => { const on = statusFilter !== 'duplicate'; clearQuick(); if (on) { setStage('all'); setStatusFilter('duplicate'); } }} />
         <QuickFilter t={t} active={todayOn} color={accent} icon={<MdToday size={16} />} label="Today's work" count={todayLeadCount}
-          onClick={toggleToday} />
+          onClick={() => { const on = !todayOn; clearQuick(); if (on) toggleToday(); }} />
         {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
         <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
         {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
@@ -505,11 +512,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         )}
-        <select value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} aria-label="Category"
-          onChange={(e) => pickStage(e.target.value as StageKey)}
-          style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, width: 140 }}>
-          {STATUS_DROPDOWN.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-        </select>
+        <CategoryFilter t={t} value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} options={STATUS_DROPDOWN}
+          onChange={(k) => pickStage(k as StageKey)} style={{ width: 170 }} />
         <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
         <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 220 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />

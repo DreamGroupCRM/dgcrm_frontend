@@ -65,10 +65,10 @@ const EMPTY_FORM: CreateLeadPayload = {
   name: '', mobile_country_code: '+91', mobile_number: '', whatsapp_country_code: '+91', whatsapp_number: '',
   alternate_country_code: '+91', alternate_number: '', email: '',
   address: '', city: '', state: '', pincode: '', occupation: '', company_name: '',
-  source: 'other', category: 'cold', sub_category: '', budget: null, deal_amount: null,
+  source: '', category: 'cold', sub_category: '', budget: null, deal_amount: null,
   looking_for: '', carpet_size: '', how_will_fund: '', current_residence: '', purpose_buying: '',
   how_did_you_know: '', preferred_call_time: '', next_call_scheduled_at: '', initial_comment: '', remark: '',
-  status: 'new', project_id: '', cp_firm_name: '', cp_name: '', cp_validity: '', channel_partner_id: '',
+  status: '' as LeadStatus, project_id: '', cp_firm_name: '', cp_name: '', cp_validity: '', channel_partner_id: '',
 };
 
 const toDateOnly = (iso: string | null | undefined): string => toLocalYmd(iso);
@@ -169,6 +169,10 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
     { field: 'alternate_number', message: phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? ''), failed: () => !!phoneNumberError(form.alternate_country_code ?? '+91', form.alternate_number ?? '') },
     { field: 'email', message: 'Please enter the Email address.', failed: () => isAdd && !form.email?.trim() },
     { field: 'email', message: 'Please enter a valid Email address.', failed: () => !!form.email && !EMAIL_RE.test(form.email) },
+    // V_32.0 (client review) — Lead Category, Source and Project Name are needed on Add and Edit.
+    { field: 'project_id', message: 'Please select the Project Name.', failed: () => isForm && !form.project_id && !form.project_name?.trim() },
+    { field: 'status', message: 'Please select the Lead Category.', failed: () => isForm && !form.status },
+    { field: 'source', message: 'Please select the Source.', failed: () => isForm && !String(form.source ?? '').trim() },
     { field: 'follow_up', message: followUpError(), failed: () => !!followUpError() },
     { field: 'stage_reason', message: 'Pick why they are not interested.', failed: () => isEdit && statusChanged && form.status === 'not_interested' && !stageReason },
     { field: 'stage_remark', message: 'Write a remark for the stage change.', failed: () => isEdit && statusChanged && !stageRemark.trim() },
@@ -460,7 +464,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
               <input type="email" value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} placeholder="name@example.com" />
             </FormField>
             <FormField label="Address" t={t}><input value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Project Name" t={t}>
+            <FormField label="Project Name *" t={t} error={errorFor('project_id')} fieldRef={setFieldRef('project_id')}>
               {/* V_32.0 — Projects plus the project names on Buildings ("name:…" until the server makes its row). */}
               <select value={form.project_id ? String(form.project_id) : form.project_name ? `name:${form.project_name}` : ''}
                 onChange={(e) => {
@@ -474,8 +478,9 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
                 )}
               </select>
             </FormField>
-            <FormField label="Lead Category" t={t}>
-              <select value={form.status ?? 'new'} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
+            <FormField label="Lead Category *" t={t} error={errorFor('status')} fieldRef={setFieldRef('status')}>
+              <select value={form.status ?? ''} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
+                {!form.status && <option value="">Select lead category</option>}
                 {/* On Edit: the lead's own stage, then only the stages it may move to
                     (an Admin may pick any — the only one who can move a lead back). */}
                 {isEdit && lead && !ADD_LEAD_CATEGORIES.some((c) => c.value === lead.status) && (
@@ -485,8 +490,9 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
                   .map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
             </FormField>
-            <FormField label="Source" t={t}>
-              <select value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
+            <FormField label="Source *" t={t} error={errorFor('source')} fieldRef={setFieldRef('source')}>
+              <select value={form.source ?? ''} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
+                {!form.source && <option value="">Select source</option>}
                 {LEAD_SOURCE_OPTIONS.map((x) => {
                   // A stored "Channel Partner" stays as written unless another source is picked.
                   const v = form.source && sourceKey(form.source) === x.value ? form.source : x.value;

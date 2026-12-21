@@ -10,6 +10,7 @@
 import DateInput from '../common/DateInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { MdExpandMore } from 'react-icons/md';
+import { CategoryIcon } from './leadListBits';
 import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
 import type { AppTheme } from '../../styles/theme';
@@ -176,7 +177,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
               style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%', padding: '10px 12px', border: 0,
                 borderTop: i === 0 ? 0 : '1px solid #d5dde6',
                 background: st === current ? '#dbeafe' : 'transparent', color: st === current ? '#1e3a8a' : '#111827', fontSize: 13, fontWeight: st === current ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
-              <span>{CATEGORY_LABELS[st]}</span>
+              <span className="flex items-center gap-2"><CategoryIcon stage={st} /> {CATEGORY_LABELS[st]}</span>
               {st === current && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#1e40af' }}>+ follow-up</span>}
             </button>
           ))}
