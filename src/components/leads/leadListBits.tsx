@@ -164,13 +164,13 @@ export const LeadAgeBadge: React.FC<{ createdAt: string | null | undefined }> = 
   // age (in place of a Created On column).
   const day = createdAt ? new Date(createdAt) : null;
   const dayLabel = day && !Number.isNaN(day.getTime())
-    ? day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(day.getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) })
+    ? day.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
     : '';
   return (
     <span title={`Lead came in ${d === 0 ? 'today' : `${d} day${d === 1 ? '' : 's'} ago`}${dayLabel ? ` (${dayLabel})` : ''}`}
       style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
       <span style={{ display: 'inline-flex', alignItems: 'center', height: 18, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap', background: bg, color: fg }}>
-        {d === 0 ? 'Today' : `${d} day${d === 1 ? '' : 's'}`}
+        {`${d} day${d === 1 ? '' : 's'}`}
       </span>
       {dayLabel && <span style={{ fontSize: 10, color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>{dayLabel}</span>}
     </span>
@@ -286,14 +286,14 @@ const OUTCOME_LABEL: Record<string, string> = {
   interested: 'Interested', not_interested: 'Not interested', call_later: 'Call later', wrong_number: 'Wrong number', existing_customer: 'Existing customer',
 };
 const pad = (n: number) => String(n).padStart(2, '0');
-const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-/** "Today, 3:00 PM" / "Tomorrow, 11:00 AM" / "22 Dec, 3:00 PM". */
+/**
+ * 22 Dec (client) — always the date with the year ("22 Dec 2026, 3:00 PM"),
+ * never "Today" / "Yesterday" / "Tomorrow": no confusion about which day.
+ */
 export const whenLabel = (iso: string): string => {
-  const d = new Date(iso); const now = new Date(); const tm = new Date(now); tm.setDate(now.getDate() + 1); const ys = new Date(now); ys.setDate(now.getDate() - 1);
+  const d = new Date(iso);
   const h = d.getHours(); const time = `${((h + 11) % 12) + 1}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
-  const day = sameDay(d, now) ? 'Today' : sameDay(d, tm) ? 'Tomorrow' : sameDay(d, ys) ? 'Yesterday'
-    : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
-  return `${day}, ${time}`;
+  return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`;
 };
 const talk = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 

@@ -58,13 +58,11 @@ function notifyCall(ev: LiveEvent): void {
 // ── Small helpers ────────────────────────────────────────────────────────
 
 const talk = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
-const ago = (iso: string | null | undefined) => {
-  if (!iso) return '';
-  const d = Math.round((Date.now() - new Date(iso).getTime()) / 86400000);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
-};
+// 22 Dec (client) — dates with the year, never "today" / "yesterday".
+const ago = (iso: string | null | undefined) =>
+  (iso ? `on ${new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : '');
 const when = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+  iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
 const lakh = (rupees: number | null | undefined) => (rupees == null ? null : `₹${(rupees / 100000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} L`);
 
 const OUTCOMES: { v: CallOutcome; label: string }[] = [
@@ -250,11 +248,12 @@ const AfterCallForm: React.FC<{
     return () => { live = false; };
   }, [ev.lead_id]);
 
-  const needsAt = stage === 'follow_up' || stage === 'site_visit';
+  // 22 Dec (client) — no lead moves on without a date: Visited too.
+  const needsAt = stage === 'follow_up' || stage === 'site_visit' || stage === 'visited';
   const closes = CLOSING.includes(stage);
   const pickStage = (v: LeadStage) => {
     setStage(v); setError('');
-    if ((v === 'follow_up' || v === 'site_visit') && !date) { setDate(ymdOf(new Date(Date.now() + 86400000))); setTime('11:00'); }
+    if ((v === 'follow_up' || v === 'site_visit' || v === 'visited') && !date) { setDate(ymdOf(new Date(Date.now() + 86400000))); setTime('11:00'); }
   };
 
   const fail = (e: unknown, fallback: string) => {

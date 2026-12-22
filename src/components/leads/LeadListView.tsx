@@ -36,6 +36,8 @@ import AppDownloadButton from './AppDownloadButton';
 import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
+import { useAccessProfile } from '../../hooks/useAccessProfile';
+import { DataScope, setDataScope } from '../../utils/dataScope';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const ACTION_COL_WIDTH = 140;
@@ -68,12 +70,13 @@ const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
 
 // V_32.0 (client review) — the tabs in 4 groups: All, Active (being worked
 // on), Booked and Inactive (closed: Not Booked, Not Interested).
-type GroupKey = 'all' | 'active' | 'booked' | 'inactive';
+// 22 Dec (client) — only All | Active | Inactive: a booked lead is done too,
+// so Booked sits inside Inactive (its own sub-tab shows how many booked).
+type GroupKey = 'all' | 'active' | 'inactive';
 const GROUPS: { key: GroupKey; label: string; hint: string; stages: LeadStage[] }[] = [
   { key: 'all', label: 'All', hint: 'Every lead', stages: ['new', 'follow_up', 'site_visit', 'visited', 'booked', 'not_booked', 'not_interested'] },
   { key: 'active', label: 'Active', hint: 'Being worked on: New, Follow-up, Site Visit, Visited', stages: ['new', 'follow_up', 'site_visit', 'visited'] },
-  { key: 'booked', label: 'Booked', hint: 'Booked leads', stages: ['booked'] },
-  { key: 'inactive', label: 'Inactive', hint: 'Closed: Not Booked, Not Interested', stages: ['not_booked', 'not_interested'] },
+  { key: 'inactive', label: 'Inactive', hint: 'Closed: Booked, Not Booked, Not Interested', stages: ['booked', 'not_booked', 'not_interested'] },
 ];
 const groupOf = (k: StageKey): GroupKey => (k === 'all' ? 'all' : GROUPS.slice(1).find((g) => g.stages.includes(k as LeadStage))?.key ?? 'all');
 type NewSub = 'missed' | 'incomplete';
@@ -151,6 +154,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const navigate = useNavigate();
   const { isDark, t, accent, cssVars, duplicateIcon } = useAppearanceTokens();
   const isAdmin = portal === 'admin';
+  // 22 Dec (client) — a Head's My Data / Team Data on Leads too (same switch as
+  // Payment Due / Received): requests carry X-Data-Scope; leaving the page
+  // puts it back to Team.
+  const { profile: access } = useAccessProfile();
+  const viewerIsHead = !isAdmin && Boolean(access && access.head_of.length > 0);
+  const [dataScope, setScopeState] = useState<DataScope>('team');
+  useEffect(() => () => setDataScope('team'), []);
 
   useEffect(() => { dispatch(setPageTitle('Leads')); }, [dispatch]);
 
@@ -194,7 +204,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // V_32.0 (client review) — follow-ups by date (open leads only).
   const [dueFilter, setDueFilter] = useState<DueKey | null>(() => {
     // Opened from the Leads Report ("View" on a follow-up tile).
-    try { const v = new URLSearchParams(window.location.search).get('due'); return v === 'overdue' || v === 'today' || v === 'upcoming' || v === 'none' ? v : null; } catch { return null; }
+    try { const v = new URLSearchParams(window.location.search).get('due'); return v === 'overdue' || v === 'today' || v === 'upcoming' ? v : null; } catch { return null; }
   });
 
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
@@ -208,7 +218,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [chatLead, setChatLead] = useState<Lead | null>(null);
   const [editLead, setEditLead] = useState<Lead | null>(null);
   const pickStage = (k: StageKey) => { setStage(k); setStatusFilter('all'); setGroup((g) => (k === 'all' ? g : groupOf(k))); if (k !== 'new') setNewSub(null); };
-  const pickGroup = (g: GroupKey) => { setGroup(g); setStage(g === 'booked' ? 'booked' : 'all'); setStatusFilter('all'); setNewSub(null); };
+  const pickGroup = (g: GroupKey) => { setGroup(g); setStage('all'); setStatusFilter('all'); setNewSub(null); };
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useListPageState('page', 1);
   const [limit, setLimit] = useListPageState('limit', 20);
@@ -242,10 +252,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     const [m, inc, od, td, up, nd] = await Promise.all([
       total({ missed: true, status: newStatuses, due: dueFilter ?? undefined }), total({ incomplete: true, status: newStatuses, due: dueFilter ?? undefined }),
       total({ ...sub, status: tabStatuses, due: 'overdue' }), total({ ...sub, status: tabStatuses, due: 'today' }),
-      total({ ...sub, status: tabStatuses, due: 'upcoming' }), total({ ...sub, status: tabStatuses, due: 'none' }),
+      total({ ...sub, status: tabStatuses, due: 'upcoming' }), Promise.resolve(0),
     ]);
     setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up, none: nd });
-  }, [baseFilters, tabStatuses, newSub, dueFilter]);
+  }, [baseFilters, tabStatuses, newSub, dueFilter, dataScope]);
   useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
   // V_32.0 — the after-call popup saved a lead: show it at once.
   useEffect(() => {
@@ -304,7 +314,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin, baseFilters]);
+  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin, baseFilters, dataScope]);
   fetchLeadsRef.current = fetchLeads;
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
@@ -486,10 +496,25 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       {/* V_32.0 (client review) — the page name is in the strip above; here the
           category tabs, then the tools row, then the filters right above the table. */}
       <div className="lv-tabs" role="group" aria-label="Lead groups">
+        {viewerIsHead && (
+          <div role="radiogroup" aria-label="Show data" className="flex items-center gap-2" style={{ marginRight: 8 }}>
+            {([['mine', 'My Data', '#2563eb'], ['team', 'Team Data', '#15803d']] as const).map(([key, label, color]) => {
+              const on = dataScope === key;
+              return (
+                <button key={key} type="button" role="radio" aria-checked={on}
+                  onClick={() => { if (!on) { setDataScope(key); setScopeState(key); setPage(1); } }}
+                  style={{ padding: '7px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', borderRadius: 10,
+                    background: on ? color : t.inputBg, color: on ? '#fff' : t.textPrimary, border: `1px solid ${on ? color : t.inputBorder}` }}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {GROUPS.map((g) => {
           const count = g.stages.reduce((n, k) => n + STAGE_STATUSES[k].reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
           return (
-            <StageTab key={g.key} status={g.key === 'booked' ? 'booked' : g.key === 'inactive' ? 'not_interested' : g.key === 'active' ? 'follow_up' : null}
+            <StageTab key={g.key} status={g.key === 'inactive' ? 'not_interested' : g.key === 'active' ? 'follow_up' : null}
               label={g.label} hint={g.hint} count={count} active={group === g.key && statusFilter === 'all'} onClick={() => pickGroup(g.key)} />
           );
         })}
@@ -540,8 +565,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           onClick={() => setDueFilter((v) => (v === 'today' ? null : 'today'))} />
         <QuickFilter t={t} active={dueFilter === 'upcoming'} color="#047857" icon={<MdToday size={16} />} label="Upcoming" count={dueCounts.upcoming}
           onClick={() => setDueFilter((v) => (v === 'upcoming' ? null : 'upcoming'))} />
-        <QuickFilter t={t} active={dueFilter === 'none'} color="#b45309" icon={<MdToday size={16} />} label="No date set" count={dueCounts.none}
-          onClick={() => setDueFilter((v) => (v === 'none' ? null : 'none'))} />
+        {/* 22 Dec (client) — no "No date set": a lead cannot move on without a date. */}
         {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
         <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
           style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>

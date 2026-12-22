@@ -137,7 +137,7 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
   const isForm = !isView;
   const isEdit = mode === 'edit';
   const statusChanged = isAdd || (!!lead && form.status !== lead.status);
-  const needsFollowUp = isForm && statusChanged && (form.status === 'follow_up' || form.status === 'site_visit_scheduled');
+  const needsFollowUp = isForm && statusChanged && (form.status === 'follow_up' || form.status === 'site_visit_scheduled' || form.status === 'visited');
   useEffect(() => {
     if (!isForm) return;
     fetchLeadProjects().then(setProjectOptions).catch(() => { /* the dropdown stays empty — harmless */ });

@@ -123,7 +123,8 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     }
   };
 
-  const needsAt = (st: LeadStage | null) => st === 'follow_up' || st === 'site_visit';
+  // 22 Dec (client) — no lead moves on without a date: Visited too.
+  const needsAt = (st: LeadStage | null) => st === 'follow_up' || st === 'site_visit' || st === 'visited';
   // V_32.0 (client review) — Booked, Not Booked and Not Interested close the
   // lead: no next follow-up is asked (and it leaves Today's work).
   const closes = (st: LeadStage | null) => st === 'booked' || st === 'not_booked' || st === 'not_interested';
