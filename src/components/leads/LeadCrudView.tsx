@@ -555,104 +555,29 @@ const LeadCrudView: React.FC<Props> = ({ mode, basePath }) => {
             )}
           </div>
         </div>
-        ) : (<>
+        ) : (
+        // V_32.0 (client review, 22 Dec) — View shows only what Add Lead asks
+        // for (the old long form with Pincode, Budget, CP… is not used any more).
         <div style={cardStyle}>
-          <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Basic Info</span></div>
-          <div style={gridStyle}>
-            <FormField label="Name *" t={t} error={errorFor('name')} fieldRef={setFieldRef('name')}>
-              <input required disabled={isView} value={form.name} onChange={(e) => set('name', e.target.value)} style={getFormInputStyle(t)} />
-            </FormField>
-            <FormField label="Mobile Number" t={t} error={errorFor('mobile_number')} fieldRef={setFieldRef('mobile_number')}>
-              <PhoneInput theme={t} disabled={isView} placeholder="Enter mobile number"
-                code={form.mobile_country_code ?? '+91'} onCodeChange={(v) => set('mobile_country_code', v)}
-                number={form.mobile_number ?? ''} onNumberChange={(v) => set('mobile_number', v)} />
-            </FormField>
-            <FormField label="WhatsApp Number" t={t} error={errorFor('whatsapp_number')} fieldRef={setFieldRef('whatsapp_number')}>
-              <PhoneInput theme={t} disabled={isView}
-                code={form.whatsapp_country_code ?? '+91'} onCodeChange={(v) => set('whatsapp_country_code', v)}
-                number={form.whatsapp_number ?? ''} onNumberChange={(v) => set('whatsapp_number', v)} />
-            </FormField>
-            <FormField label="Alternate Number" t={t} error={errorFor('alternate_number')} fieldRef={setFieldRef('alternate_number')}>
-              <PhoneInput theme={t} disabled={isView}
-                code={form.alternate_country_code ?? '+91'} onCodeChange={(v) => set('alternate_country_code', v)}
-                number={form.alternate_number ?? ''} onNumberChange={(v) => set('alternate_number', v)} />
-            </FormField>
-            <FormField label="Email" t={t} error={errorFor('email')} fieldRef={setFieldRef('email')}>
-              <input type="email" disabled={isView} value={form.email ?? ''} onChange={(e) => set('email', e.target.value)} style={getFormInputStyle(t)} />
-            </FormField>
-            <FormField label="Occupation" t={t}><input disabled={isView} value={form.occupation ?? ''} onChange={(e) => set('occupation', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Company Name" t={t}><input disabled={isView} value={form.company_name ?? ''} onChange={(e) => set('company_name', e.target.value)} style={getFormInputStyle(t)} /></FormField>
+          <div style={{ ...gridStyle, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            {([
+              ['Full Name', form.name || '—'],
+              ['Mobile Number', form.mobile_number ? `${form.mobile_country_code ?? '+91'} ${form.mobile_number}` : '—'],
+              ...(form.email ? [['Email', form.email]] : []),
+              ['Address', form.address || '—'],
+              ['Project Name', lead?.project_name || '—'],
+              ['Lead Category', LEAD_STATUS_LABELS[form.status as LeadStatus] ?? form.status ?? '—'],
+              ['Source', LEAD_SOURCE_OPTIONS.find((x) => x.value === sourceKey(form.source ?? ''))?.label ?? (form.source || '—')],
+              ['Next Follow-up', lead?.next_call_scheduled_at ? new Date(lead.next_call_scheduled_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'],
+            ] as [string, string][]).map(([k, v]) => (
+              <div key={k}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: t.textSecondary }}>{k}</div>
+                <div style={{ fontSize: 14, color: t.textPrimary, marginTop: 4, wordBreak: 'break-word' }}>{v}</div>
+              </div>
+            ))}
           </div>
         </div>
-
-        <div style={cardStyle}>
-          <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Address</span></div>
-          <div style={gridStyle}>
-            <FormField label="Address" t={t}><input disabled={isView} value={form.address ?? ''} onChange={(e) => set('address', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="City" t={t}><input disabled={isView} value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="State" t={t}><input disabled={isView} value={form.state ?? ''} onChange={(e) => set('state', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Pincode" t={t}><input disabled={isView} value={form.pincode ?? ''} onChange={(e) => set('pincode', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Current Residence" t={t}><input disabled={isView} value={form.current_residence ?? ''} onChange={(e) => set('current_residence', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-          </div>
-        </div>
-
-        <div style={cardStyle}>
-          <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Requirement & Pipeline</span></div>
-          <div style={gridStyle}>
-            <FormField label="Source" t={t}>
-              <select disabled={isView} value={form.source ?? 'other'} onChange={(e) => set('source', e.target.value)} style={getFormInputStyle(t)}>
-                {/* V_32.0 — same list as Add Lead; an older value (e.g. "Walk-in") still shows. */}
-                {LEAD_SOURCE_OPTIONS.map((x) => {
-                  // A stored "Channel Partner" stays as written unless another source is picked.
-                  const v = form.source && sourceKey(form.source) === x.value ? form.source : x.value;
-                  return <option key={x.value} value={v}>{x.label}</option>;
-                })}
-                {!!form.source && !LEAD_SOURCE_OPTIONS.some((x) => x.value === sourceKey(form.source)) && <option value={form.source}>{form.source}</option>}
-              </select>
-            </FormField>
-            <FormField label="Temperature" t={t}>
-              <select disabled={isView} value={form.category ?? 'cold'} onChange={(e) => set('category', e.target.value)} style={getFormInputStyle(t)}>
-                {['hot', 'warm', 'cold'].map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Pipeline Status" t={t}>
-              <select disabled={isView || isAdd} value={form.status ?? 'new'} onChange={(e) => set('status', e.target.value as LeadStatus)} style={getFormInputStyle(t)}>
-                {/* V_31.0 — a stage only moves forward; an admin may also correct it backwards. */}
-                {LEAD_STATUSES.filter((s) => isAdminUser || s === lead?.status || canMoveLead(lead?.status, s)).map((s) => (
-                  <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}{lead && !canMoveLead(lead.status, s) ? ' (move back)' : ''}</option>
-                ))}
-              </select>
-            </FormField>
-            <FormField label="Sub-category" t={t}><input disabled={isView} value={form.sub_category ?? ''} onChange={(e) => set('sub_category', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Budget (₹)" t={t}><input type="text" inputMode="decimal" disabled={isView} value={formatAmountDisplay(form.budget)} onChange={(e) => set('budget', parseAmountInput(e.target.value))} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Deal Amount (₹)" t={t}><input type="text" inputMode="decimal" disabled={isView} value={formatAmountDisplay(form.deal_amount)} onChange={(e) => set('deal_amount', parseAmountInput(e.target.value))} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Looking For" t={t}><input disabled={isView} value={form.looking_for ?? ''} onChange={(e) => set('looking_for', e.target.value)} style={getFormInputStyle(t)} placeholder="e.g. 2BHK" /></FormField>
-            <FormField label="Carpet Size" t={t}><input disabled={isView} value={form.carpet_size ?? ''} onChange={(e) => set('carpet_size', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="How Will Fund" t={t}><input disabled={isView} value={form.how_will_fund ?? ''} onChange={(e) => set('how_will_fund', e.target.value)} style={getFormInputStyle(t)} placeholder="e.g. Home Loan" /></FormField>
-            <FormField label="Purpose of Buying" t={t}><input disabled={isView} value={form.purpose_buying ?? ''} onChange={(e) => set('purpose_buying', e.target.value)} style={getFormInputStyle(t)} placeholder="Self-use / Investment" /></FormField>
-            <FormField label="How Did You Know" t={t}><input disabled={isView} value={form.how_did_you_know ?? ''} onChange={(e) => set('how_did_you_know', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Preferred Call Time" t={t}><input disabled={isView} value={form.preferred_call_time ?? ''} onChange={(e) => set('preferred_call_time', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="Next Call / Site Visit Date" t={t}><DateInput t={t} disabled={isView} value={toDateOnly(form.next_call_scheduled_at)} onChange={(v) => set('next_call_scheduled_at', v)} style={getFormInputStyle(t)} /></FormField>
-          </div>
-        </div>
-
-        <div style={cardStyle}>
-          <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Channel Partner (if any)</span></div>
-          <div style={gridStyle}>
-            <FormField label="CP Firm Name" t={t}><input disabled={isView} value={form.cp_firm_name ?? ''} onChange={(e) => set('cp_firm_name', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="CP Name" t={t}><input disabled={isView} value={form.cp_name ?? ''} onChange={(e) => set('cp_name', e.target.value)} style={getFormInputStyle(t)} /></FormField>
-            <FormField label="CP Validity" t={t}><DateInput t={t} disabled={isView} value={toDateOnly(form.cp_validity)} onChange={(v) => set('cp_validity', v)} style={getFormInputStyle(t)} /></FormField>
-          </div>
-        </div>
-
-        <div style={cardStyle}>
-          <div style={headerStyle}><span style={{ fontWeight: 700, fontSize: 13.5, color: t.textPrimary }}>Remark</span></div>
-          <div style={{ padding: 16 }}>
-            <textarea disabled={isView} value={form.remark ?? ''} onChange={(e) => set('remark', e.target.value)} rows={3} style={{ ...getFormInputStyle(t), resize: 'vertical' as const }} />
-          </div>
-        </div>
-
-        </>)}
+        )}
 
         {!isView && (
           <div className="flex items-center justify-center gap-2" style={{ marginBottom: 24 }}>

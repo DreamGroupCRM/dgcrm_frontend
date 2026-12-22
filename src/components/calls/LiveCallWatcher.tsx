@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MdCall, MdClose, MdOpenInNew, MdPhoneCallback, MdHistory, MdLock } from 'react-icons/md';
+import { MdCall, MdClose, MdPhoneCallback, MdHistory, MdLock } from 'react-icons/md';
 import { useAppSelector } from '../../hooks';
 import { getTheme, AppTheme } from '../../styles/theme';
 import './LiveCallWatcher.css';
@@ -180,7 +180,9 @@ const CallerSummary: React.FC<{ t: AppTheme; ev: LiveEvent; compact?: boolean }>
 
 // ── Ringing card ─────────────────────────────────────────────────────────
 
-const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onOpen: () => void; onClose: () => void }> = ({ t, ev, onOpen, onClose }) => (
+// 22 Dec (client) — no "Open lead" here: the full lead page is not wanted
+// during a call; the after-call form opens by itself when the call ends.
+const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onClose: () => void }> = ({ t, ev, onClose }) => (
   <div role="status" aria-live="polite" className="live-call-card"
     style={{
       position: 'fixed', right: 18, bottom: 18, zIndex: 1200, width: 'min(380px, calc(100vw - 32px))',
@@ -195,12 +197,6 @@ const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onOpen: () => void; on
     </div>
     <div style={{ padding: '12px 14px 14px' }}>
       <CallerSummary t={t} ev={ev} compact />
-      {(ev.lead_id || ev.customer_id) && (
-        <button type="button" onClick={onOpen} className="flex items-center gap-1.5"
-          style={{ marginTop: 12, padding: '7px 12px', borderRadius: 10, border: '1px solid var(--brand-ink, #0f766e)', background: 'transparent', color: 'var(--brand-ink, #0f766e)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
-          <MdOpenInNew size={15} /> Open {ev.customer_id ? 'customer' : 'lead'}
-        </button>
-      )}
     </div>
   </div>
 );
@@ -219,10 +215,13 @@ const FORM_STAGES: { v: LeadStage; label: string }[] = [
 ];
 const CLOSING: LeadStage[] = ['booked', 'not_booked', 'not_interested'];
 
+// 22 Dec (client) — the form no longer blocks the page: it sits in the
+// corner (no dark backdrop), can be made small, and stays on the call it was
+// opened for while it is being filled.
 const AfterCallForm: React.FC<{
-  t: AppTheme; ev: LiveEvent; projects: { id: number; name: string }[]; pending: number;
-  onDone: () => void; onLater: () => void; onOpen: () => void;
-}> = ({ t, ev, projects, pending, onDone, onLater, onOpen }) => {
+  t: AppTheme; ev: LiveEvent; projects: { id: number | null; name: string }[]; newer: boolean;
+  onDone: () => void; onLater: () => void; onOpen: () => void; onTouched: () => void;
+}> = ({ t, ev, projects, newer, onDone, onLater, onOpen, onTouched }) => {
   const c = ev.card;
   const isLead = c.kind === 'lead' && !!ev.lead_id;
   const call = ev.call;
@@ -231,7 +230,9 @@ const AfterCallForm: React.FC<{
   const unknownName = !c.name || /^Unknown caller/i.test(c.name);
   const [name, setName] = useState(unknownName ? '' : c.name ?? '');
   const [address, setAddress] = useState('');
-  const [projectId, setProjectId] = useState<number | ''>(c.project_id ?? '');
+  // A Projects row by id, or a Building's project by name ("name:…").
+  const [projectId, setProjectId] = useState<string>(c.project_id ? String(c.project_id) : '');
+  const [small, setSmall] = useState(false);
   const [stage, setStage] = useState<LeadStage>(choices.some((x) => x.v === current) ? current : choices[0]?.v ?? 'follow_up');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -282,7 +283,8 @@ const AfterCallForm: React.FC<{
     const lead: NonNullable<LiveCallDetails['lead']> = {};
     if (name.trim() && name.trim() !== (c.name ?? '')) lead.name = name.trim();
     if (address.trim()) lead.address = address.trim();
-    if (projectId !== '' && projectId !== (c.project_id ?? '')) lead.project_id = Number(projectId);
+    if (projectId.startsWith('name:')) lead.project_name = projectId.slice(5);
+    else if (projectId !== '' && projectId !== String(c.project_id ?? '')) lead.project_id = Number(projectId);
     setSaving(true);
     try {
       await saveLiveCallDetails(ev.id, {
@@ -317,7 +319,11 @@ const AfterCallForm: React.FC<{
   const whatsapp = async () => {
     try {
       const w = await fetchLiveCallWhatsapp(ev.id);
-      window.open(`https://wa.me/${w.phone}?text=${encodeURIComponent(w.text)}`, '_blank', 'noopener');
+      // 22 Dec (client) — on a computer, straight into the WhatsApp app (no
+      // "Share on WhatsApp" browser tab); on a phone, wa.me opens the app.
+      const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (mobile) window.open(`https://wa.me/${w.phone}?text=${encodeURIComponent(w.text)}`, '_blank', 'noopener');
+      else window.location.href = `whatsapp://send?phone=${w.phone}&text=${encodeURIComponent(w.text)}`;
     } catch (e) {
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not open WhatsApp for this lead.');
     }
@@ -325,26 +331,41 @@ const AfterCallForm: React.FC<{
 
   const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 10, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText, fontSize: 13, boxSizing: 'border-box' };
   const btn = (bg: string, fg: string, border = 'none'): React.CSSProperties => ({ padding: '8px 13px', borderRadius: 10, border, background: bg, color: fg, fontWeight: 700, fontSize: 12.5, cursor: saving ? 'wait' : 'pointer', whiteSpace: 'nowrap' });
-  const already = isLead && call && call.lead_created === false;
+  const already = isLead && call && call.lead_created === false && !ev.assigned_to_me;
+  const title = (c.kind === 'lead' || c.kind === 'customer') && c.name && !unknownName ? c.name : call?.phone_number || 'Caller';
+
+  if (small) {
+    return createPortal(
+      <div role="status" className="flex items-center gap-2" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 1300, background: t.surfaceBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, borderRadius: 14, boxShadow: '0 12px 32px rgba(15,23,42,0.22)', padding: '9px 12px', fontFamily: t.fontFamily, maxWidth: 'calc(100vw - 36px)' }}>
+        <MdCall size={16} style={{ color: 'var(--brand-ink, #0f766e)', flexShrink: 0 }} />
+        <span style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Fill call: {title}</span>
+        <button type="button" onClick={() => setSmall(false)} style={btn('var(--brand-gradient, #0f766e)', '#fff')}>Open</button>
+      </div>,
+      document.body,
+    );
+  }
 
   return createPortal(
-    <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 16 }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="after-call-title"
-        style={{ width: 'min(720px, 100%)', maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', background: t.surfaceBg, color: t.textPrimary, borderRadius: 18, overflow: 'hidden', boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
-        <div className="flex items-start justify-between gap-3" style={{ padding: '14px 18px', borderBottom: `1px solid ${t.surfaceBorder}` }}>
+    <div onInput={onTouched} onClick={onTouched} className="live-call-form" style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 1300, width: 'min(560px, calc(100vw - 36px))' }}>
+      <div role="dialog" aria-modal="false" aria-labelledby="after-call-title"
+        style={{ maxHeight: 'calc(100vh - 110px)', display: 'flex', flexDirection: 'column', background: t.surfaceBg, color: t.textPrimary, borderRadius: 18, overflow: 'hidden', border: `1px solid ${t.surfaceBorder}`, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
+        <div className="flex items-start justify-between gap-3" style={{ padding: '12px 16px', borderBottom: `1px solid ${t.surfaceBorder}` }}>
           <div>
-            <div id="after-call-title" style={{ fontSize: 17, fontWeight: 800 }}>How was the call?</div>
+            <div id="after-call-title" style={{ fontSize: 16, fontWeight: 800 }}>How was the call?</div>
             {call && (
               <div style={{ fontSize: 12.5, color: t.textSecondary, marginTop: 2 }}>
                 {call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} · talked {talk(call.duration_sec)} · {when(call.started_at)}
-                {pending > 1 && <> · <b style={{ color: '#b45309' }}>{pending - 1} more call{pending > 2 ? 's' : ''} to fill</b></>}
+                {newer && <> · <b style={{ color: '#b45309' }}>a newer call is waiting</b></>}
               </div>
             )}
           </div>
-          <button type="button" onClick={onLater} aria-label="Close" title="Close — same as Later: the lead stays in New → Incomplete" style={{ background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer', display: 'flex' }}><MdClose size={20} /></button>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => setSmall(true)} aria-label="Make small" title="Make small — keep working, fill it later" style={{ background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer', display: 'flex', fontSize: 18, fontWeight: 800, lineHeight: 1, padding: '0 4px' }}>–</button>
+            <button type="button" onClick={onLater} aria-label="Close" title="Close — same as Later: the lead stays in New → Incomplete" style={{ background: 'transparent', border: 'none', color: t.textSecondary, cursor: 'pointer', display: 'flex' }}><MdClose size={20} /></button>
+          </div>
         </div>
 
-        <div style={{ padding: '6px 18px 16px', overflowY: 'auto' }}>
+        <div style={{ padding: '4px 16px 14px', overflowY: 'auto' }}>
           {already && (
             <div style={{ marginTop: 10, padding: '8px 11px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: 12.5, fontWeight: 600 }}>
               Already in the system · {leadCode(ev.lead_id!)}{c.assigned_to?.length ? ` · assigned to ${c.assigned_to.join(', ')}` : ' · not assigned yet'}
@@ -376,9 +397,10 @@ const AfterCallForm: React.FC<{
                 </label>
                 <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
                   Project
-                  <select value={projectId} onChange={(e) => setProjectId(e.target.value ? Number(e.target.value) : '')} style={inputStyle}>
+                  <select value={projectId} onChange={(e) => setProjectId(e.target.value)} style={inputStyle}>
                     <option value="">Select project</option>
-                    {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    {projects.map((p) => <option key={p.id ?? `n-${p.name}`} value={p.id != null ? String(p.id) : `name:${p.name}`}>{p.name}</option>)}
+                    {!!c.project_id && !projects.some((p) => p.id === c.project_id) && <option value={String(c.project_id)}>{c.project || `Project #${c.project_id}`}</option>}
                   </select>
                 </label>
               </div>
@@ -416,7 +438,6 @@ const AfterCallForm: React.FC<{
           <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 500))} rows={3}
             placeholder="What did the customer say?" style={{ ...inputStyle, resize: 'vertical' }} />
           <div style={{ fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/500</div>
-          {error && <div role="alert" style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 600, marginTop: 4 }}>{error}</div>}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap" style={{ padding: '12px 18px', borderTop: `1px solid ${t.surfaceBorder}`, background: t.insetBg }}>
@@ -432,6 +453,7 @@ const AfterCallForm: React.FC<{
               {isLead && <button type="button" disabled={saving} onClick={() => void whatsapp()} style={btn('#16a34a', '#fff')}>WhatsApp details</button>}
               {isLead && current === 'new' && <button type="button" disabled={saving} onClick={() => void quick('wrong_number')} style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Wrong number</button>}
               {isLead && (current === 'new' || current === 'follow_up') && <button type="button" disabled={saving} onClick={() => void quick('existing_customer')} style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Existing customer</button>}
+              {error && <span role="alert" style={{ flexBasis: '100%', order: -1, fontSize: 12.5, color: '#dc2626', fontWeight: 700 }}>{error}</span>}
               <div className="flex gap-2" style={{ marginLeft: 'auto' }}>
                 <button type="button" onClick={onLater} disabled={saving} title="The lead stays in New → Incomplete" style={btn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Later</button>
                 <button type="button" onClick={() => void save()} disabled={saving} style={{ ...btn('var(--brand-gradient, #0f766e)', '#fff'), padding: '8px 20px' }}>{saving ? 'Saving…' : 'Save'}</button>
@@ -518,10 +540,18 @@ const LiveCallWatcher: React.FC = () => {
     return (state?.events ?? []).filter((e) => (hidden.get(e.id) ?? 0) <= now);
   }, [state, hidden]);
   const ringing = events.find((e) => e.kind === 'ringing');
-  const forms = events.filter((e) => e.kind === 'after_call').reverse(); // oldest call first
-  const form = forms[0];
+  // 22 Dec (client) — the server sends only the latest call's form; earlier
+  // unfilled calls stay in Leads → New → Incomplete. A form being filled is
+  // kept (with what was typed) even when a newer call comes in meanwhile.
+  const latest = events.find((e) => e.kind === 'after_call');
+  const [locked, setLocked] = useState<LiveEvent | null>(null);
+  const lockedOpen = locked && (hidden.get(locked.id) ?? 0) <= Date.now() ? locked : null;
+  const form = lockedOpen ?? latest;
 
-  const hide = (id: number, ms = Infinity) => setHidden((h) => new Map(h).set(id, Date.now() + ms));
+  const hide = (id: number, ms = Infinity) => {
+    setHidden((h) => new Map(h).set(id, Date.now() + ms));
+    setLocked((l) => (l?.id === id ? null : l));
+  };
   // V_32.0 — a saved form changed a lead: an open Leads list reloads.
   const saved = (id: number) => { hide(id); window.dispatchEvent(new Event('dgcrm:leads-changed')); };
   const close = (id: number) => { hide(id); void closeLiveCall(id).catch(() => {}); };
@@ -529,17 +559,17 @@ const LiveCallWatcher: React.FC = () => {
   const pathOf = (ev: LiveEvent) => (ev.customer_id
     ? `${admin ? '/admin/crm' : '/employee'}/customer-details/view/${ev.customer_id}`
     : ev.lead_id ? `${admin ? '/admin/crm/leads' : '/employee/leads'}/view/${ev.lead_id}` : null);
-  const open = (ev: LiveEvent) => { const p = pathOf(ev); if (p) navigate(p); };
   // From the form: a new tab, so the half-filled form stays.
   const openNewTab = (ev: LiveEvent) => { const p = pathOf(ev); if (p) window.open(p, '_blank', 'noopener'); };
 
   if (!state?.enabled || !isActiveTab) return null;
   return (
     <>
-      {ringing && !form && <RingingCard t={t} ev={ringing} onOpen={() => open(ringing)} onClose={() => close(ringing.id)} />}
+      {ringing && !form && <RingingCard t={t} ev={ringing} onClose={() => close(ringing.id)} />}
       {form && (
-        <AfterCallForm key={form.id} t={t} ev={form} projects={state.projects} pending={forms.length}
-          onDone={() => saved(form.id)} onLater={() => close(form.id)} onOpen={() => openNewTab(form)} />
+        <AfterCallForm key={form.id} t={t} ev={form} projects={state.projects} newer={!!latest && latest.id !== form.id}
+          onDone={() => saved(form.id)} onLater={() => close(form.id)} onOpen={() => openNewTab(form)}
+          onTouched={() => { if (locked?.id !== form.id) setLocked(form); }} />
       )}
     </>
   );

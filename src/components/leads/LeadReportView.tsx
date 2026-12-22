@@ -5,7 +5,7 @@
 // same number of days before), lead status donut, team performance,
 // follow-up control center, call analytics, top lead sources, recent
 // activity, overdue / due-today follow-ups, closed leads by reason and quick
-// filters (period, department). Data: GET /leads/report (scope as the Leads
+// filters (period, team = a Sales Head and their people). Data: GET /leads/report (scope as the Leads
 // page: Admin everyone, a Head their team, others themselves).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -36,7 +36,10 @@ interface LeadReport {
   recent_activity: { at: string; employee: string | null; lead_id: number; lead: string | null; stage: string | null; text: string }[];
   pending: { lead_id: number; name: string; mobile: string | null; last_call: string | null; next_follow_up: string | null; assigned_to: string | null; status: 'overdue' | 'today' }[];
   closure: { total: number; by: { label: string; count: number }[] };
-  departments: { id: number; name: string }[];
+  /** V_32.0 (22 Dec) — Teams are Sales Heads with the people reporting to them; only the Leads team is listed. */
+  teams: { id: number; name: string; members: number; total_leads: number; follow_ups: number; visits: number; bookings: number; closure_pct: number }[];
+  team_options: { id: number; name: string }[];
+  employee_options: { id: number; name: string; team_id: number | null }[];
 }
 
 const STAGES: { key: string; label: string; color: string }[] = [
@@ -63,7 +66,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const today = serverTodayYmd();
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(today);
-  const [dept, setDept] = useState('');
+  const [team, setTeam] = useState('');
   const [emp, setEmp] = useState('');
   const [data, setData] = useState<LeadReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,14 +75,14 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined, department_id: dept || undefined, employee_id: emp || undefined } });
+      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined, team_id: team || undefined, employee_id: emp || undefined } });
       setData(res.data?.data ?? null);
     } catch (e: unknown) {
       setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not load the report.');
     } finally {
       setLoading(false);
     }
-  }, [from, to, dept, emp]);
+  }, [from, to, team, emp]);
   useEffect(() => { void load(); }, [load]);
 
   // Quick periods.
@@ -175,13 +178,13 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
           <div style={{ fontSize: 12.5, color: t.textSecondary }}>Complete sales overview{d ? ` · compared with ${dayLabel(d.previous.from)} – ${dayLabel(d.previous.to)}` : ''}</div>
         </div>
         <DateRangeFilter t={t} from={from} to={to} today={today} style={{ width: 230 }} onChange={(f, tt) => { setFrom(f); setTo(tt); }} />
-        <select value={dept} onChange={(e) => { setDept(e.target.value); setEmp(''); }} style={select} aria-label="Team">
+        <select value={team} onChange={(e) => { setTeam(e.target.value); setEmp(''); }} style={select} aria-label="Team">
           <option value="">All Teams</option>
-          {d?.departments.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          {d?.team_options.map((x) => <option key={x.id} value={x.id}>{x.name}'s team</option>)}
         </select>
         <select value={emp} onChange={(e) => setEmp(e.target.value)} style={select} aria-label="Employee">
           <option value="">All Employees</option>
-          {d?.employees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          {d?.employee_options.filter((x) => !team || x.team_id === Number(team)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
         <button type="button" onClick={exportCsv} disabled={!d} className="master-btn-primary"><MdDownload size={17} /> Export Report</button>
         <button type="button" onClick={() => void load()} className="master-btn-icon" title="Refresh" aria-label="Refresh"
@@ -238,6 +241,24 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
 
             <section style={card}>
               {title(<MdGroups size={20} />, 'Team Performance')}
+              {d.teams.length > 0 && (
+                <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead><tr>
+                      <th style={th}>Team (Head)</th><th style={th}>Total Leads</th><th style={th}>Follow-ups</th><th style={th}>Visits</th><th style={th}>Bookings</th><th style={th}>Closure %</th>
+                    </tr></thead>
+                    <tbody>
+                      {d.teams.map((x) => (
+                        <tr key={x.id} onClick={() => { setTeam(String(x.id)); setEmp(''); }} style={{ cursor: 'pointer' }} title="Show this team">
+                          <td style={{ ...td, fontWeight: 700 }}>{x.name} <span style={{ fontWeight: 500, color: t.textSecondary }}>· {x.members}</span></td>
+                          <td style={td}>{x.total_leads}</td><td style={td}>{x.follow_ups}</td><td style={td}>{x.visits}</td><td style={td}>{x.bookings}</td>
+                          <td style={td}>{pill('#dcfce7', '#15803d', `${x.closure_pct}%`)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>
@@ -396,10 +417,10 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     </button>
                   );
                 })}
-                {[{ id: '', name: 'All Teams' }, ...d.departments].map((x) => {
-                  const on = dept === String(x.id);
+                {[{ id: '', name: 'All Teams' }, ...d.team_options.map((x) => ({ id: x.id, name: `${x.name}'s team` }))].map((x) => {
+                  const on = team === String(x.id);
                   return (
-                    <button key={`d-${x.id}`} type="button" onClick={() => { setDept(String(x.id)); setEmp(''); }} aria-pressed={on}
+                    <button key={`d-${x.id}`} type="button" onClick={() => { setTeam(String(x.id)); setEmp(''); }} aria-pressed={on}
                       style={{ padding: '9px 10px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: `1px solid ${on ? accent : t.inputBorder}`, background: on ? accent : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
                       {x.name}
                     </button>

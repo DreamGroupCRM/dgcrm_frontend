@@ -50,6 +50,8 @@ export interface LiveEvent {
   /** full = notes and comments may be shown; basic = name and progress only. */
   access: 'full' | 'basic' | 'none';
   history: LiveHistory | null;
+  /** 22 Dec — the lead is assigned to this employee (no "Already in the system" note then). */
+  assigned_to_me?: boolean;
   call: {
     id: number; direction: string; duration_sec: number; started_at: string; outcome: CallOutcome | null; contact_name: string | null;
     /** V_32.0 — true when this call made the lead (else it was already in the CRM). */
@@ -62,10 +64,11 @@ export interface LiveEvent {
 export interface LiveState {
   enabled: boolean;
   /** V_31.0 — why popups are off: the call tables are not set up, or this login has no employee record. */
-  reason?: 'not_ready' | 'no_employee';
+  reason?: 'not_ready' | 'no_employee' | 'no_leads';
   poll_ms: number;
   events: LiveEvent[];
-  projects: { id: number; name: string }[];
+  /** 22 Dec — the Add Lead project list: Projects (id) plus Buildings' project names (id null). */
+  projects: { id: number | null; name: string }[];
 }
 
 export interface LiveCallDetails {
@@ -81,6 +84,8 @@ export interface LiveCallDetails {
     name?: string; project_id?: number | null; budget?: number | null; category?: 'hot' | 'warm' | 'cold';
     looking_for?: string | null; purpose_buying?: string | null; how_will_fund?: string | null;
     address?: string | null;
+    /** 22 Dec — a Building's project by name (the server makes its Projects row). */
+    project_name?: string;
   };
 }
 

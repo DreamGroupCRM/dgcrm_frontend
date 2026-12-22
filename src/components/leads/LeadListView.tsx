@@ -222,16 +222,30 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [missedCount, setMissedCount] = useState(0);
   const [incompleteCount, setIncompleteCount] = useState(0);
   const [dueCounts, setDueCounts] = useState<Record<DueKey, number>>({ overdue: 0, today: 0, upcoming: 0, none: 0 });
+  // V_32.0 (22 Dec) — each button's number is exactly what clicking it shows:
+  // the same filters as the list (employee, search, source, dates, the tab).
+  const baseFilters = useCallback(() => ({
+    employee_id: employeeFilter || undefined,
+    search: debouncedSearch.trim() || undefined,
+    source: sourceFilter || undefined,
+    created_from: createdFrom || undefined,
+    created_to: createdTo || undefined,
+  }), [employeeFilter, debouncedSearch, sourceFilter, createdFrom, createdTo]);
+  const tabStatuses = statusFilter !== 'all' && statusFilter !== 'duplicate' && statusFilter !== 'no_recent_call' ? statusFilter
+    : stage !== 'all' ? STAGES.find((s) => s.key === stage)!.statuses.join(',')
+      : group !== 'all' ? GROUPS.find((g) => g.key === group)!.stages.flatMap((k) => STAGE_STATUSES[k]).join(',') : undefined;
   const loadQuickCounts = useCallback(async () => {
-    const emp = employeeFilter || undefined;
+    const base = baseFilters();
     const newStatuses = STAGE_STATUSES.new.join(',');
-    const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...f, employee_id: emp }).then((r) => r?.total ?? 0).catch(() => 0);
+    const sub = newSub === 'missed' ? { missed: true } : newSub === 'incomplete' ? { incomplete: true } : {};
+    const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...base, ...f }).then((r) => r?.total ?? 0).catch(() => 0);
     const [m, inc, od, td, up, nd] = await Promise.all([
-      total({ missed: true, status: newStatuses }), total({ incomplete: true }),
-      total({ due: 'overdue' }), total({ due: 'today' }), total({ due: 'upcoming' }), total({ due: 'none' }),
+      total({ missed: true, status: newStatuses, due: dueFilter ?? undefined }), total({ incomplete: true, status: newStatuses, due: dueFilter ?? undefined }),
+      total({ ...sub, status: tabStatuses, due: 'overdue' }), total({ ...sub, status: tabStatuses, due: 'today' }),
+      total({ ...sub, status: tabStatuses, due: 'upcoming' }), total({ ...sub, status: tabStatuses, due: 'none' }),
     ]);
     setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up, none: nd });
-  }, [employeeFilter]);
+  }, [baseFilters, tabStatuses, newSub, dueFilter]);
   useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
   // V_32.0 — the after-call popup saved a lead: show it at once.
   useEffect(() => {
@@ -267,7 +281,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           sort: sortKey,
           sort_dir: sortDir,
         }),
-        fetchLeadStatusCounts(),
+        // V_32.0 (22 Dec) — tab counts under the same filters as the rows.
+        fetchLeadStatusCounts({
+          ...baseFilters(),
+          missed: missedOnly || undefined,
+          incomplete: newSub === 'incomplete' || undefined,
+          due: dueFilter ?? undefined,
+        }),
       ]);
       if (listRes.success) {
         setAllLeads(listRes.rows ?? []);
@@ -284,7 +304,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin]);
+  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin, baseFilters]);
   fetchLeadsRef.current = fetchLeads;
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);

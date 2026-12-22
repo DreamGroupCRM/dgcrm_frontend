@@ -84,8 +84,10 @@ export const fetchTodayWork = async (employee_id?: string): Promise<TodayWork> =
 
 // ── Pipeline tab counts for the status-chip filter bar ──────────────────
 /** GET /api/leads/status-counts */
-export const fetchLeadStatusCounts = async (): Promise<LeadStatusCountsResponse> => {
-  const res = await axiosInstance.get('/leads/status-counts');
+/** V_32.0 (22 Dec) — with the list's filters, the counts are the rows the list would show. */
+export const fetchLeadStatusCounts = async (filters: Record<string, string | boolean | undefined> = {}): Promise<LeadStatusCountsResponse> => {
+  const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined && v !== '' && v !== false));
+  const res = await axiosInstance.get('/leads/status-counts', { params });
   return res.data as LeadStatusCountsResponse;
 };
 
