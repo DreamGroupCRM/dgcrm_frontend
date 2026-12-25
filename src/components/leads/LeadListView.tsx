@@ -291,11 +291,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           sort: sortKey,
           sort_dir: sortDir,
         }),
-        // V_32.0 (22 Dec) — tab counts under the same filters as the rows.
+        // V_32.0 — tab counts follow search / employee / source / date / due,
+        // but NOT the Missed / Incomplete chips: clicking a chip filters the
+        // rows only, so All / Active / New keep their own numbers.
         fetchLeadStatusCounts({
           ...baseFilters(),
-          missed: missedOnly || undefined,
-          incomplete: newSub === 'incomplete' || undefined,
           due: dueFilter ?? undefined,
         }),
       ]);
