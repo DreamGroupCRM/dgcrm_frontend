@@ -962,6 +962,27 @@ const DueReportPage: React.FC = () => {
   // After" sums (V_23.0) rather than one combined EMI sum — any EMI row
   // not literally labeled "EMI After" is counted as "EMI Before", which
   // also safely covers any row using the older unphased label. ───────────
+  // 25 Dec (client) — every filter on the page (Building, Employee, search,
+  // the customer picked in Add Payment, Status, Payment For) narrows the
+  // boxes too, so e.g. Aster + Overdue shows Aster's overdue total. A box
+  // row never filters by its own kind (the Status boxes ignore Status, the
+  // Payment For boxes ignore Payment For), so all of them keep a number.
+  const boxRowMatches = useCallback((r: DueListDetailRow, skip: 'status' | 'category'): boolean => {
+    if (skip !== 'status' && statusFilter !== 'all' && r.due_category !== statusFilter) return false;
+    if (skip !== 'category' && categoryFilter && !matchesCategoryFilter(r, categoryFilter)) return false;
+    if (apCustomerId && String(r.customer_id) !== apCustomerId) return false;
+    if (filterBuilding && r.building_name !== filterBuilding) return false;
+    if (filterEmployee && !assignedTo(r, filterEmployee)) return false;
+    const q = globalSearch.trim().toLowerCase();
+    if (q && ![
+      r.customer_code, r.customer_name, r.email, r.mobile_number,
+      r.assigned_employee_name, r.assigned_employee_code,
+      r.company_name, r.project_name, r.location,
+      r.building_name, r.wing_name, r.flat_no, r.payment_for,
+    ].some((v) => (v || '').toLowerCase().includes(q))) return false;
+    return true;
+  }, [statusFilter, categoryFilter, apCustomerId, filterBuilding, filterEmployee, globalSearch]);
+
   const boxSums = useMemo(() => {
     const sums: Record<Exclude<PaymentFor, 'EMIAmount'>, number> = { BookingAmount: 0, PayAfterbooking: 0, PossessionAmount: 0, AnnualAmount: 0, AnnualAmount1: 0 };
     const counts: Record<string, number> = {};
@@ -970,8 +991,7 @@ const DueReportPage: React.FC = () => {
     // With Status = Upcoming / Due Today / Overdue selected, the boxes show
     // only those dues (amount and count); with All Status, every due.
     // The Employee filter narrows the boxes too (that employee's dues).
-    const rowsForBoxes = (statusFilter === 'all' ? dueRows : dueRows.filter((r) => r.due_category === statusFilter))
-      .filter((r) => !filterEmployee || assignedTo(r, filterEmployee));
+    const rowsForBoxes = dueRows.filter((r) => boxRowMatches(r, 'category'));
     for (const r of rowsForBoxes) {
       let key: string;
       if (r.payment_for_key === 'EMIAmount') {
@@ -986,7 +1006,7 @@ const DueReportPage: React.FC = () => {
     counts.total = rowsForBoxes.length;
     const total = emiBefore + emiAfter + Object.values(sums).reduce((s, v) => s + v, 0);
     return { ...sums, emiBefore, emiAfter, total, counts };
-  }, [dueRows, statusFilter, filterEmployee]);
+  }, [dueRows, boxRowMatches]);
 
   // V_25.0 — the three status boxes (Overdue / Due Today / Upcoming). They
   // follow the Employee filter but not the Status filter (each box IS a
@@ -996,12 +1016,12 @@ const DueReportPage: React.FC = () => {
       overdue: { amount: 0, count: 0 }, due_today: { amount: 0, count: 0 }, upcoming: { amount: 0, count: 0 },
     };
     for (const r of dueRows) {
-      if (filterEmployee && !assignedTo(r, filterEmployee)) continue;
+      if (!boxRowMatches(r, 'status')) continue;
       const s = sums[r.due_category as DueStatus];
       if (s) { s.amount += r.amount; s.count++; }
     }
     return sums;
-  }, [dueRows, filterEmployee]);
+  }, [dueRows, boxRowMatches]);
 
   const handleRefresh = () => fetchDueRows();
   const switchDataScope = (next: DataScope) => {
