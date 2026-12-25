@@ -10,7 +10,7 @@
 import DateInput from '../common/DateInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { MdExpandMore } from 'react-icons/md';
-import { CategoryIcon } from './leadListBits';
+import { CategoryIcon, whenLabel } from './leadListBits';
 import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
 import type { AppTheme } from '../../styles/theme';
@@ -211,6 +211,20 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                 <span style={{ marginLeft: 'auto', fontSize: 11.5, color: t.textSecondary }}>Follow-up {Math.min(remarks + 1, MAX_FOLLOW_UPS)} of {MAX_FOLLOW_UPS}</span>
               </div>
             </div>
+            {/* 25 Dec (client) — a Follow-up lead moves only after it was called
+                from the office phone (checked by the server; admins are not). */}
+            {current === 'follow_up' && (() => {
+              const c = lead.last_call && (lead.last_call.direction === 'incoming' || lead.last_call.direction === 'outgoing') ? lead.last_call : null;
+              const talk = c ? (c.duration_sec <= 0 ? 'not answered' : c.duration_sec >= 60 ? `${Math.floor(c.duration_sec / 60)}m ${c.duration_sec % 60}s` : `${c.duration_sec}s`) : '';
+              return (
+                <div style={{ fontSize: 12.5, padding: '8px 10px', borderRadius: 10, fontWeight: 600,
+                  background: c ? '#eff6ff' : '#fff7ed', color: c ? '#1e3a8a' : '#9a3412', border: `1px solid ${c ? '#bfdbfe' : '#fed7aa'}` }}>
+                  {c
+                    ? <>Last call: {c.direction === 'incoming' ? 'Incoming' : 'Outgoing'} · {whenLabel(c.at)} · talked {talk}</>
+                    : <>No call found for this lead yet. Call it from the office phone first{isAdmin ? ' (admin: not required)' : ''}.</>}
+                </div>
+              );
+            })()}
             {ask === 'not_interested' && (
               <div style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700 }}>Why not interested? *</span>

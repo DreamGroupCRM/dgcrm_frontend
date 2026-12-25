@@ -8,7 +8,7 @@
 // its day and time, oldest first. Read only for now.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MdClose, MdEvent, MdForum } from 'react-icons/md';
+import { MdCall, MdClose, MdEvent, MdForum } from 'react-icons/md';
 import type { AppTheme } from '../../styles/theme';
 import { LEAD_STATUS_LABELS, LeadActivity, LeadStatus } from '../../types/index';
 import { fetchLeadActivities, fetchLeadFollowUps, LeadFollowUps } from '../../services/leadService';
@@ -21,7 +21,7 @@ import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearance
 const STATUS_OF_LABEL: Record<string, string> = Object.fromEntries(
   (Object.keys(STAGE_LABELS) as LeadStage[]).map((k) => [STAGE_LABELS[k].toLowerCase(), STAGE_STATUSES[k]?.[0] ?? k]),
 );
-export interface StageRemark { from: string | null; to: string; same?: boolean; next: string | null; reason: string | null; remark: string }
+export interface StageRemark { from: string | null; to: string; same?: boolean; next: string | null; reason: string | null; remark: string; call?: string | null }
 /**
  * A stage-change remark, in either form the server has written:
  *  V_32.0: "Stage: New → Follow-up\nNext follow-up: 22 Dec, 3:00 pm\nReason: …\nRemark: …"
@@ -36,7 +36,7 @@ export function parseStageRemark(text: string): StageRemark | null {
   if (m) {
     const line = (k: string) => t.split('\n').find((l) => l.startsWith(`${k}: `))?.slice(k.length + 2).trim() || null;
     const changed = m.length > 2 && m[2] !== undefined;
-    return { from: changed ? m[1] : null, to: changed ? m[2] : m[1], same: !changed, next: line('Next follow-up') ?? line('Site visit'), reason: line('Reason'), remark: line('Remark') ?? '' };
+    return { from: changed ? m[1] : null, to: changed ? m[2] : m[1], same: !changed, next: line('Next follow-up') ?? line('Site visit'), reason: line('Reason'), remark: line('Remark') ?? '', call: line('Call') };
   }
   const parts = t.split(' · ');
   if (parts.length >= 2 && STATUS_OF_LABEL[parts[0].toLowerCase()]) {
@@ -238,6 +238,8 @@ const LeadFollowUpChat: React.FC<{
                         {chip(m.stage.to)}
                       </div>
                       {m.stage.reason && <div style={{ fontSize: 12.5, fontWeight: 700, color: '#b91c1c', marginBottom: 3 }}>Reason: {m.stage.reason}</div>}
+                      {/* 25 Dec (client) — the call made before this change, with its talk time. */}
+                      {m.stage.call && <div style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary, marginBottom: 3, display: 'flex', alignItems: 'center', gap: 4 }}><MdCall size={13} /> {m.stage.call}</div>}
                       {m.stage.remark && <div style={{ fontSize: 15, lineHeight: 1.45 }}>{m.stage.remark}</div>}
                       {m.stage.next && (
                         <div style={{ marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 6, background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary }}>
