@@ -617,13 +617,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           remove. Missed / Incomplete are New leads (picking one opens New). */}
       <div className="lv-tools lv-quick" role="group" aria-label="Show only">
         <span className="lv-quick-label" style={{ color: t.textSecondary }}>Show only</span>
-        <QuickFilter t={t} active={dueFilter === 'overdue'} color="#dc2626" icon={<MdToday size={16} />} label="Overdue" count={dueCounts.overdue}
-          onClick={() => setDueFilter((v) => (v === 'overdue' ? null : 'overdue'))} />
-        <QuickFilter t={t} active={dueFilter === 'today'} color={accent} icon={<MdToday size={16} />} label="Due today" count={dueCounts.today}
-          onClick={() => setDueFilter((v) => (v === 'today' ? null : 'today'))} />
-        <QuickFilter t={t} active={dueFilter === 'upcoming'} color="#047857" icon={<MdToday size={16} />} label="Upcoming" count={dueCounts.upcoming}
-          onClick={() => setDueFilter((v) => (v === 'upcoming' ? null : 'upcoming'))} />
-        <span className="lv-quick-sep" aria-hidden="true" style={{ background: t.surfaceBorder }} />
         <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
           onClick={() => { if (newSub === 'missed') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setNewSub('missed'); }} />
         <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
@@ -648,6 +641,20 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         <CategoryFilter t={t} value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} options={STATUS_DROPDOWN}
           onChange={(k) => pickStage(k as StageKey)} style={{ width: 170 }} />
         <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
+        {/* 26 Dec (client) — Overdue / Due today / Upcoming moved out of the
+            chips into one "Follow-up" filter here, beside the other filters
+            (it filters the rows only; the tab counts never change with it). */}
+        <select className="lv-due" value={dueFilter ?? ''} aria-label="Follow-up date"
+          onChange={(e) => setDueFilter((e.target.value || null) as DueKey | null)}
+          style={{ background: dueFilter ? (dueFilter === 'overdue' ? '#fee2e2' : dueFilter === 'today' ? '#dbeafe' : '#dcfce7') : t.inputBg,
+            border: `1px solid ${dueFilter === 'overdue' ? '#dc2626' : dueFilter === 'today' ? '#2563eb' : dueFilter === 'upcoming' ? '#047857' : t.inputBorder}`,
+            borderRadius: 8, padding: '8px 10px', color: dueFilter === 'overdue' ? '#b91c1c' : dueFilter === 'today' ? '#1d4ed8' : dueFilter === 'upcoming' ? '#047857' : t.inputText,
+            fontSize: 12.5, fontWeight: dueFilter ? 700 : 400, width: 190 }}>
+          <option value="">Follow-up: Any date</option>
+          <option value="overdue">Overdue ({dueCounts.overdue})</option>
+          <option value="today">Due today ({dueCounts.today})</option>
+          <option value="upcoming">Upcoming ({dueCounts.upcoming})</option>
+        </select>
         <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 220 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
         {anyFilterApplied && (
