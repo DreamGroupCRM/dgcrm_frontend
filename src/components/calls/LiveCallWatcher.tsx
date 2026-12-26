@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MdCall, MdClose, MdPhoneCallback, MdHistory, MdLock } from 'react-icons/md';
+import { MdCall, MdCallMade, MdCallReceived, MdClose, MdPhoneCallback, MdHistory, MdLock } from 'react-icons/md';
 import { useAppSelector } from '../../hooks';
 import { getTheme, AppTheme } from '../../styles/theme';
 import './LiveCallWatcher.css';
@@ -47,8 +47,8 @@ function notifyCall(ev: LiveEvent): void {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const who = ev.card.kind === 'none' ? `…${ev.number_last4 ?? ''}` : (ev.card as { name?: string }).name || `…${ev.number_last4 ?? ''}`;
-    const n = new Notification(ev.kind === 'ringing' ? `Incoming call · ${who}` : `How did the call go? · ${who}`, {
-      body: ev.kind === 'ringing' ? 'Your DGCRM Calls phone is ringing.' : 'Fill in the call details in the CRM.',
+    const n = new Notification(ev.kind === 'ringing' ? `Incoming call · ${who}` : ev.kind === 'dialing' ? `Calling · ${who}` : `How did the call go? · ${who}`, {
+      body: ev.kind === 'ringing' ? 'Your DGCRM Calls phone is ringing.' : ev.kind === 'dialing' ? 'Your DGCRM Calls phone is calling.' : 'Fill in the call details in the CRM.',
       tag: `dgcrm-call-${ev.id}`,
     });
     n.onclick = () => { window.focus(); n.close(); };
@@ -180,6 +180,24 @@ const CallerSummary: React.FC<{ t: AppTheme; ev: LiveEvent; compact?: boolean }>
 
 // 22 Dec (client) — no "Open lead" here: the full lead page is not wanted
 // during a call; the after-call form opens by itself when the call ends.
+/**
+ * 26 Dec (client) — New / Existing: is the number already in the CRM (a lead
+ * or a customer from before this call)?
+ */
+export const isExistingCaller = (ev: LiveEvent): boolean => {
+  if (ev.kind === 'after_call') return !!ev.customer_id || (!!ev.lead_id && ev.call?.lead_created === false);
+  return ev.card.kind === 'lead' || ev.card.kind === 'customer';
+};
+
+export const CallerTag: React.FC<{ existing: boolean }> = ({ existing }) => (
+  <span title={existing ? 'This number was already in the CRM' : 'A new number for the CRM'}
+    style={{ background: existing ? '#dbeafe' : '#dcfce7', color: existing ? '#1e40af' : '#166534', borderRadius: 999, padding: '1px 9px', fontSize: 11, fontWeight: 800, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+    {existing ? 'Existing' : 'New'}
+  </span>
+);
+
+// 26 Dec (client) — the same card for an outgoing call (app 0.9.2+), in blue
+// with "Calling from your phone", so the two are told apart at a glance.
 const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onClose: () => void }> = ({ t, ev, onClose }) => (
   <div role="status" aria-live="polite" className="live-call-card"
     style={{
@@ -187,9 +205,11 @@ const RingingCard: React.FC<{ t: AppTheme; ev: LiveEvent; onClose: () => void }>
       background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 16, overflow: 'hidden',
       boxShadow: '0 18px 48px rgba(15,23,42,0.22)', fontFamily: t.fontFamily,
     }}>
-    <div className="flex items-center justify-between" style={{ padding: '9px 12px', background: 'var(--brand-gradient, #0f766e)', color: '#fff' }}>
+    <div className="flex items-center justify-between" style={{ padding: '9px 12px', background: ev.kind === 'dialing' ? 'linear-gradient(135deg, #1d4ed8, #4338ca)' : 'var(--brand-gradient, #0f766e)', color: '#fff' }}>
       <span className="flex items-center gap-2" style={{ fontSize: 12.5, fontWeight: 700 }}>
-        <span className="live-call-dot" /> <MdCall size={15} /> Incoming call on your phone
+        <span className="live-call-dot" />
+        {ev.kind === 'dialing' ? <><MdCallMade size={15} /> Calling from your phone</> : <><MdCallReceived size={15} /> Incoming call on your phone</>}
+        <CallerTag existing={isExistingCaller(ev)} />
       </span>
       <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}><MdClose size={18} /></button>
     </div>
@@ -350,7 +370,7 @@ const AfterCallForm: React.FC<{
         style={{ maxHeight: 'calc(100vh - 110px)', display: 'flex', flexDirection: 'column', background: t.surfaceBg, color: t.textPrimary, borderRadius: 18, overflow: 'hidden', border: `1px solid ${t.surfaceBorder}`, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
         <div className="flex items-start justify-between gap-3" style={{ padding: '12px 16px', borderBottom: `1px solid ${t.surfaceBorder}` }}>
           <div>
-            <div id="after-call-title" style={{ fontSize: 16, fontWeight: 800 }}>How was the call?</div>
+            <div id="after-call-title" className="flex items-center gap-2" style={{ fontSize: 16, fontWeight: 800 }}>How was the call? <CallerTag existing={isExistingCaller(ev)} /></div>
             {call && (
               <div style={{ fontSize: 12.5, color: t.textSecondary, marginTop: 2 }}>
                 {call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} · talked {talk(call.duration_sec)} · {when(call.started_at)}
@@ -538,7 +558,7 @@ const LiveCallWatcher: React.FC = () => {
     const now = Date.now();
     return (state?.events ?? []).filter((e) => (hidden.get(e.id) ?? 0) <= now);
   }, [state, hidden]);
-  const ringing = events.find((e) => e.kind === 'ringing');
+  const ringing = events.find((e) => e.kind === 'ringing' || e.kind === 'dialing');
   // 22 Dec (client) — the server sends only the latest call's form; earlier
   // unfilled calls stay in Leads → New → Incomplete. A form being filled is
   // kept (with what was typed) even when a newer call comes in meanwhile.

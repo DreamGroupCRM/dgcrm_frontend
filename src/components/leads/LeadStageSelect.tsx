@@ -17,7 +17,7 @@ import type { AppTheme } from '../../styles/theme';
 import type { Lead } from '../../types/index';
 import { LEAD_STATUS_LABELS } from '../../types/index';
 import { LeadStage, STAGE_LABELS, STAGE_STATUSES, STAGE_TABS, canMoveLead, stageOf } from '../../utils/leadStages';
-import { changeLeadStage, LeadStageChange } from '../../services/leadService';
+import { changeLeadStage, fetchLeadProjects, LeadStageChange, updateLead } from '../../services/leadService';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
 
 const TARGET: Record<string, string> = {
@@ -58,8 +58,18 @@ const StageChip: React.FC<{ status: string; label: string }> = ({ status, label 
   return <span style={{ padding: '4px 10px', borderRadius: 8, background: c.bg, color: c.fg, border: `1px solid ${c.fg}33` }}>{label}</span>;
 };
 
-const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onChanged: () => void }> = ({ t, lead, isAdmin, onChanged }) => {
+// 26 Dec (client) — `complete`: a "Complete" button for a New → Incomplete /
+// Missed calls lead. The same popup, plus the caller's name, address and
+// project, and the category picked inside it (a missed call must be called
+// back first — the server checks that).
+const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onChanged: () => void; complete?: boolean }> = ({ t, lead, isAdmin, onChanged, complete }) => {
   const current = stageOf(lead.status);
+  const unknownName = !lead.name || /^Unknown caller/i.test(lead.name);
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [project, setProject] = useState('');
+  const [projects, setProjects] = useState<{ id: string | null; name: string }[]>([]);
+  const [completing, setCompleting] = useState(false);
   const [ask, setAsk] = useState<LeadStage | null>(null);
   const [date, setDate] = useState(tomorrowYmd());
   const [time, setTime] = useState('11:00');
@@ -99,8 +109,22 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   const save = async (body: LeadStageChange) => {
     setSaving(true);
     try {
+      // The category first: when the server refuses it (e.g. "Call back
+      // first"), nothing of the form is saved.
       await changeLeadStage(lead.id, body);
+      if (completing && !body.undo) {
+        const d: Record<string, string> = {};
+        if (name.trim() && name.trim() !== lead.name) d.name = name.trim();
+        if (address.trim() !== String(lead.address ?? '').trim()) d.address = address.trim();
+        if (project && project !== projectValue(lead.project_name)) {
+          if (project.startsWith('name:')) d.project_name = project.slice(5); else d.project_id = project;
+        }
+        if (Object.keys(d).length) {
+          try { await updateLead(String(lead.id), d as never); } catch { toast.error('The category was saved, but the name / address / project could not be. Edit the lead to fix them.'); }
+        }
+      }
       setAsk(null);
+      setCompleting(false);
       onChanged();
       if (body.undo) { toast.success(`${lead.name}: change undone.`); return; }
       const instant = body.stage === 'visited' || body.stage === 'booked' || body.stage === 'not_booked' || body.stage === 'new';
@@ -140,8 +164,27 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     setReason(null); setNote(''); setAsk(stage);
   };
 
+  const projectValue = (pname?: string | null) => {
+    if (!pname) return '';
+    const p = projects.find((o) => o.name === pname);
+    return p ? (p.id ?? `name:${p.name}`) : '';
+  };
+  const openComplete = () => {
+    setCompleting(true);
+    setName(unknownName ? '' : lead.name ?? '');
+    setAddress(String(lead.address ?? ''));
+    setProject('');
+    fetchLeadProjects().then((list) => {
+      setProjects(list);
+      const p = list.find((o) => o.name === lead.project_name);
+      if (p) setProject(p.id ?? `name:${p.name}`);
+    }).catch(() => { /* the dropdown stays empty */ });
+    pick(options.includes('follow_up') ? 'follow_up' : (current ?? 'new'));
+  };
+
   const submitAsk = () => {
     if (!ask) return;
+    if (completing && !name.trim()) { toast.error('Write the caller’s name.'); return; }
     if (ask === 'not_interested' && !reason) { toast.error('Pick why they are not interested.'); return; }
     let at: number | null = null;
     if (!closes(ask) && (needsAt(ask) || date || time)) {
@@ -159,7 +202,14 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
 
   return (
     <>
-      {/* White with black text for every stage (V_32.0, client review). */}
+      {complete ? (
+        <button type="button" onClick={openComplete} disabled={saving}
+          title={(lead.missed_calls ?? 0) > 0 ? 'Call back first, then fill the details' : 'Fill the details of this call'}
+          style={{ padding: '5px 11px', borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#92400e', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+          Complete
+        </button>
+      ) : (
+      /* White with black text for every stage (V_32.0, client review). */
       <button ref={trigger} type="button" onClick={openMenu} disabled={saving} aria-haspopup="menu" aria-expanded={!!menu}
         aria-label={`Category of ${lead.name}: ${current ? CATEGORY_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}`}
         title={current && STAGE_STATUSES[current].length > 1 ? LEAD_STATUS_LABELS[lead.status] : undefined}
@@ -169,6 +219,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{current ? CATEGORY_LABELS[current] : (LEAD_STATUS_LABELS[lead.status] ?? lead.status)}</span>
         <MdExpandMore size={16} style={{ flexShrink: 0 }} />
       </button>
+      )}
       {menu && createPortal(
         <div ref={menuRef} role="menu" aria-label={`Move ${lead.name} to`}
           style={{ position: 'fixed', zIndex: 1240, left: menu.left, ...(menu.up ? { bottom: window.innerHeight - menu.top } : { top: menu.top }), width: 200,
@@ -189,7 +240,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
         document.body,
       )}
       {ask && createPortal(
-        <div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 1250, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setAsk(null); }}>
+        <div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 1250, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) { setAsk(null); setCompleting(false); } }}>
           <div role="dialog" aria-modal="true" aria-labelledby="stage-dialog-title"
             style={{ width: 'min(440px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, padding: 18, display: 'grid', gap: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
             <div style={{ display: 'grid', gap: 8 }}>
@@ -211,6 +262,43 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                 <span style={{ marginLeft: 'auto', fontSize: 11.5, color: t.textSecondary }}>Follow-up {Math.min(remarks + 1, MAX_FOLLOW_UPS)} of {MAX_FOLLOW_UPS}</span>
               </div>
             </div>
+            {completing && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {(lead.missed_calls ?? 0) > 0 && (
+                  <div style={{ fontSize: 12.5, padding: '8px 10px', borderRadius: 10, fontWeight: 600, background: '#fff7ed', color: '#9a3412', border: '1px solid #fed7aa' }}>
+                    Missed call{(lead.missed_calls ?? 0) > 1 ? 's' : ''} from this number. Call back from the office phone first{isAdmin ? ' (admin: not required)' : ''}.
+                  </div>
+                )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 700 }}>
+                    Full Name *
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Caller’s name" style={inputStyle} />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 700 }}>
+                    Project
+                    <select value={project} onChange={(e) => setProject(e.target.value)} style={inputStyle}>
+                      <option value="">Select project</option>
+                      {projects.map((p) => <option key={p.id ?? `n-${p.name}`} value={p.id ?? `name:${p.name}`}>{p.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 700 }}>
+                  Address
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="Where are they calling from?" style={inputStyle} />
+                </label>
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>Category *</span>
+                  <div className="flex flex-wrap gap-2">
+                    {options.map((st) => (
+                      <button key={st} type="button" aria-pressed={ask === st} onClick={() => { const keepNote = note; pick(st); setNote(keepNote); }}
+                        style={{ padding: '6px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', border: `1px solid ${ask === st ? 'var(--brand-ink, #0f766e)' : t.inputBorder}`, background: ask === st ? 'var(--brand-ink, #0f766e)' : t.inputBg, color: ask === st ? '#fff' : t.textPrimary }}>
+                        {CATEGORY_LABELS[st]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
             {/* 25 Dec (client) — a Follow-up lead moves only after it was called
                 from the office phone (checked by the server; admins are not). */}
             {current === 'follow_up' && (() => {
@@ -259,7 +347,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
               <span style={{ fontWeight: 400, fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/500 · shows in Chat History</span>
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button type="button" onClick={() => setAsk(null)} disabled={saving}
+              <button type="button" onClick={() => { setAsk(null); setCompleting(false); }} disabled={saving}
                 style={{ padding: '10px 14px', borderRadius: 8, border: `1px solid ${t.surfaceBorder}`, background: t.insetBg, color: t.textPrimary, cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
               <button type="button" onClick={submitAsk} disabled={saving} className="master-btn-primary" style={{ justifyContent: 'center' }}>{saving ? 'Saving…' : 'Save'}</button>
             </div>

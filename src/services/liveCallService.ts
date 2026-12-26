@@ -6,7 +6,8 @@
 import axiosInstance from './axiosConfig';
 import type { CallOutcome } from './callService';
 
-export type LiveKind = 'ringing' | 'after_call';
+// 26 Dec — 'dialing': an outgoing call from the office phone (app 0.9.2+).
+export type LiveKind = 'ringing' | 'dialing' | 'after_call';
 export type NextStep = 'call_again' | 'site_visit' | 'whatsapp' | 'booking';
 export type NotInterestedReason = 'budget' | 'location' | 'already_bought' | 'just_enquiry' | 'possession' | 'other';
 export type BuyingTimeline = 'immediate' | '1_3_months' | '3_6_months' | 'later';
@@ -130,4 +131,20 @@ export function setLiveStatus(next: LiveStatus): void {
 export function subscribeLiveStatus(fn: (s: LiveStatus) => void): () => void {
   statusListeners.add(fn);
   return () => { statusListeners.delete(fn); };
+}
+
+// 26 Dec (client) — the name picked on a DGCRM Calls phone, waiting for the
+// Admin or the employee's Sales Head to approve it.
+export interface PhonePick {
+  id: number; device_id: number; employee_id: number; employee_name: string;
+  device_label: string | null; current_name: string | null; requested_at: string;
+}
+
+export async function fetchPhonePicks(): Promise<{ can_approve: boolean; picks: PhonePick[] }> {
+  const res = await axiosInstance.get('/call-sync/device-picks');
+  return { can_approve: !!res.data?.can_approve, picks: res.data?.picks ?? [] };
+}
+
+export async function decidePhonePick(id: number, approve: boolean): Promise<void> {
+  await axiosInstance.post(`/call-sync/device-picks/${id}/${approve ? 'approve' : 'reject'}`);
 }

@@ -37,6 +37,7 @@ import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
 import { useAccessProfile } from '../../hooks/useAccessProfile';
+import PhonePickRequests from './PhonePickRequests';
 import { DataScope, setDataScope } from '../../utils/dataScope';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -111,6 +112,8 @@ const LIST_CSS = `
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
 .lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
+.lv-actions { justify-content: flex-end; }
+.lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 .lv-assign select { width: 190px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
 .lv-app { display: contents; }
@@ -133,7 +136,8 @@ const LIST_CSS = `
   .lv-app { display: block; }
   .lv-app > * { width: 100%; justify-content: center; }
   .lv-app > div > button.master-btn-primary { width: 100%; justify-content: center; }
-  .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0 !important; }
+  .lv-quick-label { grid-column: 1 / -1; }
   .lv-assign select { width: 100%; min-height: 40px; font-size: 14px !important; }
   .lv-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0; }
   .lv-add .master-btn-primary { justify-content: center; }
@@ -464,6 +468,14 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
 
     </>
   );
+  // 26 Dec (client) — "Complete" on New → Incomplete / Missed calls leads.
+  const needsCompleting = (l: Lead) => (newSub === 'incomplete' || (l.missed_calls ?? 0) > 0) && STAGE_STATUSES.new.includes(l.status as never);
+  // A lead made before its latest call by more than 5 minutes was already in the CRM.
+  const callerExisting = (l: Lead) => {
+    const callAt = l.last_call?.at ? new Date(l.last_call.at).getTime() : NaN;
+    const madeAt = l.created_at ? new Date(l.created_at).getTime() : NaN;
+    return Number.isFinite(callAt) && Number.isFinite(madeAt) && callAt - madeAt > 5 * 60_000;
+  };
   const renderFlags = (l: Lead) => (
     <>
                         {pending.rows.filter((r) => String(r.entity_id) === String(l.id)).map((r) => <RequestTag key={r.id} action={r.action} onClick={() => openReview(r)} />)}
@@ -473,6 +485,17 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                             Missed {l.missed_calls}×
                           </span>
                         )}
+                        {/* 26 Dec (client) — on Missed calls / Incomplete: was this number
+                            already a lead before its latest call (Existing) or did the call make it (New)? */}
+                        {(newSub === 'missed' || newSub === 'incomplete') && (() => {
+                          const existing = callerExisting(l);
+                          return (
+                            <span title={existing ? 'This number was already a lead before this call' : 'This call made the lead'}
+                              style={{ background: existing ? '#dbeafe' : '#dcfce7', color: existing ? '#1e40af' : '#166534', borderRadius: 999, padding: '0 7px', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                              {existing ? 'Existing' : 'New'}
+                            </span>
+                          );
+                        })()}
                         {l.no_recent_call && (
                           <span title="No call in the last 7 days" style={{ color: '#DC2626', display: 'inline-flex' }}>
                             <MdPhoneDisabled size={13} />
@@ -493,6 +516,48 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     // :root-fallback defaults — i.e. today's exact look.
     <div className="master-page" style={cssVars}>
       <style>{LIST_CSS}</style>
+      <PhonePickRequests />
+      {/* 26 Dec (client) — the buttons on their own row at the top right; then
+          the tabs; then the follow-up chips (+ Missed / Incomplete under New);
+          then the filters right above the table. */}
+      <div className="lv-tools lv-actions">
+        {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
+          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+          <MdInsights size={17} /> Report
+        </button>
+        {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
+        <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
+        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
+        {isAdmin && (
+          <>
+            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdUpload size={17} className={importing ? 'animate-spin' : ''} /> Upload Sample CSV
+            </button>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdDownload size={17} /> Export CSV
+            </button>
+          </>
+        )}
+        {isAdmin && waitingCount > 0 && (
+          <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
+            className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
+            <MdPendingActions size={17} /> Approvals
+            <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
+          </button>
+        )}
+        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
+          <MdAdd size={18} /> Add Lead
+        </button>
+        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
+          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
       {/* V_32.0 (client review) — the page name is in the strip above; here the
           category tabs, then the tools row, then the filters right above the table. */}
       <div className="lv-tabs" role="group" aria-label="Lead groups">
@@ -530,34 +595,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           })}
         </div>
       )}
-      {stage === 'new' && (
-        <div className="lv-tabs lv-subtabs" role="group" aria-label="New leads">
-          <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-            onClick={() => setNewSub((v) => (v === 'missed' ? null : 'missed'))} />
-          <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
-            onClick={() => setNewSub((v) => (v === 'incomplete' ? null : 'incomplete'))} />
-        </div>
-      )}
 
-      {/* Tools: Overdue / Due today / Upcoming follow-ups (they filter the table),
-          Assign Employee (for the ticked leads) first; Calls app, then the CSV buttons. */}
-      <div className="lv-tools">
-        {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
-        {canBulkAssign && (
-          <div className="lv-assign">
-            <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} disabled={selectedIds.size === 0 || assigningBulk}
-              aria-label="Assign employee" title={selectedIds.size === 0 ? 'Tick leads in the table first' : undefined}
-              style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, minWidth: 0, opacity: selectedIds.size === 0 ? 0.6 : 1, cursor: selectedIds.size === 0 ? 'not-allowed' : 'pointer' }}>
-              <option value="">{selectedIds.size ? `Assign ${selectedIds.size} lead${selectedIds.size === 1 ? '' : 's'} to…` : 'Assign employee'}</option>
-              {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
-            <button type="button" className="master-btn-primary" onClick={() => void handleBulkAssign()}
-              disabled={!assignTo || selectedIds.size === 0 || assigningBulk}
-              style={!assignTo || selectedIds.size === 0 ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-              <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign Employee'}
-            </button>
-          </div>
-        )}
+
+      <div className="lv-tools lv-quick" role="group" aria-label="Follow-ups">
+        <span className="lv-quick-label" style={{ color: t.textSecondary }}>Follow-ups</span>
         {/* V_32.0 (client review) — follow-ups by their date (open leads only). */}
         <QuickFilter t={t} active={dueFilter === 'overdue'} color="#dc2626" icon={<MdToday size={16} />} label="Overdue" count={dueCounts.overdue}
           onClick={() => setDueFilter((v) => (v === 'overdue' ? null : 'overdue'))} />
@@ -565,35 +606,14 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           onClick={() => setDueFilter((v) => (v === 'today' ? null : 'today'))} />
         <QuickFilter t={t} active={dueFilter === 'upcoming'} color="#047857" icon={<MdToday size={16} />} label="Upcoming" count={dueCounts.upcoming}
           onClick={() => setDueFilter((v) => (v === 'upcoming' ? null : 'upcoming'))} />
-        {/* 22 Dec (client) — no "No date set": a lead cannot move on without a date. */}
-        {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
-          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdInsights size={17} /> Report
-        </button>
-        {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
-        <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
-        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
-        {isAdmin && (
+        {stage === 'new' && (
           <>
-            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdUpload size={17} className={importing ? 'animate-spin' : ''} /> Upload Sample CSV
-            </button>
-            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdDownload size={17} /> Export CSV
-            </button>
+            <span className="lv-quick-label" style={{ color: t.textSecondary, marginLeft: 6 }}>New leads</span>
+            <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
+            onClick={() => setNewSub((v) => (v === 'missed' ? null : 'missed'))} />
+          <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
+            onClick={() => setNewSub((v) => (v === 'incomplete' ? null : 'incomplete'))} />
           </>
-        )}
-        {isAdmin && waitingCount > 0 && (
-          <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
-            className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
-            <MdPendingActions size={17} /> Approvals
-            <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
-          </button>
         )}
       </div>
 
@@ -623,16 +643,22 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdClose size={18} />
           </button>
         )}
-        {/* V_32.0 (client review) — Add Lead and Refresh at the right end of the filters. */}
-        <div className="lv-add">
-          <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
-            <MdAdd size={18} /> Add Lead
-          </button>
-          <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
-            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-            <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
+        {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
+        {canBulkAssign && (
+          <div className="lv-assign" style={{ marginLeft: 'auto' }}>
+            <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} disabled={selectedIds.size === 0 || assigningBulk}
+              aria-label="Assign employee" title={selectedIds.size === 0 ? 'Tick leads in the table first' : undefined}
+              style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, minWidth: 0, opacity: selectedIds.size === 0 ? 0.6 : 1, cursor: selectedIds.size === 0 ? 'not-allowed' : 'pointer' }}>
+              <option value="">{selectedIds.size ? `Assign ${selectedIds.size} lead${selectedIds.size === 1 ? '' : 's'} to…` : 'Assign employee'}</option>
+              {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            <button type="button" className="master-btn-primary" onClick={() => void handleBulkAssign()}
+              disabled={!assignTo || selectedIds.size === 0 || assigningBulk}
+              style={!assignTo || selectedIds.size === 0 ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+              <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign Employee'}
+            </button>
+          </div>
+        )}
       </div>
 
       {showRequests && isAdmin && (
@@ -676,6 +702,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                   </div>
                   <div style={{ display: 'grid', justifyItems: 'end', gap: 6, flexShrink: 0 }}>
                     <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
+                    {needsCompleting(l) && <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />}
                     <LeadAgeBadge createdAt={l.created_at} />
                   </div>
                 </div>
@@ -760,7 +787,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         <span style={{ marginLeft: 'auto', paddingLeft: 8 }}><LeadAgeBadge createdAt={l.created_at} /></span>
                       </div>
                     </td>
-                    <td><LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} /></td>
+                    <td>
+                      <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
+                        <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
+                        {needsCompleting(l) && <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />}
+                      </div>
+                    </td>
                     <td><SourceBadge source={l.source} /></td>
                     <td style={{ minWidth: 220, maxWidth: 290 }}>
                       <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
