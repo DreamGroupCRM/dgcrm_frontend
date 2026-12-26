@@ -28,6 +28,8 @@ import {
 } from '../../services/liveCallService';
 
 const HIDDEN_POLL_MS = 30_000;
+/** 26 Dec — after the server waited for a popup, ask again almost at once. */
+const WAITED_AGAIN_MS = 250;
 /** "Later" hides a form this long; it then comes back until filled or skipped. */
 const SNOOZE_MS = 15 * 60_000;
 const ERROR_POLL_MS = 60_000;
@@ -501,30 +503,43 @@ const LiveCallWatcher: React.FC = () => {
   const timer = useRef<number | null>(null);
   const failures = useRef(0);
   const seen = useRef<Set<number>>(new Set());
+  const newest = useRef(0);
+  const generation = useRef(0);
   const [activeTab, setActiveTab] = useState<string | null>(() => readActiveTab());
   const isActiveTab = !activeTab || activeTab === TAB_ID;
 
   const poll = useCallback(async () => {
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
+    // Only the latest call schedules the next one (a wake-up while a request
+    // waits on the server must not start a second loop).
+    const run = ++generation.current;
     let next = ERROR_POLL_MS;
     try {
-      const s = await fetchLiveCalls();
+      // 26 Dec (client) — the tab showing the popups waits on the server
+      // (it answers the moment a popup is saved); other tabs check slowly.
+      const mine = !readActiveTab() || readActiveTab() === TAB_ID;
+      const s = await fetchLiveCalls(mine ? { wait: true, after: newest.current } : {});
+      if (run !== generation.current) return;
+      newest.current = Math.max(newest.current, ...(s.events ?? []).map((e) => e.id));
       setState(s);
       failures.current = 0;
       setLiveStatus(s.enabled ? { state: 'live' } : { state: 'off', reason: s.reason });
-      next = s.poll_ms || ERROR_POLL_MS;
+      next = s.waited ? WAITED_AGAIN_MS : s.poll_ms || ERROR_POLL_MS;
       // A browser notification for each new popup, from the active tab only,
       // when the CRM is not in front.
       const fresh = (s.events ?? []).filter((e) => !seen.current.has(e.id));
       fresh.forEach((e) => seen.current.add(e.id));
       if (fresh.length && (document.hidden || !document.hasFocus()) && (!readActiveTab() || readActiveTab() === TAB_ID)) fresh.forEach(notifyCall);
     } catch {
+      if (run !== generation.current) return;
       // Call sync off (503), network blip, signed out: try again soon, then back off.
       failures.current += 1;
       setLiveStatus({ state: 'reconnecting' });
       next = failures.current <= 3 ? RETRY_POLL_MS : ERROR_POLL_MS;
     }
-    if (document.hidden) next = Math.max(next, HIDDEN_POLL_MS);
+    // A hidden tab still waits on the server (no timer slows that down); an
+    // older server that does not wait is asked slowly, as before.
+    if (document.hidden && next !== WAITED_AGAIN_MS) next = Math.max(next, HIDDEN_POLL_MS);
     timer.current = window.setTimeout(() => { void poll(); }, next);
   }, []);
 
@@ -551,6 +566,7 @@ const LiveCallWatcher: React.FC = () => {
       window.removeEventListener('online', wake);
       window.removeEventListener('storage', onStorage);
       if (timer.current) window.clearTimeout(timer.current);
+      generation.current += 1; // a request still waiting is dropped
     };
   }, [poll]);
 

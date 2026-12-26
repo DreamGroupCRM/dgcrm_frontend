@@ -70,6 +70,8 @@ export interface LiveState {
   events: LiveEvent[];
   /** 22 Dec — the Add Lead project list: Projects (id) plus Buildings' project names (id null). */
   projects: { id: number | null; name: string }[];
+  /** 26 Dec — the server waited for a new popup (?wait=1): ask again at once. */
+  waited?: boolean;
 }
 
 export interface LiveCallDetails {
@@ -90,8 +92,14 @@ export interface LiveCallDetails {
   };
 }
 
-export async function fetchLiveCalls(): Promise<LiveState> {
-  const res = await axiosInstance.get('/call-sync/live');
+/**
+ * 26 Dec (client) — with `wait`, the server answers as soon as a popup newer
+ * than `after` is saved (or after ~25 s), so the popup shows at once.
+ */
+export async function fetchLiveCalls(opts: { wait?: boolean; after?: number } = {}): Promise<LiveState> {
+  const res = opts.wait
+    ? await axiosInstance.get('/call-sync/live', { params: { wait: 1, after: opts.after ?? 0 }, timeout: 40_000 })
+    : await axiosInstance.get('/call-sync/live');
   return res.data as LiveState;
 }
 
