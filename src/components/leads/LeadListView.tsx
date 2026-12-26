@@ -192,7 +192,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // on every keystroke.
   const debouncedSearch = useDebouncedValue(search, 400);
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all' | 'duplicate' | 'no_recent_call'>('all');
-  const [stage, setStage] = useState<StageKey>('all');
+  // 26 Dec — the Leads Report opens New → Missed calls / Incomplete with ?sub=.
+  const [stage, setStage] = useState<StageKey>(() => ((() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() ? 'new' : 'all'));
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [employeeOptions, setEmployeeOptions] = useState<{ id: string; name: string }[]>([]);
   // V_31.0 (client review) — created-date filters, as on the old Leads screen.
@@ -202,8 +203,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // V_32.0 (client review, Leads 3) — Source filter is back, with the new list.
   const [sourceFilter, setSourceFilter] = useState('');
   // V_32.0 (client review) — Missed and Incomplete are inside New only.
-  const [group, setGroup] = useState<GroupKey>('all');
-  const [newSub, setNewSub] = useState<NewSub | null>(null);
+  const [group, setGroup] = useState<GroupKey>(() => ((() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() ? 'active' : 'all'));
+  const [newSub, setNewSub] = useState<NewSub | null>(() => (() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() as NewSub | null);
   const missedOnly = newSub === 'missed';
   // V_32.0 (client review) — follow-ups by date (open leads only).
   const [dueFilter, setDueFilter] = useState<DueKey | null>(() => {
