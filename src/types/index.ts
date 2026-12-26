@@ -1388,7 +1388,7 @@ export interface LeadListFilters {
   is_duplicate?: boolean;
   /** V_27.0 — open leads with no call in 7 days. */
   no_recent_call?: boolean;
-  sort?: 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at';
+  sort?: 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at' | 'recent';
   sort_dir?: 'asc' | 'desc';
   /** V_31.0 — created between these dates (YYYY-MM-DD, inclusive). */
   created_from?: string;

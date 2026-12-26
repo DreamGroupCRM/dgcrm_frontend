@@ -46,7 +46,7 @@ const CHECK_COL_WIDTH = 40;
 /** City, else the address — shown as a badge under the name. */
 const placeOf = (l: Lead): string | null => (String(l.city ?? '').trim() || String(l.address ?? '').trim() || null);
 
-type SortKey = 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at';
+type SortKey = 'name' | 'mobile_number' | 'status' | 'category' | 'budget' | 'created_at' | 'recent';
 
 interface LeadListViewProps {
   portal: 'admin' | 'employee';
@@ -238,7 +238,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useListPageState('page', 1);
   const [limit, setLimit] = useListPageState('limit', 20);
-  const [sortKey, setSortKey] = useState<SortKey>('created_at');
+  // 26 Dec (client) — latest activity first: an older lead that calls again comes to the top.
+  const [sortKey, setSortKey] = useState<SortKey>('recent');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [importing, setImporting] = useState(false);
   // V_32.0 (client review) — Missed calls, Duplicates and Today's work are
@@ -480,10 +481,12 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // 26 Dec (client) — "Complete" on New → Incomplete / Missed calls leads.
   const needsCompleting = (l: Lead) => (newSub === 'incomplete' || (l.missed_calls ?? 0) > 0) && STAGE_STATUSES.new.includes(l.status as never);
   // A lead made before its latest call by more than 5 minutes was already in the CRM.
-  const callerExisting = (l: Lead) => {
+  // `withinDays`: only when that call was in the last N days (the tag on every list).
+  const callerExisting = (l: Lead, withinDays?: number) => {
     const callAt = l.last_call?.at ? new Date(l.last_call.at).getTime() : NaN;
     const madeAt = l.created_at ? new Date(l.created_at).getTime() : NaN;
-    return Number.isFinite(callAt) && Number.isFinite(madeAt) && callAt - madeAt > 5 * 60_000;
+    if (!(Number.isFinite(callAt) && Number.isFinite(madeAt) && callAt - madeAt > 5 * 60_000)) return false;
+    return withinDays == null || Date.now() - callAt <= withinDays * 86_400_000;
   };
   const renderFlags = (l: Lead) => (
     <>
@@ -496,7 +499,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         )}
                         {/* 26 Dec (client) — on Missed calls / Incomplete: was this number
                             already a lead before its latest call (Existing) or did the call make it (New)? */}
-                        {(newSub === 'missed' || newSub === 'incomplete') && (() => {
+                        {(newSub === 'missed' || newSub === 'incomplete' || callerExisting(l, 7)) && (() => {
                           const existing = callerExisting(l);
                           return (
                             <span title={existing ? 'This number was already a lead before this call' : 'This call made the lead'}
