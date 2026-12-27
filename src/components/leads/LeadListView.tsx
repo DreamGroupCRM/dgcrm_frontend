@@ -41,7 +41,8 @@ import PhonePickRequests from './PhonePickRequests';
 import { DataScope, setDataScope } from '../../utils/dataScope';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-const ACTION_COL_WIDTH = 140;
+// 27 Dec (client) — just the Edit and Delete icons (24 px each), no spare room.
+const ACTION_COL_WIDTH = 68;
 const CHECK_COL_WIDTH = 40;
 /** City, else the address — shown as a badge under the name. */
 const placeOf = (l: Lead): string | null => (String(l.city ?? '').trim() || String(l.address ?? '').trim() || null);
@@ -790,7 +791,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       width: ACTION_COL_WIDTH, minWidth: ACTION_COL_WIDTH, maxWidth: ACTION_COL_WIDTH, left: canBulkAssign ? CHECK_COL_WIDTH : 0,
                       background: t.surfaceBg, borderRight: `2px solid ${t.divider}`, boxShadow: '4px 0 8px rgba(0,0,0,0.06)',
                     }}>
-                      <div className="flex items-center justify-center gap-1.5">
+                      <div className="flex items-center justify-center gap-1">
                         {renderActions(l)}
                       </div>
                     </td>
