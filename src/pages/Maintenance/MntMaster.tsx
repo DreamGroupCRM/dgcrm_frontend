@@ -1,0 +1,204 @@
+// V_33.0 — Screen 1: Building & Customer Master (admin). Building → wing →
+// flat → current customer, with possession, first billing month, monthly
+// rate (building default + flat override), collector and plan. A drawer
+// sets up a flat, reassigns the collector or transfers to a new owner.
+import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { toast } from '@/utils/toast';
+import type { AppTheme } from '../../styles/theme';
+import { mnt, errText, MasterData, MasterFlat } from '../../services/maintenanceService';
+import { rs, toPaise, monthLabel, dateLabel, thisMonth, Pill, StateBox, wingLabel } from './mntUi';
+
+const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: number) => void; onSetup: (id: number) => void }> = ({ t, accent, onOpenLedger, onSetup }) => {
+  const [buildingId, setBuildingId] = useState<number | ''>('');
+  const [wingId, setWingId] = useState<number | ''>('');
+  const [search, setSearch] = useState('');
+  const [data, setData] = useState<MasterData | null>(null);
+  const [error, setError] = useState('');
+  const [drawer, setDrawer] = useState<MasterFlat | null>(null);
+  const [collectors, setCollectors] = useState<{ id: number; name: string }[]>([]);
+  const [rate, setRate] = useState('');
+  const [rateFrom, setRateFrom] = useState(thisMonth());
+
+  const load = useCallback(async () => {
+    setError('');
+    try { setData(await mnt.master({ building_id: buildingId || undefined, wing_id: wingId || undefined, search: search.trim() || undefined })); }
+    catch (e) { setError(errText(e, 'Could not load buildings.')); }
+  }, [buildingId, wingId, search]);
+  useEffect(() => { const id = window.setTimeout(() => void load(), 200); return () => window.clearTimeout(id); }, [load]);
+  useEffect(() => { mnt.collectors().then(setCollectors).catch(() => setCollectors([])); }, []);
+
+  const building = data?.buildings.find((b) => b.id === buildingId);
+  const saveDefault = async () => {
+    if (!buildingId) return;
+    const p = toPaise(rate);
+    if (!(p > 0)) { toast.error('Enter the monthly rate.'); return; }
+    try { await mnt.setRate({ building_id: Number(buildingId), rate_paise: p, effective_from: rateFrom }); toast.success(`Default rate ${rs(p)} from ${monthLabel(rateFrom)}`); setRate(''); void load(); } catch (e) { toast.error(errText(e)); }
+  };
+
+  const card: React.CSSProperties = { background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` };
+  const input: React.CSSProperties = { border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText };
+  const th: React.CSSProperties = { background: t.insetBg, color: t.textPrimary };
+  const td: React.CSSProperties = { borderTop: `1px solid ${t.divider}`, color: t.textPrimary };
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      <section className="mnt-card" style={card}>
+        <div className="mnt-form">
+          <label className="mnt-field">Building
+            <select value={buildingId} onChange={(e) => { setBuildingId(e.target.value ? Number(e.target.value) : ''); setWingId(''); }} style={input}>
+              <option value="">Select building</option>
+              {data?.buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          <label className="mnt-field">Wing
+            <select value={wingId} disabled={!buildingId} onChange={(e) => setWingId(e.target.value ? Number(e.target.value) : '')} style={input}>
+              <option value="">All wings</option>
+              {data?.wings.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          </label>
+          <label className="mnt-field">Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Flat, name or mobile" style={input} /></label>
+        </div>
+        {buildingId !== '' && (
+          <div className="mnt-row" style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${t.divider}` }}>
+            <span style={{ fontSize: 13 }}>Building default rate: <b>{rs(building?.default_rate_paise)}</b> / month</span>
+            <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))} placeholder="New rate ₹" aria-label="New default rate" style={{ ...input, minHeight: 40, borderRadius: 8, padding: '6px 8px', width: 120 }} />
+            <input type="month" value={rateFrom} onChange={(e) => setRateFrom(e.target.value)} aria-label="From month" style={{ ...input, minHeight: 40, borderRadius: 8, padding: '6px 8px' }} />
+            <button type="button" className="master-btn-primary" onClick={() => void saveDefault()}>Set default rate</button>
+            <span style={{ fontSize: 12, color: t.textSecondary }}>Months already billed keep their old rate.</span>
+          </div>
+        )}
+      </section>
+
+      {error ? <StateBox t={t} kind="error" text={error} onRetry={() => void load()} />
+        : !data ? <StateBox t={t} kind="loading" />
+          : !buildingId ? <StateBox t={t} kind="empty" text="Pick a building to see its flats." />
+            : data.flats.length === 0 ? <StateBox t={t} kind="empty" text="No flats match." />
+              : (
+                <section className="mnt-card mnt-table-wrap" style={{ ...card, padding: 0 }}>
+                  <table className="mnt-table mnt-stack">
+                    <thead><tr>
+                      <th style={th}>Flat</th><th style={th}>Customer</th><th style={th}>Possession</th><th style={th}>First billing</th>
+                      <th style={th}>Monthly</th><th style={th}>Collector</th><th style={th}>Due / advance</th><th style={th}></th>
+                    </tr></thead>
+                    <tbody>
+                      {data.flats.map((f) => (
+                        <tr key={f.flat_id}>
+                          <td style={td} data-l="Flat"><b>{f.wing_name}/{f.flat_number}</b></td>
+                          <td style={td} data-l="Customer">{f.customer_name ?? <span style={{ color: t.textSecondary }}>No customer</span>}{f.customer_mobile ? <div style={{ fontSize: 12, color: t.textSecondary }}>{f.customer_mobile}</div> : null}</td>
+                          <td style={td} data-l="Possession">{f.account ? dateLabel(f.account.possession_date) : f.possession_granted ? 'Given' : '—'}</td>
+                          <td style={td} data-l="First billing">{f.account ? monthLabel(f.account.billing_start_month) : '—'}</td>
+                          <td style={td} data-l="Monthly">{f.account ? rs(f.account.monthly_rate) : '—'}{f.account?.plan_months ? <div style={{ fontSize: 12, color: t.textSecondary }}>Plan {f.account.plan_months} mo</div> : null}</td>
+                          <td style={td} data-l="Collector">{f.account?.collector_name ?? '—'}</td>
+                          <td style={td} data-l="Due">{f.account ? (f.account.outstanding > 0 ? <b style={{ color: '#b91c1c' }}>{rs(f.account.outstanding)}</b> : f.account.credit > 0 ? <span style={{ color: '#1d4ed8' }}>Adv {rs(f.account.credit)}</span> : 'Paid') : '—'}
+                            {f.account && !f.account.verified ? <div><Pill bg="#fef3c7" fg="#92400e">Not verified</Pill></div> : null}</td>
+                          <td style={td} data-l="">
+                            <div className="mnt-row">
+                              <button type="button" className="master-btn-primary" onClick={() => setDrawer(f)} style={f.account ? { background: t.surfaceBg, color: accent, border: `1px solid ${accent}` } : undefined}>{f.account ? 'Edit' : 'Set up'}</button>
+                              {f.account && <button type="button" className="master-btn-primary" onClick={() => onOpenLedger(f.account!.id)} style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>Ledger</button>}
+                              {f.account && <button type="button" className="master-btn-primary" onClick={() => onSetup(f.account!.id)} style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>Old dues / advance</button>}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
+      {drawer && <AccountDrawer t={t} accent={accent} flat={drawer} buildingId={Number(buildingId)} buildingName={building?.name ?? ''} collectors={collectors} onClose={() => setDrawer(null)} onSaved={() => { setDrawer(null); void load(); }} />}
+    </div>
+  );
+};
+
+const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; buildingId: number; buildingName: string; collectors: { id: number; name: string }[]; onClose: () => void; onSaved: () => void }> = ({ t, accent, flat, buildingId, buildingName, collectors, onClose, onSaved }) => {
+  const acc = flat.account;
+  const [possession, setPossession] = useState(acc?.possession_date ?? '');
+  const [start, setStart] = useState(acc?.billing_start_month ?? '');
+  const [confirm, setConfirm] = useState(false);
+  const [collector, setCollector] = useState<string>(acc?.collector_employee_id ? String(acc.collector_employee_id) : '');
+  const [override, setOverride] = useState('');
+  const [ownerName, setOwnerName] = useState(flat.customer_name ?? '');
+  const [ownerMobile, setOwnerMobile] = useState(flat.customer_mobile ?? '');
+  const [transfer, setTransfer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Mid-month possession: the first full month is the next one (no daily proration).
+  useEffect(() => {
+    if (acc || !possession) return;
+    const [y, m, d] = possession.split('-').map(Number);
+    const next = d > 1 ? new Date(y, m, 1) : new Date(y, m - 1, 1);
+    setStart(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
+  }, [possession, acc]);
+  const midMonth = !!possession && Number(possession.slice(8, 10)) > 1;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      if (!acc || transfer) {
+        if (!possession) throw new Error('Enter the possession date.');
+        if (!start) throw new Error('Pick the first billing month.');
+        if (!confirm) throw new Error('Tick to confirm the first billing month.');
+        const body = { flat_id: flat.flat_id, customer_id: transfer ? null : flat.customer_id, owner_name: ownerName || null, owner_mobile: ownerMobile || null, possession_date: possession, billing_start_month: start, confirm_billing_start: true, collector_employee_id: collector ? Number(collector) : null, flat_rate_paise: override ? toPaise(override) : null };
+        if (transfer && acc) await mnt.transfer(acc.id, { ...body, from_month: start });
+        else await mnt.createAccount(body);
+        toast.success(transfer ? 'New owner set up — the old period keeps its history' : 'Maintenance set up');
+      } else {
+        await mnt.updateAccount(acc.id, { collector_employee_id: collector ? Number(collector) : null });
+        // A new flat rate counts from this month on; months already billed keep theirs.
+        if (override) await mnt.setRate({ building_id: buildingId, flat_id: flat.flat_id, rate_paise: toPaise(override), effective_from: thisMonth() });
+        toast.success('Saved');
+      }
+      onSaved();
+    } catch (e) { toast.error(e instanceof Error && !(e as { response?: unknown }).response ? e.message : errText(e)); } finally { setBusy(false); }
+  };
+  const input: React.CSSProperties = { border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText };
+  const editing = !!acc && !transfer;
+  return createPortal(
+    <div className="fixed inset-0 flex justify-end" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)' }} onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <aside role="dialog" aria-modal="true" aria-label="Maintenance account" style={{ width: 'min(460px, 100%)', height: '100%', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, padding: 18, display: 'grid', gap: 12, alignContent: 'start' }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 900 }}>{editing ? 'Maintenance account' : transfer ? 'Transfer to a new owner' : 'Set up maintenance'}</div>
+          <div style={{ fontSize: 13.5, color: accent, fontWeight: 700 }}>{buildingName} · {wingLabel(flat.wing_name)} · Flat {flat.flat_number}</div>
+        </div>
+        {!editing && (
+          <>
+            <div className="mnt-form">
+              <label className="mnt-field">Owner name<input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} style={input} /></label>
+              <label className="mnt-field">Mobile<input inputMode="tel" value={ownerMobile} onChange={(e) => setOwnerMobile(e.target.value)} style={input} /></label>
+              <label className="mnt-field">Possession date *<input type="date" value={possession} onChange={(e) => setPossession(e.target.value)} style={input} /></label>
+              <label className="mnt-field">{transfer ? 'New owner pays from' : 'First billing month'} *<input type="month" value={start} min={possession ? possession.slice(0, 7) : undefined} onChange={(e) => setStart(e.target.value)} style={input} /></label>
+            </div>
+            {midMonth && <div style={{ fontSize: 12.5, padding: '8px 10px', borderRadius: 8, background: '#fef3c7', color: '#92400e', fontWeight: 600 }}>Possession is mid-month. Full months only, no daily charge — billing is set from {monthLabel(start)}. Change it if agreed otherwise.</div>}
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13.5, fontWeight: 700, padding: '10px 12px', borderRadius: 10, border: `1.5px solid ${confirm ? '#15803d' : '#f59e0b'}` }}>
+              <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+              I confirm billing starts in {start ? monthLabel(start) : '—'} (never before possession).
+            </label>
+          </>
+        )}
+        {editing && <div style={{ fontSize: 13 }}>Possession {dateLabel(acc!.possession_date)} · billing from {monthLabel(acc!.billing_start_month)} · now {rs(acc!.monthly_rate)}/month</div>}
+        <div className="mnt-form">
+          <label className="mnt-field">Collector (employee)
+            <select value={collector} onChange={(e) => setCollector(e.target.value)} style={input}>
+              <option value="">Not assigned</option>
+              {collectors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="mnt-field">Flat rate override ₹ (optional)<input inputMode="decimal" value={override} onChange={(e) => setOverride(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Building default" style={input} /></label>
+        </div>
+        {editing && <div style={{ fontSize: 12, color: t.textSecondary }}>A new collector sees this flat from now; receipts already taken stay with who collected them.</div>}
+        <div className="mnt-row" style={{ marginTop: 4 }}>
+          <button type="button" onClick={onClose} disabled={busy} className="mnt-big-btn" style={{ border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: t.textPrimary }}>Cancel</button>
+          <button type="button" onClick={() => void save()} disabled={busy} className="mnt-big-btn" style={{ flex: 1, border: 'none', background: accent, color: '#fff' }}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+        {acc && !transfer && (
+          <button type="button" onClick={() => { setTransfer(true); setPossession(''); setStart(thisMonth()); setConfirm(false); setOwnerName(''); setOwnerMobile(''); }}
+            style={{ background: 'none', border: 'none', color: '#b45309', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: 0 }}>
+            Flat sold / transferred? Close this period and set up the new owner →
+          </button>
+        )}
+        {transfer && <div style={{ fontSize: 12.5, color: t.textSecondary }}>The old owner's dues and advance stay on the old period; nothing moves to the new owner.</div>}
+      </aside>
+    </div>,
+    document.body,
+  );
+};
+
+export default MntMaster;

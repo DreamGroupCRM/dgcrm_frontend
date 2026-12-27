@@ -10,6 +10,7 @@ import axiosInstance from './axiosConfig';
 export const ACCESS_AREAS = [
   'leads', 'customers', 'payment_dues', 'payment_received', 'cancelled_booking',
   'customize_scheme', 'building_view', 'employee_details', 'attendance_all',
+  'maintenance',
 ] as const;
 export type AccessArea = (typeof ACCESS_AREAS)[number];
 
@@ -24,6 +25,7 @@ export const ACCESS_AREA_LABELS: Record<AccessArea, string> = {
   building_view: 'Building View',
   employee_details: 'Employee Details (add/edit via Admin approval)',
   attendance_all: "All employees' Attendance & Leave (view)",
+  maintenance: 'Maintenance collections (assigned flats)',
 };
 
 export type DesignationLevel = 'head' | 'executive' | null;

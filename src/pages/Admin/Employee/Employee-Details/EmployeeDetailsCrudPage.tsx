@@ -634,6 +634,7 @@ const PAGE_LABELS: Record<AccessArea, string> = {
   leads: 'Leads', customers: 'Customer Details', payment_dues: 'Payment Due', payment_received: 'Payment Received',
   cancelled_booking: 'Cancelled Booking', customize_scheme: 'Customize Scheme', building_view: 'Building View',
   employee_details: 'Employee Details', attendance_all: "All employees' Attendance & Leave",
+  maintenance: 'Maintenance (assigned flats)',
 };
 
 interface AccessItem { label: string; approval?: boolean }

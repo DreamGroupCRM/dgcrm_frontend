@@ -24,9 +24,17 @@ const AreaRoute: React.FC<{ any: AccessArea[]; children: React.ReactElement }> =
   if (loading) return null;
   return allowed ? children : <Navigate to={ROUTES.EMPLOYEE.DASHBOARD} replace />;
 };
+// V_33.0 — a collector whose only page is Maintenance lands on Collection.
+const MaintenanceLanding: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { profile, loading } = useAccessProfile();
+  if (loading) return null;
+  const areas = profile?.areas ?? [];
+  return areas.length === 1 && areas[0] === 'maintenance' ? <Navigate to={ROUTES.EMPLOYEE.MAINTENANCE} replace /> : children;
+};
 const CUSTOMER_LINKED: AccessArea[] = ['customers', 'payment_dues', 'payment_received', 'building_view'];
 const area = (any: AccessArea[], el: React.ReactElement) => <AreaRoute any={any}>{el}</AreaRoute>;
 
+const MaintenancePage = lazyPage(() => import('../pages/Maintenance/MaintenancePage'));
 const DashboardLayout = lazy(() => import('../layouts/DashboardLayout'));
 const EmployeeDashboard = lazyPage(() => import('../pages/Employee/Dashboard/EmployeeDashboard'));
 
@@ -78,7 +86,7 @@ const EmployeeRoutes: React.FC = () => (
       }
     >
       <Route index element={<Navigate to={ROUTES.EMPLOYEE.DASHBOARD} replace />} />
-      <Route path="dashboard" element={<EmployeeDashboard />} />
+      <Route path="dashboard" element={<MaintenanceLanding><EmployeeDashboard /></MaintenanceLanding>} />
       <Route path="customer-details" element={area(['customers'], <CustomerDetailsListPage />)} />
       {/* Read-only for an employee. The list's own row menu hides Edit and
           Delete for non-admins (see CustomerDetailsListPage), so these are
@@ -103,6 +111,8 @@ const EmployeeRoutes: React.FC = () => (
       <Route path="leads/edit/:id" element={area(['leads'], <LeadCrudPage mode="edit" />)} />
       <Route path="payment-received" element={area(['payment_received'], <PaymentReceivedPage />)} />
       <Route path="payment-dues" element={area(['payment_dues'], <DueReportPage />)} />
+      {/* V_33.0 — Maintenance: the collector's assigned flats. */}
+      <Route path="maintenance" element={area(['maintenance'], <MaintenancePage />)} />
       <Route path="customize-scheme" element={area(['customize_scheme'], <CustomizeSchemePage />)} />
       <Route path="building-2d-view" element={area(['building_view'], <Building2DViewPage />)} />
       <Route path="attendance" element={<AttendancePage />} />

@@ -57,6 +57,7 @@ export const ROUTES = {
     PAYMENT_RECEIVED: '/admin/crm/payment-received',
     PAYMENT_APPROVALS: '/admin/crm/payment-approvals',
     PAYMENT_DUES: '/admin/crm/payment-dues',
+    MAINTENANCE: '/admin/maintenance',
     PAYMENT_UPCOMING: '/admin/crm/payment-upcoming',
 
     // Standalone
@@ -94,6 +95,7 @@ export const ROUTES = {
     LEADS: '/employee/leads',
     PAYMENT_RECEIVED: '/employee/payment-received',
     PAYMENT_DUES: '/employee/payment-dues',
+    MAINTENANCE: '/employee/maintenance',
     ATTENDANCE: '/employee/attendance',
     LEAVES: '/employee/leaves',
     TASKS: '/employee/tasks',

@@ -60,6 +60,7 @@ const RefundDetailsPage = lazyPage(() => import('../pages/Admin/CRM/CancelledBoo
 // admin route, opened from the "Payment Upcoming" button on Payment Received.
 const PaymentReceivedPage = lazyPage(() => import('../pages/Admin/CRM/PaymentReceived/PaymentReceivedPage'));
 const PaymentUpcomingPage = lazyPage(() => import('../pages/Admin/CRM/PaymentUpcoming/PaymentUpcomingPage'));
+const MaintenancePage = lazyPage(() => import('../pages/Maintenance/MaintenancePage'));
 // Attendance — replaces its former PlaceholderPage, backed by the existing
 // working attendance API (V_21.0). Leave Requests (previously its own
 // LeaveApprovalsPage/route) now lives inside this same page as a tab.
@@ -148,6 +149,8 @@ const AdminRoutes: React.FC = () => (
       <Route path="crm/customer-details/edit/:id" element={<CustomerDetailsCrudPage mode="edit" />} />
       <Route path="crm/customer-details/scheme/:id" element={<CustomerSchemeViewPage />} />
       <Route path="crm/payment-dues" element={<DueReportPage />} />
+      {/* V_33.0 — Maintenance collections. */}
+      <Route path="maintenance" element={<MaintenancePage />} />
       <Route path="crm/payment-received" element={<PaymentReceivedPage />} />
       {/* Old standalone Payment Approvals/Upcoming routes — now tabs
           inside Payment Received (V_23.0), same merge pattern as

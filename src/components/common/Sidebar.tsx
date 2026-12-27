@@ -22,6 +22,7 @@ import {
   MdEventAvailable, MdLeaderboard, MdPayment, MdAttachMoney, MdExpandMore, MdExpandLess,
   MdChevronLeft, MdChevronRight, MdPersonAdd, MdSettings, MdAssessment, MdPendingActions,
   MdBeachAccess, MdGridView, MdEventBusy,
+  MdHomeRepairService,
 } from 'react-icons/md';
 
 // ── Single source of truth for "desktop vs drawer" mode ────────────────────
@@ -96,6 +97,8 @@ const buildAdminNavItems = (c: AdminCounts = NO_COUNTS): NavItem[] => ([
       { label: 'Building View', path: ROUTES.ADMIN.BUILDING_2D_VIEW, icon: <MdGridView /> },
     ],
   },
+  // V_33.0 — Maintenance collections (one entry; its five screens are tabs).
+  { label: 'Maintenance', path: ROUTES.ADMIN.MAINTENANCE, icon: <MdHomeRepairService /> },
   {
     label: 'Employee', icon: <MdPeople />,
     children: [
@@ -158,6 +161,8 @@ const buildEmployeeNavItems = (has: (area: AccessArea) => boolean): NavItem[] =>
     // A single CRM page (e.g. Sales: just Leads) sits directly in the list.
     ...(crm.length > 1 ? [{ label: 'CRM', icon: <MdLeaderboard />, children: crm }] : crm),
     ...(hr.length ? [{ label: 'HR', icon: <MdPeople />, children: hr }] : []),
+    // V_33.0 — Maintenance collections (assigned flats).
+    ...(has('maintenance') ? [{ label: 'Maintenance', path: ROUTES.EMPLOYEE.MAINTENANCE, icon: <MdHomeRepairService /> }] : []),
     // Audit History is deliberately NOT here — it stays admin-only.
     { label: 'Attendance', path: ROUTES.EMPLOYEE.ATTENDANCE, icon: <MdEventAvailable /> },
     { label: 'Leave', path: ROUTES.EMPLOYEE.LEAVES, icon: <MdBeachAccess /> },
