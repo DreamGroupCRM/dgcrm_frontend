@@ -52,6 +52,7 @@ export interface MntReceipt {
 }
 export interface MntDashboard {
   as_of: string; from: string; to: string;
+  billing: { last_run_at: string | null; charges_added: number; error: string | null } | null;
   totals: { outstanding: number; collections: number; advance: number; customers: number; pending_customers: number; pending_flats: number; unknown_earlier_due: number };
   ages: Record<string, number>;
   buildings: { building: string; flats: number; pending_flats: number; outstanding: number; credit: number }[];

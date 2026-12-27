@@ -4,6 +4,7 @@
 // the pending list (WhatsApp from the flat's page). Every figure drills in.
 import React, { useCallback, useEffect, useState } from 'react';
 import type { AppTheme } from '../../styles/theme';
+import { toast } from '@/utils/toast';
 import { mnt, errText, MntDashboard as Dash } from '../../services/maintenanceService';
 import { rs, monthLabel, todayYmd, AGE_LABEL, STATUS_TONE, Pill, Stat, StateBox } from './mntUi';
 
@@ -18,6 +19,13 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
   }, [f]);
   useEffect(() => { void load(); }, [load]);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
+  // Safe to run any time: only missing months are added (never twice).
+  const [running, setRunning] = useState(false);
+  const runNow = async () => {
+    setRunning(true);
+    try { const r = await mnt.runBilling(); toast.success(`Billing done · ${r.added} month${r.added === 1 ? '' : 's'} added${r.skipped_no_rate ? ` · ${r.skipped_no_rate} waiting for a rate` : ''}`); void load(); }
+    catch (e) { toast.error(errText(e)); } finally { setRunning(false); }
+  };
 
   const card: React.CSSProperties = { background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` };
   const input: React.CSSProperties = { border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText };
@@ -49,6 +57,10 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
         </div>
       </section>
 
+      <div className="mnt-row" style={{ justifyContent: 'space-between', fontSize: 12.5, color: t.textSecondary }}>
+        <span>{d.billing ? <>Monthly billing last ran {d.billing.last_run_at ? new Date(d.billing.last_run_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '—'}{d.billing.error ? <b style={{ color: '#b91c1c' }}> · failed: {d.billing.error}</b> : ''}</> : 'Monthly billing has not run yet.'}</span>
+        <button type="button" disabled={running} onClick={() => void runNow()} className="master-btn-primary" style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>{running ? 'Running…' : 'Run billing now'}</button>
+      </div>
       <div className="mnt-grid" style={{ marginBottom: 0 }}>
         <Stat t={t} label={`Outstanding · ${f.as_of === today ? 'today' : f.as_of}`} value={rs(d.totals.outstanding)} tone="#b91c1c" sub={d.totals.unknown_earlier_due ? `incl. ${rs(d.totals.unknown_earlier_due)} earlier · period unknown` : undefined} onClick={() => set('status', '')} />
         <Stat t={t} label="Collected (net)" value={rs(d.totals.collections)} tone="#166534" sub={`${f.from} – ${f.to}`} />

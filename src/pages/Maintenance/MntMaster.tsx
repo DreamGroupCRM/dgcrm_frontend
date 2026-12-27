@@ -119,6 +119,10 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
   const [ownerName, setOwnerName] = useState(flat.customer_name ?? '');
   const [ownerMobile, setOwnerMobile] = useState(flat.customer_mobile ?? '');
   const [transfer, setTransfer] = useState(false);
+  // Review fix — old building (paper register up to a month) or a new possession.
+  const [kind, setKind] = useState<'new' | 'old'>('new');
+  const [cutoff, setCutoff] = useState('');
+  const [backdated, setBackdated] = useState(false);
   const [busy, setBusy] = useState(false);
   // Mid-month possession: the first full month is the next one (no daily proration).
   useEffect(() => {
@@ -136,7 +140,9 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
         if (!possession) throw new Error('Enter the possession date.');
         if (!start) throw new Error('Pick the first billing month.');
         if (!confirm) throw new Error('Tick to confirm the first billing month.');
-        const body = { flat_id: flat.flat_id, customer_id: transfer ? null : flat.customer_id, owner_name: ownerName || null, owner_mobile: ownerMobile || null, possession_date: possession, billing_start_month: start, confirm_billing_start: true, collector_employee_id: collector ? Number(collector) : null, flat_rate_paise: override ? toPaise(override) : null };
+        if (!transfer && kind === 'old' && !cutoff) throw new Error('Enter the last month covered by the paper register.');
+        const body = { flat_id: flat.flat_id, customer_id: transfer ? null : flat.customer_id, owner_name: ownerName || null, owner_mobile: ownerMobile || null, possession_date: possession, billing_start_month: start, confirm_billing_start: true, collector_employee_id: collector ? Number(collector) : null, flat_rate_paise: override ? toPaise(override) : null,
+          cutoff_month: !transfer && kind === 'old' ? cutoff : null, confirm_backdated: backdated };
         if (transfer && acc) await mnt.transfer(acc.id, { ...body, from_month: start });
         else await mnt.createAccount(body);
         toast.success(transfer ? 'New owner set up — the old period keeps its history' : 'Maintenance set up');
@@ -158,6 +164,20 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
           <div style={{ fontSize: 18, fontWeight: 900 }}>{editing ? 'Maintenance account' : transfer ? 'Transfer to a new owner' : 'Set up maintenance'}</div>
           <div style={{ fontSize: 13.5, color: accent, fontWeight: 700 }}>{buildingName} · {wingLabel(flat.wing_name)} · Flat {flat.flat_number}</div>
         </div>
+        {!editing && !transfer && (
+          <div className="mnt-row" role="radiogroup" aria-label="Building type">
+            {([['new', 'New possession'], ['old', 'Old building · paper register']] as const).map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className="mnt-big-btn"
+                style={{ flex: '1 1 150px', fontSize: 13.5, border: `1.5px solid ${kind === k ? accent : t.inputBorder}`, background: kind === k ? accent : t.surfaceBg, color: kind === k ? '#fff' : t.textPrimary }}>{l}</button>
+            ))}
+          </div>
+        )}
+        {!editing && !transfer && kind === 'old' && (
+          <label className="mnt-field">Paper register covers up to (month) *
+            <input type="month" value={cutoff} max={thisMonth()} onChange={(e) => setCutoff(e.target.value)} style={input} />
+            <span style={{ fontWeight: 400, color: t.textSecondary }}>The CRM bills from the month after this. Enter the old dues next in “Old dues &amp; Advance”.</span>
+          </label>
+        )}
         {!editing && (
           <>
             <div className="mnt-form">
@@ -171,6 +191,12 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
               I confirm billing starts in {start ? monthLabel(start) : '—'} (never before possession).
             </label>
+            {kind === 'new' && !transfer && start && start < thisMonth() && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, fontWeight: 600, padding: '8px 12px', borderRadius: 10, background: '#fef3c7', color: '#92400e' }}>
+                <input type="checkbox" checked={backdated} onChange={(e) => setBackdated(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+                Billing starts in the past: the months from {monthLabel(start)} are owed and are not in any paper register.
+              </label>
+            )}
           </>
         )}
         {editing && <div style={{ fontSize: 13 }}>Possession {dateLabel(acc!.possession_date)} · billing from {monthLabel(acc!.billing_start_month)} · now {rs(acc!.monthly_rate)}/month</div>}

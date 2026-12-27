@@ -5,6 +5,8 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import type { MntReceipt } from '../../services/maintenanceService';
 import { rs, dateLabel, monthLabel, MODE_LABEL, wingLabel } from './mntUi';
+import { downloadReceiptPdf } from './mntReceiptPdf';
+import { toast } from '@/utils/toast';
 
 const MntReceiptModal: React.FC<{ r: MntReceipt; onClose: () => void }> = ({ r, onClose }) => createPortal(
   <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1400, background: 'rgba(15,23,42,0.5)', padding: 12 }}
@@ -50,7 +52,8 @@ const MntReceiptModal: React.FC<{ r: MntReceipt; onClose: () => void }> = ({ r, 
       <div style={{ marginTop: 4, fontSize: 11.5, color: '#6b7280' }}>Maintenance only — separate from flat purchase instalments.</div>
       <div className="mnt-noprint" style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <button type="button" onClick={onClose} style={{ minHeight: 44, padding: '8px 16px', borderRadius: 10, border: '1px solid #d1d5db', background: '#fff', fontWeight: 700, cursor: 'pointer' }}>Close</button>
-        <button type="button" onClick={() => window.print()} className="master-btn-primary" style={{ minHeight: 44 }}>Print / Save PDF</button>
+        <button type="button" onClick={() => window.print()} style={{ minHeight: 44, padding: '8px 16px', borderRadius: 10, border: '1px solid #0f766e', background: '#fff', color: '#0f766e', fontWeight: 700, cursor: 'pointer' }}>Print</button>
+        <button type="button" onClick={() => void downloadReceiptPdf(r).catch(() => toast.error('Could not make the PDF. Use Print instead.'))} className="master-btn-primary" style={{ minHeight: 44 }}>Download PDF</button>
       </div>
     </div>
   </div>,
