@@ -29,6 +29,7 @@ export async function downloadReceiptPdf(r: MntReceipt): Promise<void> {
     autoTable(doc, {
       startY: y, head: [['Settled', 'Amount']], body: r.allocation.map((a) => [a.month ? monthLabel(a.month) : a.label, rs(a.amount)]),
       styles: { font: RUPEE_FONT, fontSize: 9.5 }, headStyles: { fillColor: '#0f766e' }, columnStyles: { 1: { halign: 'right' } }, margin: { left: 32, right: 32 },
+      didParseCell: (c) => { if (c.column.index === 1) c.cell.styles.halign = 'right'; },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
   }

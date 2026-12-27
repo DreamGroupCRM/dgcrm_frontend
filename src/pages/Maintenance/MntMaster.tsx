@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
 import type { AppTheme } from '../../styles/theme';
 import { mnt, errText, MasterData, MasterFlat } from '../../services/maintenanceService';
-import { rs, toPaise, monthLabel, dateLabel, thisMonth, Pill, StateBox, wingLabel } from './mntUi';
+import { rs, toPaise, monthLabel, dateLabel, thisMonth, nextMonth, Pill, StateBox, wingLabel } from './mntUi';
 
 const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: number) => void; onSetup: (id: number) => void }> = ({ t, accent, onOpenLedger, onSetup }) => {
   const [buildingId, setBuildingId] = useState<number | ''>('');
@@ -18,7 +18,7 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
   const [drawer, setDrawer] = useState<MasterFlat | null>(null);
   const [collectors, setCollectors] = useState<{ id: number; name: string }[]>([]);
   const [rate, setRate] = useState('');
-  const [rateFrom, setRateFrom] = useState(thisMonth());
+  const [rateFrom, setRateFrom] = useState(nextMonth());
 
   const load = useCallback(async () => {
     setError('');
@@ -148,8 +148,8 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
         toast.success(transfer ? 'New owner set up — the old period keeps its history' : 'Maintenance set up');
       } else {
         await mnt.updateAccount(acc.id, { collector_employee_id: collector ? Number(collector) : null });
-        // A new flat rate counts from this month on; months already billed keep theirs.
-        if (override) await mnt.setRate({ building_id: buildingId, flat_id: flat.flat_id, rate_paise: toPaise(override), effective_from: thisMonth() });
+        // A new flat rate counts from next month; months already billed keep theirs.
+        if (override) await mnt.setRate({ building_id: buildingId, flat_id: flat.flat_id, rate_paise: toPaise(override), effective_from: nextMonth() });
         toast.success('Saved');
       }
       onSaved();
@@ -207,7 +207,7 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
               {collectors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="mnt-field">Flat rate override ₹ (optional)<input inputMode="decimal" value={override} onChange={(e) => setOverride(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Building default" style={input} /></label>
+          <label className="mnt-field">{editing ? `New flat rate ₹ from ${monthLabel(nextMonth())} (optional)` : 'Flat rate override ₹ (optional)'}<input inputMode="decimal" value={override} onChange={(e) => setOverride(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Building default" style={input} /></label>
         </div>
         {editing && <div style={{ fontSize: 12, color: t.textSecondary }}>A new collector sees this flat from now; receipts already taken stay with who collected them.</div>}
         <div className="mnt-row" style={{ marginTop: 4 }}>
@@ -215,7 +215,7 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
           <button type="button" onClick={() => void save()} disabled={busy} className="mnt-big-btn" style={{ flex: 1, border: 'none', background: accent, color: '#fff' }}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
         {acc && !transfer && (
-          <button type="button" onClick={() => { setTransfer(true); setPossession(''); setStart(thisMonth()); setConfirm(false); setOwnerName(''); setOwnerMobile(''); }}
+          <button type="button" onClick={() => { setTransfer(true); setPossession(''); setStart(nextMonth()); setConfirm(false); setOwnerName(''); setOwnerMobile(''); }}
             style={{ background: 'none', border: 'none', color: '#b45309', fontWeight: 700, cursor: 'pointer', textAlign: 'left', padding: 0 }}>
             Flat sold / transferred? Close this period and set up the new owner →
           </button>

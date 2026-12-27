@@ -62,7 +62,7 @@ const MntCollection: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: 
     <div className="mnt-two">
       <div className={picked ? 'mnt-hide-phone' : undefined}>{list}</div>
       {picked ? <CollectPanel key={picked} t={t} accent={accent} id={picked} onBack={() => setPicked(null)} onSaved={() => void load()} onOpenLedger={onOpenLedger} />
-        : <div className="mnt-hide-phone"><StateBox t={t} kind="empty" text="Pick a flat on the left to collect." /></div>}
+        : <div className="mnt-wide-only"><StateBox t={t} kind="empty" text="Pick a flat from the list to collect." /></div>}
       <style>{`@media (max-width: 900px) { .mnt-hide-phone { display: ${picked ? 'none' : 'block'}; } }`}</style>
     </div>
   );

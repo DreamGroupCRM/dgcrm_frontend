@@ -19,6 +19,9 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
   }, [f]);
   useEffect(() => { void load(); }, [load]);
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
+  // Phones: the filters fold away so the totals are on the first screen.
+  const [narrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches);
+  const [showFilters, setShowFilters] = useState(!narrow);
   // Safe to run any time: only missing months are added (never twice).
   const [running, setRunning] = useState(false);
   const runNow = async () => {
@@ -34,11 +37,18 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
   if (error) return <StateBox t={t} kind="error" text={error} onRetry={() => void load()} />;
   if (!d) return <StateBox t={t} kind="loading" />;
   const pendingFiltered = d.pending;
+  const activeFilters = [f.building_id, f.employee_id, f.status, f.age].filter(Boolean).length;
   const maxB = Math.max(1, ...d.buildings.map((b) => b.outstanding));
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <section className="mnt-card" style={card}>
-        <div className="mnt-form">
+        {narrow && (
+          <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters((x) => !x)}
+            style={{ width: '100%', minHeight: 44, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'none', border: 'none', color: t.textPrimary, fontWeight: 800, fontSize: 14, cursor: 'pointer', padding: 0 }}>
+            <span>Filters{activeFilters ? ` · ${activeFilters} on` : ''}</span><span aria-hidden>{showFilters ? '▴' : '▾'}</span>
+          </button>
+        )}
+        {showFilters && <div className="mnt-form" style={narrow ? { marginTop: 8 } : undefined}>
           <label className="mnt-field">Outstanding as of<input type="date" value={f.as_of} max={today} onChange={(e) => set('as_of', e.target.value)} style={input} /></label>
           <label className="mnt-field">Collections from<input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} style={input} /></label>
           <label className="mnt-field">to<input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} style={input} /></label>
@@ -54,7 +64,7 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
           <label className="mnt-field">Oldest unpaid
             <select value={f.age} onChange={(e) => set('age', e.target.value)} style={input}><option value="">Any age</option>{Object.entries(AGE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
-        </div>
+        </div>}
       </section>
 
       <div className="mnt-row" style={{ justifyContent: 'space-between', fontSize: 12.5, color: t.textSecondary }}>

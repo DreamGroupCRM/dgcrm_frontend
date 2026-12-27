@@ -17,6 +17,8 @@ export const dateLabel = (d: string | null | undefined) =>
   d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 export const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const thisMonth = () => todayYmd().slice(0, 7);
+/** The month after this one (a new rate on a billed account starts here). */
+export const nextMonth = () => { const [y, m] = thisMonth().split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 export const newKey = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}${Math.random().toString(36).slice(2)}`);
 /** "Wing B" as stored, or "Wing B" from "B" — never "Wing Wing B". */
 export const wingLabel = (w: string | null | undefined) => (!w ? 'Wing —' : /^\s*wing\b/i.test(w) ? w.trim() : `Wing ${w.trim()}`);
@@ -67,7 +69,7 @@ export const MNT_CSS = `
 .mnt-table td { padding: 9px 10px; vertical-align: top; font-variant-numeric: tabular-nums; }
 .mnt-big-btn { min-height: 46px; padding: 10px 18px; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer; }
 .mnt-two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-@media (max-width: 900px) { .mnt-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .mnt-two { grid-template-columns: minmax(0, 1fr); } .mnt-wide-only { display: none; } }
 @media (max-width: 600px) {
   .mnt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mnt-tabs button { flex: 1 1 calc(50% - 6px); }
