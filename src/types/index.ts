@@ -1366,6 +1366,8 @@ export interface Lead {
   updated_at: string;
   /** V_31.0 — missed calls from this lead since its last connected call. */
   missed_calls?: number;
+  /** 28 Dec — talked to on a call, no remark / next follow-up yet (server rule). */
+  is_incomplete?: boolean;
   /** V_32.0 — written remarks (the number on the Follow-up chat icon). */
   remark_count?: number;
   /** V_32.0 — the latest written remark (list's Last Comment column). */
