@@ -480,7 +480,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     </>
   );
   // 26 Dec (client) — "Complete" on New → Incomplete / Missed calls leads.
-  const needsCompleting = (l: Lead) => (newSub === 'incomplete' || (l.missed_calls ?? 0) > 0) && STAGE_STATUSES.new.includes(l.status as never);
+  const needsCompleting = (l: Lead) => (newSub === 'incomplete' || l.is_incomplete || (l.missed_calls ?? 0) > 0) && STAGE_STATUSES.new.includes(l.status as never);
   // A lead made before its latest call by more than 5 minutes was already in the CRM.
   // `withinDays`: only when that call was in the last N days (the tag on every list).
   const callerExisting = (l: Lead, withinDays?: number) => {
@@ -622,9 +622,9 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
       <div className="lv-tools lv-quick" role="group" aria-label="Show only">
         <span className="lv-quick-label" style={{ color: t.textSecondary }}>Show only</span>
         <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-          onClick={() => { if (newSub === 'missed') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setNewSub('missed'); }} />
+          onClick={() => { if (newSub === 'missed') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('missed'); }} />
         <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
-          onClick={() => { if (newSub === 'incomplete') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setNewSub('incomplete'); }} />
+          onClick={() => { if (newSub === 'incomplete') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('incomplete'); }} />
       </div>
 
       {/* Filters, right above the table: Search, All Employees, Category,
@@ -649,7 +649,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             chips into one "Follow-up" filter here, beside the other filters
             (it filters the rows only; the tab counts never change with it). */}
         <select className="lv-due" value={dueFilter ?? ''} aria-label="Follow-up date"
-          onChange={(e) => setDueFilter((e.target.value || null) as DueKey | null)}
+          onChange={(e) => { const v = (e.target.value || null) as DueKey | null; setDueFilter(v); if (v) setNewSub(null); }}
           style={{ background: dueFilter ? (dueFilter === 'overdue' ? '#fee2e2' : dueFilter === 'today' ? '#dbeafe' : '#dcfce7') : t.inputBg,
             border: `1px solid ${dueFilter === 'overdue' ? '#dc2626' : dueFilter === 'today' ? '#2563eb' : dueFilter === 'upcoming' ? '#047857' : t.inputBorder}`,
             borderRadius: 8, padding: '8px 10px', color: dueFilter === 'overdue' ? '#b91c1c' : dueFilter === 'today' ? '#1d4ed8' : dueFilter === 'upcoming' ? '#047857' : t.inputText,
@@ -725,8 +725,9 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     </div>
                   </div>
                   <div style={{ display: 'grid', justifyItems: 'end', gap: 6, flexShrink: 0 }}>
-                    <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
-                    {needsCompleting(l) && <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />}
+                    {/* 28 Dec (client) — a lead to complete shows only Complete; its category is set there. */}
+                    {needsCompleting(l) ? <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />
+                      : <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />}
                     <LeadAgeBadge createdAt={l.created_at} />
                   </div>
                 </div>
@@ -813,8 +814,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     </td>
                     <td>
                       <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
-                        <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />
-                        {needsCompleting(l) && <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />}
+                        {needsCompleting(l) ? <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />
+                          : <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />}
                       </div>
                     </td>
                     <td><SourceBadge source={l.source} /></td>
