@@ -32,7 +32,6 @@ import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
 import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
-import AppDownloadButton from './AppDownloadButton';
 import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
 import { ChangeRequestRow } from '../../services/changeRequestsService';
@@ -125,7 +124,6 @@ const LIST_CSS = `
 .lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 .lv-assign select { width: 190px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
-.lv-app { display: contents; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .lv-search { width: 230px; min-width: 0 !important; flex: 0 0 auto !important; }
 .lv-emp { width: 180px; }
@@ -142,9 +140,6 @@ const LIST_CSS = `
   .lv-tabs > button { padding: 7px 8px !important; font-size: 13.5px !important; }
   .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
-  .lv-app { display: block; }
-  .lv-app > * { width: 100%; justify-content: center; }
-  .lv-app > div > button.master-btn-primary { width: 100%; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0 !important; }
   .lv-quick-label { grid-column: 1 / -1; }
   .lv-quick-sep, .lv-spacer { display: none; }
@@ -236,6 +231,9 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [editLead, setEditLead] = useState<Lead | null>(null);
   const pickStage = (k: StageKey) => { setStage(k); setStatusFilter('all'); setGroup((g) => (k === 'all' ? g : groupOf(k))); if (k !== 'new') setNewSub(null); };
   const pickGroup = (g: GroupKey) => { setGroup(g); setStage('all'); setStatusFilter('all'); setNewSub(null); };
+  // 29 Dec (client) — a click on the tabs at the top (All / Active / Inactive
+  // and the stages under them) starts clean: every filter below is reset.
+  const resetLowerFilters = () => { setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setDueFilter(null); setCreatedFrom(''); setCreatedTo(''); setNewSub(null); setPage(1); };
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useListPageState('page', 1);
   const [limit, setLimit] = useListPageState('limit', 20);
@@ -535,13 +533,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           with the chips below); the stages as text tabs; one "Show only"
           strip; then search and the other filters right above the table. */}
       <div className="lv-tools lv-actions">
-        {/* V_32.0 (client review, 21 Dec) — the Leads Report page. */}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
-          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdInsights size={17} /> Report
-        </button>
-        {/* Calls app next to Today's work (on a phone: in the same 2-column grid). */}
-        <div className="lv-app"><AppDownloadButton t={t} accent={accent} /></div>
+        {/* 29 Dec (client) — the Calls app button is gone from Leads (the APK
+            stays in Settings); Report and My / Team Data sit at the right. */}
         {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
         {isAdmin && (
           <>
@@ -565,19 +558,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           </button>
         )}
         <span className="lv-spacer" aria-hidden="true" />
-        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
-          <MdAdd size={18} /> Add Lead
-        </button>
-        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
-          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
-        </button>
-      </div>
-      {/* V_32.0 (client review) — the page name is in the strip above; here the
-          category tabs, then the tools row, then the filters right above the table. */}
-      <div className="lv-tabs" role="group" aria-label="Lead groups">
         {viewerIsHead && (
-          <div role="radiogroup" aria-label="Show data" className="flex items-center gap-2" style={{ marginRight: 8 }}>
+          <div role="radiogroup" aria-label="Show data" className="flex items-center gap-2" >
             {([['mine', 'My Data', '#2563eb'], ['team', 'Team Data', '#15803d']] as const).map(([key, label, color]) => {
               const on = dataScope === key;
               return (
@@ -591,12 +573,27 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             })}
           </div>
         )}
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
+          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+          <MdInsights size={17} /> Report
+        </button>
+        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
+          <MdAdd size={18} /> Add Lead
+        </button>
+        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
+          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+      {/* V_32.0 (client review) — the page name is in the strip above; here the
+          category tabs, then the tools row, then the filters right above the table. */}
+      <div className="lv-tabs" role="group" aria-label="Lead groups">
         <div className="lv-seg" role="group" aria-label="Lead groups">
           {GROUPS.map((g) => {
             const count = g.stages.reduce((n, k) => n + STAGE_STATUSES[k].reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
             return (
               <StageTab key={g.key} status={g.key === 'inactive' ? 'not_interested' : g.key === 'active' ? 'follow_up' : null}
-                label={g.label} hint={g.hint} count={count} active={group === g.key && statusFilter === 'all'} onClick={() => pickGroup(g.key)} />
+                label={g.label} hint={g.hint} count={count} active={group === g.key && statusFilter === 'all'} onClick={() => { resetLowerFilters(); pickGroup(g.key); }} />
             );
           })}
         </div>
@@ -607,7 +604,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             const count = st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
             const on = stage === st.key && statusFilter === 'all';
             return (
-              <button key={st.key} type="button" role="tab" aria-selected={on} title={st.hint} onClick={() => pickStage(on ? 'all' : st.key)}
+              <button key={st.key} type="button" role="tab" aria-selected={on} title={st.hint} onClick={() => { resetLowerFilters(); pickStage(on ? 'all' : st.key); }}
                 style={{ color: on ? accent : t.textSecondary, borderBottom: `3px solid ${on ? accent : 'transparent'}` }}>
                 {st.label} <span style={{ color: on ? accent : t.textPrimary }}>{count}</span>
               </button>
@@ -619,13 +616,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
 
       {/* 26 Dec (client) — "Show only": filters the rows only; tap again to
           remove. Missed / Incomplete are New leads (picking one opens New). */}
-      <div className="lv-tools lv-quick" role="group" aria-label="Show only">
+      {stage === 'new' && (<div className="lv-tools lv-quick" role="group" aria-label="Show only">
         <span className="lv-quick-label" style={{ color: t.textSecondary }}>Show only</span>
         <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
           onClick={() => { if (newSub === 'missed') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('missed'); }} />
         <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
           onClick={() => { if (newSub === 'incomplete') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('incomplete'); }} />
-      </div>
+      </div>)}
 
       {/* Filters, right above the table: Search, All Employees, Category,
           Source and one From – To calendar; Add Lead and Refresh at the right. */}

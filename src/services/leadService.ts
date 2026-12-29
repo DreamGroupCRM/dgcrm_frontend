@@ -55,6 +55,18 @@ export const changeLeadStage = async (id: string | number, body: LeadStageChange
   return res.data;
 };
 
+/** 29 Dec (client) — the Complete popup's one-click outcomes (New leads; no call-back needed). */
+export const quickCloseLead = async (id: string | number, action: 'existing_customer' | 'wrong_number' | 'personal', note?: string): Promise<{ status: string }> => {
+  const res = await axiosInstance.post(`/leads/${id}/quick-close`, { action, ...(note ? { note } : {}) });
+  return res.data;
+};
+
+/** 29 Dec (client) — WhatsApp details for a lead (the project's brochure message). */
+export const fetchLeadWhatsapp = async (id: string | number): Promise<{ phone: string; text: string }> => {
+  const res = await axiosInstance.get(`/leads/${id}/whatsapp`);
+  return res.data;
+};
+
 /** V_31.0 (client review) — a lead with missed calls not returned yet. */
 export interface MissedCallLead {
   lead_id: number; name: string; status: string | null; category: string | null; mobile_number: string | null;

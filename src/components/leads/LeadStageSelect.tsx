@@ -17,7 +17,7 @@ import type { AppTheme } from '../../styles/theme';
 import type { Lead } from '../../types/index';
 import { LEAD_STATUS_LABELS } from '../../types/index';
 import { LeadStage, STAGE_LABELS, STAGE_STATUSES, STAGE_TABS, canMoveLead, stageOf } from '../../utils/leadStages';
-import { changeLeadStage, fetchLeadProjects, LeadStageChange, updateLead } from '../../services/leadService';
+import { changeLeadStage, fetchLeadProjects, fetchLeadWhatsapp, LeadStageChange, quickCloseLead, updateLead } from '../../services/leadService';
 import { LEAD_STATUS_FAMILY, useAppearanceTokens } from '../../styles/appearanceTokens';
 
 const TARGET: Record<string, string> = {
@@ -76,6 +76,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   const [reason, setReason] = useState<LeadStageChange['reason'] | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmPersonal, setConfirmPersonal] = useState(false);
   // V_32.0 (client review) — the stage list is our own menu (not a native
   // <select>), so picking the lead's own stage again also opens the popup.
   const [menu, setMenu] = useState<{ top: number; left: number; up: boolean } | null>(null);
@@ -197,6 +198,32 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     if (!note.trim()) { toast.error('Write a remark.'); return; }
     void save({ stage: ask as LeadStageChange['stage'], at, reason: ask === 'not_interested' ? reason ?? undefined : undefined, note: note.trim() });
   };
+
+  // 29 Dec (client) — the after-call popup's other outcomes on Complete too:
+  // Existing customer / Wrong number close the lead, Personal call hides it,
+  // WhatsApp details opens WhatsApp. No call-back needed first.
+  const quick = async (action: 'existing_customer' | 'wrong_number' | 'personal') => {
+    setSaving(true);
+    try {
+      await quickCloseLead(lead.id, action, note.trim() || undefined);
+      toast.success(action === 'personal' ? `${lead.name}: personal call — removed from the list.` : `${lead.name} → ${action === 'wrong_number' ? 'Wrong number' : 'Existing customer'}`);
+      setAsk(null); setCompleting(false); setConfirmPersonal(false);
+      onChanged();
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not save. Try again.');
+    } finally { setSaving(false); }
+  };
+  const whatsapp = async () => {
+    try {
+      const w = await fetchLeadWhatsapp(lead.id);
+      const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (mobile) window.open(`https://wa.me/${w.phone}?text=${encodeURIComponent(w.text)}`, '_blank', 'noopener');
+      else window.location.href = `whatsapp://send?phone=${w.phone}&text=${encodeURIComponent(w.text)}`;
+    } catch (e) {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not open WhatsApp for this lead.');
+    }
+  };
+  const smallBtn = (bg: string, fg: string, border = 'none'): React.CSSProperties => ({ padding: '7px 12px', borderRadius: 8, border, background: bg, color: fg, fontWeight: 700, fontSize: 12.5, cursor: saving ? 'wait' : 'pointer', whiteSpace: 'nowrap' });
 
   const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText, fontSize: 13, boxSizing: 'border-box' };
 
@@ -346,8 +373,27 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                 placeholder="What did the customer say?" style={{ ...inputStyle, resize: 'vertical', fontSize: 14, lineHeight: 1.4 }} />
               <span style={{ fontWeight: 400, fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/500 · shows in Chat History</span>
             </label>
+            {completing && (
+              <div style={{ display: 'grid', gap: 6, borderTop: `1px dashed ${t.surfaceBorder}`, paddingTop: 10 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary }}>Or, without a follow-up</span>
+                {confirmPersonal ? (
+                  <div className="flex flex-wrap items-center gap-2" style={{ fontSize: 12.5 }}>
+                    <span style={{ fontWeight: 600 }}>Remove this lead from the list as a personal call?</span>
+                    <button type="button" disabled={saving} onClick={() => void quick('personal')} style={smallBtn('#dc2626', '#fff')}>Yes, personal call</button>
+                    <button type="button" disabled={saving} onClick={() => setConfirmPersonal(false)} style={smallBtn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>No</button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={saving} onClick={() => setConfirmPersonal(true)} title="Removed from the lists; its history stays" style={smallBtn(t.surfaceBg, '#b91c1c', '1px solid #fca5a5')}>Personal call</button>
+                    <button type="button" disabled={saving} onClick={() => void whatsapp()} style={smallBtn('#16a34a', '#fff')}>WhatsApp details</button>
+                    <button type="button" disabled={saving} onClick={() => void quick('wrong_number')} style={smallBtn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Wrong number</button>
+                    <button type="button" disabled={saving} onClick={() => void quick('existing_customer')} style={smallBtn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Existing customer</button>
+                  </div>
+                )}
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button type="button" onClick={() => { setAsk(null); setCompleting(false); }} disabled={saving}
+              <button type="button" onClick={() => { setAsk(null); setCompleting(false); setConfirmPersonal(false); }} disabled={saving}
                 style={{ padding: '10px 14px', borderRadius: 8, border: `1px solid ${t.surfaceBorder}`, background: t.insetBg, color: t.textPrimary, cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
               <button type="button" onClick={submitAsk} disabled={saving} className="master-btn-primary" style={{ justifyContent: 'center' }}>{saving ? 'Saving…' : 'Save'}</button>
             </div>
