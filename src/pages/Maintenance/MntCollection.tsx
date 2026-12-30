@@ -23,7 +23,7 @@ const MntCollection: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: 
 
   const card: React.CSSProperties = { background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}` };
   const list = (
-    <section className="mnt-card" style={card} aria-label="Assigned flats">
+    <section className="mnt-card" style={card} aria-label="Assigned flats" data-tour="collect-list">
       <div style={{ position: 'relative', marginBottom: 10 }}>
         <MdSearch size={18} style={{ position: 'absolute', left: 10, top: 12, color: t.textSecondary }} />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search mobile, flat or name" aria-label="Search"

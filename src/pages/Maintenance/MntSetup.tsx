@@ -36,7 +36,7 @@ const MntSetup: React.FC<{ t: AppTheme; accent: string; accountId: number | null
             </select>
           </label>
         </div>
-        <div className="mnt-row" role="tablist" style={{ marginTop: 10 }}>
+        <div className="mnt-row" role="tablist" data-tour="setup-modes" style={{ marginTop: 10 }}>
           {([['old', 'Old building · paper register'], ['new', 'New building · advance plan']] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className="mnt-big-btn"
               style={{ flex: '1 1 200px', border: `1.5px solid ${kind === k ? accent : t.inputBorder}`, background: kind === k ? accent : t.surfaceBg, color: kind === k ? '#fff' : t.textPrimary }}>{l}</button>

@@ -18,7 +18,7 @@ const MntLedgerPicker: React.FC<{ t: AppTheme; accent: string; onOpen: (id: numb
     return () => window.clearTimeout(id);
   }, [search]);
   return (
-    <section className="mnt-card" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: 'grid', gap: 10 }} aria-label="Open a ledger">
+    <section className="mnt-card" style={{ background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, display: 'grid', gap: 10 }} aria-label="Open a ledger" data-tour="ledger-picker">
       <div style={{ fontWeight: 800, color: t.textPrimary }}>Open a flat's ledger</div>
       <div style={{ position: 'relative' }}>
         <MdSearch size={18} style={{ position: 'absolute', left: 10, top: 12, color: t.textSecondary }} />

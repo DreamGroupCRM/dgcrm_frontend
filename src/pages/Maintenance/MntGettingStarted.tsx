@@ -7,7 +7,7 @@ import type { MntSummary } from '../../services/maintenanceService';
 
 type Go = (tab: 'dashboard' | 'master' | 'setup' | 'collection') => void;
 
-const MntGettingStarted: React.FC<{ t: AppTheme; accent: string; s: MntSummary; go: Go; sampleOnDashboard?: boolean }> = ({ t, accent, s, go, sampleOnDashboard }) => {
+const MntGettingStarted: React.FC<{ t: AppTheme; accent: string; s: MntSummary; go: Go}> = ({ t, accent, s, go }) => {
   if (!s.admin) {
     if (s.assigned_to_me) return null;
     return (
@@ -38,7 +38,6 @@ const MntGettingStarted: React.FC<{ t: AppTheme; accent: string; s: MntSummary; 
           </li>
         ))}
       </ol>
-      {sampleOnDashboard && <div style={{ fontSize: 13, color: '#92400e' }}>On this UAT test copy you can also <button type="button" onClick={() => go('dashboard')} style={{ background: 'none', border: 0, padding: 0, color: '#92400e', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}>load sample data</button> from the Dashboard to try every case.</div>}
     </section>
   );
 };

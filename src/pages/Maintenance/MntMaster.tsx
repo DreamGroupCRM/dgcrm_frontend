@@ -61,7 +61,7 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
           <label className="mnt-field">Search<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Flat, name or mobile" style={input} /></label>
         </div>
         {buildingId !== '' && (
-          <div className="mnt-row" style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${t.divider}` }}>
+          <div className="mnt-row" data-tour="rate" style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${t.divider}` }}>
             <span style={{ fontSize: 13 }}>Building default rate: <b>{rs(building?.default_rate_paise)}</b> / month</span>
             <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))} placeholder="New rate ₹" aria-label="New default rate" style={{ ...input, minHeight: 40, borderRadius: 8, padding: '6px 8px', width: 120 }} />
             <input type="month" value={rateFrom} onChange={(e) => setRateFrom(e.target.value)} aria-label="From month" style={{ ...input, minHeight: 40, borderRadius: 8, padding: '6px 8px' }} />
@@ -95,7 +95,7 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
                             {f.account && !f.account.verified ? <div><Pill bg="#fef3c7" fg="#92400e">Not verified</Pill></div> : null}</td>
                           <td style={td} data-l="">
                             <div className="mnt-row">
-                              <button type="button" className="master-btn-primary" onClick={() => setDrawer(f)} style={f.account ? { background: t.surfaceBg, color: accent, border: `1px solid ${accent}` } : undefined}>{f.account ? 'Edit' : 'Set up'}</button>
+                              <button type="button" className="master-btn-primary" data-tour={f.account ? undefined : 'setup-btn'} onClick={() => setDrawer(f)} style={f.account ? { background: t.surfaceBg, color: accent, border: `1px solid ${accent}` } : undefined}>{f.account ? 'Edit' : 'Set up'}</button>
                               {f.account && <button type="button" className="master-btn-primary" onClick={() => onOpenLedger(f.account!.id)} style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>Ledger</button>}
                               {f.account && <button type="button" className="master-btn-primary" onClick={() => onSetup(f.account!.id)} style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>Old dues / advance</button>}
                             </div>

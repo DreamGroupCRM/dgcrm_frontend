@@ -13,6 +13,8 @@ import MntSetup from './MntSetup';
 import MntLedgerView from './MntLedgerView';
 import MntGettingStarted from './MntGettingStarted';
 import MntLedgerPicker from './MntLedgerPicker';
+import MntTour from './MntTour';
+import { MdTour } from 'react-icons/md';
 import { mnt, type MntSummary } from '../../services/maintenanceService';
 
 type Tab = 'dashboard' | 'collection' | 'master' | 'setup' | 'ledger';
@@ -35,9 +37,9 @@ const MaintenancePage: React.FC = () => {
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, account]);
   // 30 Dec — what is set up yet (refreshed on every tab change), for the first-time guidance.
   const [summary, setSummary] = useState<MntSummary | null>(null);
-  const [sampleOn, setSampleOn] = useState(false);
+  // 31 Dec — "Take the tour" (only when asked; nothing is saved).
+  const [touring, setTouring] = useState(false);
   useEffect(() => { mnt.summary().then(setSummary).catch(() => setSummary(null)); }, [tab, account]);
-  useEffect(() => { if (admin) mnt.sampleStatus().then((s) => setSampleOn(s.available)).catch(() => setSampleOn(false)); }, [admin]);
 
   return (
     <div className="master-page" style={cssVars}>
@@ -49,8 +51,13 @@ const MaintenancePage: React.FC = () => {
             {LABEL[k]}
           </button>
         ))}
+        <button type="button" onClick={() => setTouring(true)} title="A short guide to the Maintenance screens"
+          style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, border: `1.5px dashed ${accent}`, background: t.surfaceBg, color: accent }}>
+          <MdTour size={18} /> Take the tour
+        </button>
       </div>
-      {summary && !(tab === 'ledger' && account) && <MntGettingStarted t={t} accent={accent} s={summary} go={(k) => go(k)} sampleOnDashboard={sampleOn && tab !== 'dashboard'} />}
+      {touring && <MntTour t={t} accent={accent} admin={admin} go={(k) => go(k, k === 'ledger' ? account : null)} onClose={() => setTouring(false)} />}
+      {summary && !(tab === 'ledger' && account) && <MntGettingStarted t={t} accent={accent} s={summary} go={(k) => go(k)} />}
       {tab === 'dashboard' && <MntDashboard t={t} accent={accent} onOpenLedger={(id) => go('ledger', id)} onCollect={(id) => go('collection', id)} />}
       {tab === 'collection' && <MntCollection key={account ?? 0} t={t} accent={accent} initialAccount={account} onOpenLedger={(id) => go('ledger', id)} />}
       {tab === 'master' && <MntMaster t={t} accent={accent} onOpenLedger={(id) => go('ledger', id)} onSetup={(id) => go('setup', id)} />}

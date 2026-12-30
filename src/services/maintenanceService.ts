@@ -92,10 +92,6 @@ export const mnt = {
   dashboard: (p: Record<string, unknown>) => get<MntDashboard>('/dashboard', p),
   runBilling: () => post<{ added: number; skipped_no_rate: number; accounts?: number }>('/billing/run', {}),
   summary: () => get<MntSummary>('/summary'),
-  // UAT only (the server refuses anywhere else).
-  sampleStatus: () => get<{ available: boolean; accounts: number }>('/sample'),
-  loadSample: () => post<{ old_building: string; new_building: string; accounts: number; cases: { case: string; flat: string }[] }>('/sample/load', {}),
-  removeSample: () => post<{ removed: number }>('/sample/remove', {}),
 };
 
 export const errText = (e: unknown, fallback = 'Something went wrong. Try again.') =>

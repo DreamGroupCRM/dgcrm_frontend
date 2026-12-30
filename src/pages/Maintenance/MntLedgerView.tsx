@@ -99,7 +99,7 @@ const MntLedgerView: React.FC<{ t: AppTheme; accent: string; id: number; admin: 
 
       <section className="mnt-card" style={card}>
         <div className="mnt-row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-          <div className="mnt-row" role="tablist">
+          <div className="mnt-row" role="tablist" data-tour="ledger-picker">
             {(['months', 'transactions'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
                 style={{ minHeight: 40, padding: '6px 14px', borderRadius: 999, fontWeight: 700, cursor: 'pointer', border: `1px solid ${view === v ? accent : t.inputBorder}`, background: view === v ? accent : t.surfaceBg, color: view === v ? '#fff' : t.textPrimary }}>
