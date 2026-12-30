@@ -24,6 +24,19 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
   const [showFilters, setShowFilters] = useState(!narrow);
   // Safe to run any time: only missing months are added (never twice).
   const [running, setRunning] = useState(false);
+  // UAT only — sample data to try every case (the server checks it is UAT).
+  const [sample, setSample] = useState<{ available: boolean; accounts: number } | null>(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  useEffect(() => { mnt.sampleStatus().then(setSample).catch(() => setSample(null)); }, []);
+  const sampleAction = async (loadIt: boolean) => {
+    if (!loadIt && !window.confirm('Remove all sample maintenance data? Only the sample flats are removed.')) return;
+    setSampleBusy(true);
+    try {
+      if (loadIt) { const r = await mnt.loadSample(); toast.success(`Sample data loaded: ${r.accounts} flats in ${r.old_building} and ${r.new_building}`); }
+      else { const r = await mnt.removeSample(); toast.success(`Sample data removed (${r.removed} flats)`); }
+      setSample(await mnt.sampleStatus()); void load();
+    } catch (e) { toast.error(errText(e)); } finally { setSampleBusy(false); }
+  };
   const runNow = async () => {
     setRunning(true);
     try { const r = await mnt.runBilling(); toast.success(`Billing done · ${r.added} month${r.added === 1 ? '' : 's'} added${r.skipped_no_rate ? ` · ${r.skipped_no_rate} waiting for a rate` : ''}`); void load(); }
@@ -67,13 +80,22 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
         </div>}
       </section>
 
+      {sample?.available && (
+        <div className="mnt-row" style={{ justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderRadius: 12, background: '#fef3c7', color: '#92400e', border: '1px dashed #f59e0b', fontSize: 13 }}>
+          <span><b>UAT test copy:</b> {sample.accounts ? `sample data is loaded (${sample.accounts} flats, names end with “(sample)”).` : 'load sample flats to try every case (advance, old dues, rate rise, sold flat, ageing).'}</span>
+          {sample.accounts
+            ? <button type="button" disabled={sampleBusy} onClick={() => void sampleAction(false)} className="master-btn-primary" style={{ background: '#fff', color: '#b91c1c', border: '1px solid #fca5a5' }}>{sampleBusy ? 'Removing…' : 'Remove sample data'}</button>
+            : <button type="button" disabled={sampleBusy} onClick={() => void sampleAction(true)} className="master-btn-primary" style={{ background: '#92400e', color: '#fff', border: '1px solid #92400e' }}>{sampleBusy ? 'Loading…' : 'Load sample data'}</button>}
+        </div>
+      )}
       <div className="mnt-row" style={{ justifyContent: 'space-between', fontSize: 12.5, color: t.textSecondary }}>
         <span>{d.billing ? <>Monthly billing last ran {d.billing.last_run_at ? new Date(d.billing.last_run_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '—'}{d.billing.error ? <b style={{ color: '#b91c1c' }}> · failed: {d.billing.error}</b> : ''}</> : 'Monthly billing has not run yet.'}</span>
         <button type="button" disabled={running} onClick={() => void runNow()} className="master-btn-primary" style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>{running ? 'Running…' : 'Run billing now'}</button>
       </div>
       <div className="mnt-grid" style={{ marginBottom: 0 }}>
         <Stat t={t} label={`Outstanding · ${f.as_of === today ? 'today' : f.as_of}`} value={rs(d.totals.outstanding)} tone="#b91c1c" sub={d.totals.unknown_earlier_due ? `incl. ${rs(d.totals.unknown_earlier_due)} earlier · period unknown` : undefined} onClick={() => set('status', '')} />
-        <Stat t={t} label="Collected (net)" value={rs(d.totals.collections)} tone="#166534" sub={`${f.from} – ${f.to}`} />
+        <Stat t={t} label="Collected (net)" value={rs(d.totals.collections)} tone={d.totals.collections < 0 ? '#b91c1c' : '#166534'}
+          sub={d.totals.reversed ? `received ${rs(d.totals.received ?? 0)} · reversed ${rs(d.totals.reversed)} · ${f.from} – ${f.to}` : `${f.from} – ${f.to}`} />
         <Stat t={t} label="Advance held" value={rs(d.totals.advance)} tone="#1d4ed8" onClick={() => set('status', 'advance')} />
         <Stat t={t} label="Customers" value={d.totals.customers} />
         <Stat t={t} label="Pending customers" value={d.totals.pending_customers} onClick={() => set('status', 'unpaid')} />

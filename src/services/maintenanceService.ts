@@ -53,7 +53,7 @@ export interface MntReceipt {
 export interface MntDashboard {
   as_of: string; from: string; to: string;
   billing: { last_run_at: string | null; charges_added: number; error: string | null } | null;
-  totals: { outstanding: number; collections: number; advance: number; customers: number; pending_customers: number; pending_flats: number; unknown_earlier_due: number };
+  totals: { outstanding: number; collections: number; received?: number; reversed?: number; advance: number; customers: number; pending_customers: number; pending_flats: number; unknown_earlier_due: number };
   ages: Record<string, number>;
   buildings: { building: string; flats: number; pending_flats: number; outstanding: number; credit: number }[];
   employees: { employee_id: number | null; name: string; receipts: number; net: number }[];
@@ -91,6 +91,10 @@ export const mnt = {
   whatsapp: (id: number) => post<{ phone: string; text: string; due: number }>(`/accounts/${id}/whatsapp`),
   dashboard: (p: Record<string, unknown>) => get<MntDashboard>('/dashboard', p),
   runBilling: () => post<{ added: number; skipped_no_rate: number }>('/billing/run', {}),
+  // UAT only (the server refuses anywhere else).
+  sampleStatus: () => get<{ available: boolean; accounts: number }>('/sample'),
+  loadSample: () => post<{ old_building: string; new_building: string; accounts: number; cases: { case: string; flat: string }[] }>('/sample/load', {}),
+  removeSample: () => post<{ removed: number }>('/sample/remove', {}),
 };
 
 export const errText = (e: unknown, fallback = 'Something went wrong. Try again.') =>
