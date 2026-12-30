@@ -39,7 +39,7 @@ const MntDashboard: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: n
   };
   const runNow = async () => {
     setRunning(true);
-    try { const r = await mnt.runBilling(); toast.success(`Billing done · ${r.added} month${r.added === 1 ? '' : 's'} added${r.skipped_no_rate ? ` · ${r.skipped_no_rate} waiting for a rate` : ''}`); void load(); }
+    try { const r = await mnt.runBilling(); if (r.accounts === 0) { toast.info('No flat is set up for maintenance yet, so there is nothing to bill. Start in Building & Customer.'); void load(); return; } toast.success(`Billing done · ${r.added} month${r.added === 1 ? '' : 's'} added${r.skipped_no_rate ? ` · ${r.skipped_no_rate} waiting for a rate` : ''}`); void load(); }
     catch (e) { toast.error(errText(e)); } finally { setRunning(false); }
   };
 

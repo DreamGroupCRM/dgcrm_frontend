@@ -90,7 +90,8 @@ export const mnt = {
   followup: (id: number, b: { note?: string; next_call_date?: string | null }) => post<MntFollowup[]>(`/accounts/${id}/followups`, b),
   whatsapp: (id: number) => post<{ phone: string; text: string; due: number }>(`/accounts/${id}/whatsapp`),
   dashboard: (p: Record<string, unknown>) => get<MntDashboard>('/dashboard', p),
-  runBilling: () => post<{ added: number; skipped_no_rate: number }>('/billing/run', {}),
+  runBilling: () => post<{ added: number; skipped_no_rate: number; accounts?: number }>('/billing/run', {}),
+  summary: () => get<MntSummary>('/summary'),
   // UAT only (the server refuses anywhere else).
   sampleStatus: () => get<{ available: boolean; accounts: number }>('/sample'),
   loadSample: () => post<{ old_building: string; new_building: string; accounts: number; cases: { case: string; flat: string }[] }>('/sample/load', {}),
@@ -99,3 +100,6 @@ export const mnt = {
 
 export const errText = (e: unknown, fallback = 'Something went wrong. Try again.') =>
   (e as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+
+/** 30 Dec — what is set up yet (first-time guidance on the screens). */
+export interface MntSummary { admin: boolean; accounts: number; active_accounts: number; buildings_with_rate: number; assigned_to_me: number | null }

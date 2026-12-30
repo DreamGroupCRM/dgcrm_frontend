@@ -31,7 +31,7 @@ const MntCollection: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: 
       </div>
       {error ? <StateBox t={t} kind="error" text={error} onRetry={() => void load()} />
         : rows == null ? <StateBox t={t} kind="loading" />
-          : rows.length === 0 ? <StateBox t={t} kind="empty" text={search ? 'No flat matches.' : 'No pending flats assigned to you.'} />
+          : rows.length === 0 ? <StateBox t={t} kind="empty" text={search ? 'No flat matches. Search by mobile, flat number or name.' : 'Nothing pending. Flats with dues show here (an employee sees only the flats assigned to them).'} />
             : (
               <div style={{ display: 'grid', gap: 8 }}>
                 {rows.map((r) => (

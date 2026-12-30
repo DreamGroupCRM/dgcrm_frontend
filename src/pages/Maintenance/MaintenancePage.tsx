@@ -11,6 +11,9 @@ import MntCollection from './MntCollection';
 import MntMaster from './MntMaster';
 import MntSetup from './MntSetup';
 import MntLedgerView from './MntLedgerView';
+import MntGettingStarted from './MntGettingStarted';
+import MntLedgerPicker from './MntLedgerPicker';
+import { mnt, type MntSummary } from '../../services/maintenanceService';
 
 type Tab = 'dashboard' | 'collection' | 'master' | 'setup' | 'ledger';
 const LABEL: Record<Tab, string> = { dashboard: 'Dashboard', collection: 'Collection', master: 'Building & Customer', setup: 'Old dues & Advance', ledger: 'Ledger' };
@@ -30,6 +33,11 @@ const MaintenancePage: React.FC = () => {
     setParams(p);
   };
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, account]);
+  // 30 Dec — what is set up yet (refreshed on every tab change), for the first-time guidance.
+  const [summary, setSummary] = useState<MntSummary | null>(null);
+  const [sampleOn, setSampleOn] = useState(false);
+  useEffect(() => { mnt.summary().then(setSummary).catch(() => setSummary(null)); }, [tab, account]);
+  useEffect(() => { if (admin) mnt.sampleStatus().then((s) => setSampleOn(s.available)).catch(() => setSampleOn(false)); }, [admin]);
 
   return (
     <div className="master-page" style={cssVars}>
@@ -42,13 +50,14 @@ const MaintenancePage: React.FC = () => {
           </button>
         ))}
       </div>
+      {summary && !(tab === 'ledger' && account) && <MntGettingStarted t={t} accent={accent} s={summary} go={(k) => go(k)} sampleOnDashboard={sampleOn && tab !== 'dashboard'} />}
       {tab === 'dashboard' && <MntDashboard t={t} accent={accent} onOpenLedger={(id) => go('ledger', id)} onCollect={(id) => go('collection', id)} />}
       {tab === 'collection' && <MntCollection key={account ?? 0} t={t} accent={accent} initialAccount={account} onOpenLedger={(id) => go('ledger', id)} />}
       {tab === 'master' && <MntMaster t={t} accent={accent} onOpenLedger={(id) => go('ledger', id)} onSetup={(id) => go('setup', id)} />}
       {tab === 'setup' && <MntSetup t={t} accent={accent} accountId={account} onPick={(id) => go('setup', id)} onOpenLedger={(id) => go('ledger', id)} />}
       {tab === 'ledger' && (account
         ? <MntLedgerView t={t} accent={accent} id={account} admin={admin} onBack={() => go(admin ? 'dashboard' : 'collection')} />
-        : <StateBox t={t} kind="empty" text="Open a flat's ledger from Collection, Dashboard or Building & Customer." />)}
+        : <MntLedgerPicker t={t} accent={accent} onOpen={(id) => go('ledger', id)} />)}
     </div>
   );
 };

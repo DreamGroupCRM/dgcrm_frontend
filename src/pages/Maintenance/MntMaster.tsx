@@ -27,6 +27,8 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
   }, [buildingId, wingId, search]);
   useEffect(() => { const id = window.setTimeout(() => void load(), 200); return () => window.clearTimeout(id); }, [load]);
   useEffect(() => { mnt.collectors().then(setCollectors).catch(() => setCollectors([])); }, []);
+  // 30 Dec — the first visit opens the first building (not an empty "pick a building").
+  useEffect(() => { if (buildingId === '' && data?.buildings.length) setBuildingId(data.buildings[0].id); }, [data, buildingId]);
 
   const building = data?.buildings.find((b) => b.id === buildingId);
   const saveDefault = async () => {
