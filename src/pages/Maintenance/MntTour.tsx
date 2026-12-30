@@ -17,7 +17,7 @@ const ADMIN_STEPS: Step[] = [
     body: 'Pick a building and enter its monthly rate and the month it starts. A single flat can have its own rate. A new rate starts after the months already billed, so old months never change.',
     example: [{ label: 'Tower A', value: '₹1,800 / month from Jan 2026' }, { label: 'Rate rise', value: '₹2,000 from Jul 2026 · Jan–Jun stay ₹1,800' }] },
   { tab: 'master', target: 'setup-btn', title: '2 · Set up each flat',
-    body: 'Press “Set up” on a flat. New possession: billing starts from a month you pick. Old building: enter the last month covered by the paper register — the CRM bills only the months after it, so nothing is counted twice.',
+    body: 'Press “Set up” on a flat — or tick many flats (or “Select all not set up”) and press “Set up selected” to do them in one go; each flat’s customer comes from the CRM. New possession: billing starts from a month you pick. Old building: enter the last month covered by the paper register — the CRM bills only the months after it, so nothing is counted twice.',
     example: [{ label: 'New possession', value: 'Possession 14 Nov → billing from Dec' }, { label: 'Old building', value: 'Register up to Dec 2025 → CRM from Jan 2026' }] },
   { tab: 'setup', target: 'setup-modes', title: '3 · Old dues or advance',
     body: 'Old building: enter the old due (or advance) as one net figure, or month by month from the register with its receipts. New building: a 5-year advance plan — money paid in advance is used month by month automatically.',

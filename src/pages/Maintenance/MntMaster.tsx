@@ -16,6 +16,10 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
   const [data, setData] = useState<MasterData | null>(null);
   const [error, setError] = useState('');
   const [drawer, setDrawer] = useState<MasterFlat | null>(null);
+  // 31 Dec (client) — set up many flats at once.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  useEffect(() => { setPicked(new Set()); }, [buildingId, wingId]);
   const [collectors, setCollectors] = useState<{ id: number; name: string }[]>([]);
   const [rate, setRate] = useState('');
   const [rateFrom, setRateFrom] = useState(nextMonth());
@@ -77,14 +81,34 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
             : data.flats.length === 0 ? <StateBox t={t} kind="empty" text="No flats match." />
               : (
                 <section className="mnt-card mnt-table-wrap" style={{ ...card, padding: 0 }}>
+                  {(() => {
+                    const open = data.flats.filter((f) => !f.account).map((f) => f.flat_id);
+                    if (!open.length) return null;
+                    const all = open.every((id) => picked.has(id));
+                    return (
+                      <div className="mnt-row" style={{ justifyContent: 'space-between', padding: '10px 12px', borderBottom: `1px solid ${t.divider}` }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+                          <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(open))} style={{ width: 18, height: 18 }} />
+                          Select all not set up ({open.length})
+                        </label>
+                        <button type="button" className="master-btn-primary" disabled={!picked.size} onClick={() => setBulkOpen(true)} data-tour="bulk-setup"
+                          style={picked.size ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}>Set up selected ({picked.size})</button>
+                      </div>
+                    );
+                  })()}
                   <table className="mnt-table mnt-stack">
                     <thead><tr>
+                      <th style={{ ...th, width: 36 }} aria-label="Select"></th>
                       <th style={th}>Flat</th><th style={th}>Customer</th><th style={th}>Possession</th><th style={th}>First billing</th>
                       <th style={th}>Monthly</th><th style={th}>Collector</th><th style={th}>Due / advance</th><th style={th}></th>
                     </tr></thead>
                     <tbody>
                       {data.flats.map((f) => (
                         <tr key={f.flat_id}>
+                          <td style={td} data-l="Select">{!f.account && (
+                            <input type="checkbox" aria-label={`Select flat ${f.flat_number}`} checked={picked.has(f.flat_id)} style={{ width: 18, height: 18 }}
+                              onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(f.flat_id)) n.delete(f.flat_id); else n.add(f.flat_id); return n; })} />
+                          )}</td>
                           <td style={td} data-l="Flat"><b>{f.wing_name}/{f.flat_number}</b></td>
                           <td style={td} data-l="Customer">{f.customer_name ?? <span style={{ color: t.textSecondary }}>No customer</span>}{f.customer_mobile ? <div style={{ fontSize: 12, color: t.textSecondary }}>{f.customer_mobile}</div> : null}</td>
                           <td style={td} data-l="Possession">{f.account ? dateLabel(f.account.possession_date) : f.possession_granted ? 'Given' : '—'}</td>
@@ -106,6 +130,8 @@ const MntMaster: React.FC<{ t: AppTheme; accent: string; onOpenLedger: (id: numb
                   </table>
                 </section>
               )}
+      {bulkOpen && data && <BulkDrawer t={t} accent={accent} flats={data.flats.filter((f) => picked.has(f.flat_id))} buildingName={building?.name ?? ''} collectors={collectors}
+        onClose={() => setBulkOpen(false)} onSaved={() => { setPicked(new Set()); void load(); }} />}
       {drawer && <AccountDrawer t={t} accent={accent} flat={drawer} buildingId={Number(buildingId)} buildingName={building?.name ?? ''} collectors={collectors} onClose={() => setDrawer(null)} onSaved={() => { setDrawer(null); void load(); }} />}
     </div>
   );
@@ -223,6 +249,111 @@ const AccountDrawer: React.FC<{ t: AppTheme; accent: string; flat: MasterFlat; b
           </button>
         )}
         {transfer && <div style={{ fontSize: 12.5, color: t.textSecondary }}>The old owner's dues and advance stay on the old period; nothing moves to the new owner.</div>}
+      </aside>
+    </div>,
+    document.body,
+  );
+};
+
+// 31 Dec (client) — one form for many flats. Each flat's customer (name and
+// mobile) comes from the CRM; the server sets them up one by one with the
+// same rules and says which were skipped and why.
+const BulkDrawer: React.FC<{ t: AppTheme; accent: string; flats: MasterFlat[]; buildingName: string; collectors: { id: number; name: string }[]; onClose: () => void; onSaved: () => void }> = ({ t, accent, flats: picked, buildingName, collectors, onClose, onSaved }) => {
+  // The flats picked when the drawer opened (the list's selection clears after saving).
+  const [flats] = useState(picked);
+  const [kind, setKind] = useState<'new' | 'old'>('new');
+  const [possession, setPossession] = useState('');
+  const [start, setStart] = useState('');
+  const [cutoff, setCutoff] = useState('');
+  const [collector, setCollector] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [backdated, setBackdated] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ created: number; skipped: { flat: string; reason: string }[] } | null>(null);
+  // Possession mid-month: billing from the next month (as for one flat).
+  useEffect(() => {
+    if (!possession) return;
+    const [y, m, d] = possession.split('-').map(Number);
+    const next = d > 1 ? new Date(y, m, 1) : new Date(y, m - 1, 1);
+    setStart(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
+  }, [possession]);
+  const noCustomer = flats.filter((f) => !f.customer_id).length;
+  const save = async () => {
+    if (!possession) { toast.error('Enter the possession date.'); return; }
+    if (!start) { toast.error('Pick the first billing month.'); return; }
+    if (kind === 'old' && !cutoff) { toast.error('Enter the last month covered by the paper register.'); return; }
+    if (!confirm) { toast.error('Tick to confirm the first billing month.'); return; }
+    setBusy(true);
+    try {
+      const r = await mnt.bulkCreate({
+        flat_ids: flats.map((f) => f.flat_id), possession_date: possession, billing_start_month: start, confirm_billing_start: true,
+        cutoff_month: kind === 'old' ? cutoff : null, confirm_backdated: backdated, collector_employee_id: collector ? Number(collector) : null,
+      });
+      setResult(r);
+      if (r.created) { toast.success(`${r.created} flat${r.created === 1 ? '' : 's'} set up`); onSaved(); }
+    } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
+  };
+  const input: React.CSSProperties = { border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText };
+  return createPortal(
+    <div className="fixed inset-0 flex justify-end" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)' }} onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <aside role="dialog" aria-modal="true" aria-label="Set up many flats" style={{ width: 'min(480px, 100%)', height: '100%', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, padding: 18, display: 'grid', gap: 12, alignContent: 'start' }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 900 }}>Set up {flats.length} flat{flats.length === 1 ? '' : 's'}</div>
+          <div style={{ fontSize: 13.5, color: accent, fontWeight: 700 }}>{buildingName} · {flats.slice(0, 8).map((f) => `${f.wing_name}/${f.flat_number}`).join(', ')}{flats.length > 8 ? ` +${flats.length - 8} more` : ''}</div>
+        </div>
+        {result ? (
+          <>
+            <div style={{ padding: '12px 14px', borderRadius: 12, background: '#f0fdf4', color: '#166534', fontWeight: 700 }}>{result.created} set up{result.skipped.length ? ` · ${result.skipped.length} skipped` : ''}</div>
+            {result.skipped.length > 0 && (
+              <div style={{ display: 'grid', gap: 6 }}>
+                <b style={{ fontSize: 13.5 }}>Skipped</b>
+                {result.skipped.map((s) => <div key={s.flat} style={{ fontSize: 13, padding: '8px 10px', borderRadius: 8, background: '#fff7ed', color: '#9a3412' }}><b>{s.flat}</b> — {s.reason}</div>)}
+              </div>
+            )}
+            <div style={{ fontSize: 13, color: t.textSecondary }}>Next: enter old dues or an advance plan per flat in “Old dues &amp; Advance”, where needed.</div>
+            <button type="button" className="master-btn-primary" onClick={onClose} style={{ justifyContent: 'center' }}>Done</button>
+          </>
+        ) : (
+          <>
+            <div className="mnt-row" role="radiogroup" aria-label="Building type">
+              {([['new', 'New possession'], ['old', 'Old building · paper register']] as const).map(([k, l]) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className="mnt-big-btn"
+                  style={{ flex: '1 1 150px', fontSize: 13.5, border: `1.5px solid ${kind === k ? accent : t.inputBorder}`, background: kind === k ? accent : t.surfaceBg, color: kind === k ? '#fff' : t.textPrimary }}>{l}</button>
+              ))}
+            </div>
+            {kind === 'old' && (
+              <label className="mnt-field">Paper register covers up to (month) *
+                <input type="month" value={cutoff} max={thisMonth()} onChange={(e) => setCutoff(e.target.value)} style={input} />
+                <span style={{ fontWeight: 400, color: t.textSecondary }}>The CRM bills from the month after this, for every selected flat.</span>
+              </label>
+            )}
+            <div className="mnt-form">
+              <label className="mnt-field">Possession date *<input type="date" value={possession} onChange={(e) => setPossession(e.target.value)} style={input} /></label>
+              <label className="mnt-field">First billing month *<input type="month" value={start} min={possession ? possession.slice(0, 7) : undefined} onChange={(e) => setStart(e.target.value)} style={input} /></label>
+              <label className="mnt-field">Collector (employee)
+                <select value={collector} onChange={(e) => setCollector(e.target.value)} style={input}>
+                  <option value="">Not assigned</option>
+                  {collectors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+            </div>
+            <div style={{ fontSize: 12.5, color: t.textSecondary }}>Owner name and mobile come from each flat's customer in the CRM{noCustomer ? `; ${noCustomer} flat${noCustomer === 1 ? ' has' : 's have'} no customer yet (fill them later with Edit)` : ''}. The building's monthly rate applies.</div>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, fontWeight: 600, padding: '8px 12px', borderRadius: 10, border: '1px solid #f59e0b' }}>
+              <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+              I confirm billing starts in {start ? monthLabel(start) : '—'} for all {flats.length} flats (never before possession).
+            </label>
+            {kind === 'new' && start && start < thisMonth() && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, fontWeight: 600, padding: '8px 12px', borderRadius: 10, background: '#fef3c7', color: '#92400e' }}>
+                <input type="checkbox" checked={backdated} onChange={(e) => setBackdated(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+                Billing starts in the past: the months from {monthLabel(start)} are owed and are not in any paper register.
+              </label>
+            )}
+            <div className="mnt-row">
+              <button type="button" onClick={onClose} disabled={busy} className="mnt-big-btn" style={{ flex: '1 1 120px', border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: t.textPrimary }}>Cancel</button>
+              <button type="button" onClick={() => void save()} disabled={busy} className="mnt-big-btn" style={{ flex: '2 1 180px', border: 'none', background: accent, color: '#fff' }}>{busy ? 'Setting up…' : `Set up ${flats.length} flat${flats.length === 1 ? '' : 's'}`}</button>
+            </div>
+          </>
+        )}
       </aside>
     </div>,
     document.body,

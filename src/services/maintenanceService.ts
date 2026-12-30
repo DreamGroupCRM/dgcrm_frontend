@@ -72,6 +72,7 @@ export const mnt = {
   master: (p: { building_id?: number; wing_id?: number; search?: string }) => get<MasterData>('/master', p),
   collectors: () => get<{ id: number; name: string }[]>('/collectors'),
   createAccount: (b: Record<string, unknown>) => post<{ id: number }>('/accounts', b),
+  bulkCreate: (b: Record<string, unknown>) => post<{ created: number; skipped: { flat_id: number; flat: string; reason: string }[]; account_ids: number[] }>('/accounts/bulk', b),
   updateAccount: (id: number, b: Record<string, unknown>) => patch<MntAccount>(`/accounts/${id}`, b),
   transfer: (id: number, b: Record<string, unknown>) => post<{ id: number }>(`/accounts/${id}/transfer`, b),
   setRate: (b: { building_id: number; flat_id?: number | null; rate_paise: number; effective_from: string }) => post('/rates', b),
