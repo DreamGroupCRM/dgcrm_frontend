@@ -225,7 +225,7 @@ export const datePresets = (today: string): { label: string; from: string; to: s
  * opens a small panel that asks From and To (with quick picks). No future
  * days; From never after To.
  */
-export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; today: string; onChange: (from: string, to: string) => void; style?: React.CSSProperties }> = ({ t, from, to, today, onChange, style }) => {
+export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; today: string; onChange: (from: string, to: string) => void; style?: React.CSSProperties; buttonBg?: string; buttonBorder?: string; align?: 'left' | 'right' }> = ({ t, from, to, today, onChange, style, buttonBg, buttonBorder, align = 'right' }) => {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(from); const [tt, setT] = useState(to);
   const box = useRef<HTMLDivElement>(null);
@@ -248,14 +248,14 @@ export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; 
   return (
     <div ref={box} style={{ position: 'relative', ...style }}>
       <button type="button" aria-label="Created date range" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: from || to ? t.inputText : t.textSecondary, fontSize: 12.5, cursor: 'pointer', textAlign: 'left' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: buttonBg ?? t.inputBg, border: `1px solid ${buttonBorder ?? t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: from || to ? t.inputText : t.textSecondary, fontSize: 12.5, fontWeight: buttonBg ? 600 : 400, cursor: 'pointer', textAlign: 'left' }}>
         <MdEvent size={16} style={{ color: t.textPrimary, flexShrink: 0 }} />
         <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums' }}>{label}</span>
         <MdExpandMore size={16} />
       </button>
       {open && (
         <div role="group" aria-label="Pick From and To"
-          style={{ position: 'absolute', zIndex: 70, top: 'calc(100% + 4px)', right: 0, width: 'min(400px, calc(100vw - 24px))', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 14px 36px rgba(15,23,42,0.2)', padding: 12, display: 'grid', gap: 10 }}>
+          style={{ position: 'absolute', zIndex: 70, top: 'calc(100% + 4px)', ...(align === 'left' ? { left: 0 } : { right: 0 }), width: 'min(400px, calc(100vw - 24px))', background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, boxShadow: '0 14px 36px rgba(15,23,42,0.2)', padding: 12, display: 'grid', gap: 10 }}>
           {/* V_32.0 (client review) — quick picks in two rows. */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
             {datePresets(today).map((pr) => (
