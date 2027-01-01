@@ -9,7 +9,7 @@ import { useListPageState, useOnChange } from '../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
-  MdAdd, MdArrowDownward, MdArrowUpward, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
+  MdAdd, MdDownload, MdArrowUpward, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
   MdToday, MdCallMissed, MdForum, MdPendingActions,
   MdVisibility, MdEdit, MdDelete, MdPersonAdd,
   MdInsights,
@@ -114,10 +114,11 @@ const LIST_CSS = `
 .lv-texttabs > button { background: none; border: 0; padding: 8px 12px 7px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
 .lv-quick-sep { width: 1px; align-self: stretch; margin: 2px 4px; }
 .lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
-.lv-assign select { width: 140px; }
+.lv-assign select { width: 150px; }
+@media (min-width: 1100px) { .lv-filters.lv-onerow { flex-wrap: nowrap; gap: 6px; } .lv-onerow > * { flex-shrink: 0; } .lv-onerow .lv-search { flex: 1 1 150px !important; min-width: 110px !important; width: auto !important; } .lv-onerow .lv-assign select { width: 140px; } }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.lv-search { width: 185px; min-width: 0 !important; flex: 0 0 auto !important; }
+.lv-search { width: 180px; min-width: 0 !important; flex: 0 0 auto !important; }
 .lv-emp { width: 150px; }
 .lv-cards { display: grid; gap: 10px; padding: 10px; }
 .lv-card { border-radius: 12px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
@@ -566,10 +567,9 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             active={activeBox === b.key} onClick={() => { resetLowerFilters(); b.pick(); }} />
         ))}
       </div>
+      {/* Approvals (Admin) and My / Team Data (a Head), when there are any. */}
+      {((isAdmin && waitingCount > 0) || viewerIsHead) && (
       <div className="lv-tools lv-actions">
-        {/* 29 Dec (client) — the Calls app button is gone from Leads (the APK
-            stays in Settings); Report and My / Team Data sit at the right. */}
-        {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
         {isAdmin && waitingCount > 0 && (
           <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
             className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
@@ -593,51 +593,25 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             })}
           </div>
         )}
-        {/* 1 Jan 2027 (client) — Upload CSV (up arrow) and Export CSV (down arrow) at the right, before Add Lead. */}
-        {isAdmin && (
-          <>
-            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdArrowUpward size={17} className={importing ? 'animate-spin' : ''} /> Upload CSV
-            </button>
-            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdArrowDownward size={17} /> Export CSV
-            </button>
-          </>
-        )}
-        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
-          <MdAdd size={18} /> Add Lead
-        </button>
-        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
-          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
-        </button>
       </div>
-      {/* Filters, right above the table: Search, All Employees, Category,
-          Source and one From – To calendar; Add Lead and Refresh at the right. */}
-      <div className="lv-filters">
+      )}
+      {/* 1 Jan 2027 (client) — one row above the table: search, sources, follow-up,
+          dates, Lead Report, Upload / Export CSV (icons), Add Lead, Refresh, then one
+          employee field: "All Employees" (a filter) until leads are ticked, then
+          "Assign … to" with the Assign Employee button. */}
+      <div className="lv-filters lv-onerow">
         <div className="master-search-box master-search-box-accent lv-search" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}` }}>
           <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
           <input type="text" placeholder="Name, mobile, email, Lead ID" value={search} onChange={(e) => setSearch(e.target.value)}
             className="master-search-input" style={{ color: t.inputText }} aria-label="Search leads" />
         </div>
-        {showEmployeeFilter && (
-          <select className="lv-emp" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} aria-label="Employee"
-            style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5 }}>
-            <option value="">All Employees</option>
-            {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
-        )}
-        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 140 }} />
+        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 122 }} />
         {/* 26 Dec (client) — Overdue / Due today / Upcoming moved out of the
             chips into one "Follow-up" filter here, beside the other filters
             (it filters the rows only; the tab counts never change with it). */}
-        <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 135, flex: '0 0 auto' }}
+        <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 122, flex: '0 0 auto' }}
           onChange={(v) => { setDueFilter(v); if (v) setNewSub(null); }} />
-        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 178 }}
+        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 158 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
         {anyFilterApplied && (
           <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
@@ -645,29 +619,52 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <MdClose size={18} />
           </button>
         )}
-        {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
-        {/* 1 Jan 2027 (client) — Lead Report just before Assign employee, in its own colour. */}
-        <div className="lv-assign lv-report-assign" style={{ marginLeft: 'auto' }}>
         <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: calls, follow-ups, sources and team"
           style={{ background: 'linear-gradient(135deg, #1e3a8a, #3730a3)', color: '#fff', border: '1px solid #1e3a8a', whiteSpace: 'nowrap' }}>
           <MdInsights size={17} /> Lead Report
         </button>
-        {canBulkAssign && (
-          <div className="lv-assign">
-            <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} disabled={selectedIds.size === 0 || assigningBulk}
-              aria-label="Assign employee" title={selectedIds.size === 0 ? 'Tick leads in the table first' : undefined}
-              style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, minWidth: 0, opacity: selectedIds.size === 0 ? 0.6 : 1, cursor: selectedIds.size === 0 ? 'not-allowed' : 'pointer' }}>
-              <option value="">{selectedIds.size ? `Assign ${selectedIds.size} lead${selectedIds.size === 1 ? '' : 's'} to…` : 'Assign employee'}</option>
-              {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-            </select>
-            <button type="button" className="master-btn-primary" onClick={() => void handleBulkAssign()}
-              disabled={!assignTo || selectedIds.size === 0 || assigningBulk}
-              style={!assignTo || selectedIds.size === 0 ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-              <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign Employee'}
+        {isAdmin && (
+          <>
+            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-icon" title="Upload CSV" aria-label="Upload CSV"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdArrowUpward size={18} className={importing ? 'animate-spin' : ''} />
             </button>
-          </div>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+            <button type="button" onClick={handleExport} className="master-btn-icon" title="Export CSV" aria-label="Export CSV"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdDownload size={18} />
+            </button>
+          </>
         )}
-        </div>
+        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary" style={{ whiteSpace: 'nowrap' }}>
+          <MdAdd size={18} /> Add Lead
+        </button>
+        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
+          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
+        </button>
+        {(showEmployeeFilter || canBulkAssign) && (() => {
+          const assignMode = canBulkAssign && selectedIds.size > 0;
+          return (
+            <div className="lv-assign">
+              <select value={assignMode ? assignTo : employeeFilter} disabled={assigningBulk}
+                onChange={(e) => (assignMode ? setAssignTo(e.target.value) : setEmployeeFilter(e.target.value))}
+                aria-label={assignMode ? 'Assign employee' : 'Employee'} title={assignMode ? 'Pick who gets the ticked leads' : 'Show one employee\'s leads'}
+                style={{ background: assignMode ? `${accent}12` : t.inputBg, border: `1px solid ${assignMode ? accent : t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, minWidth: 0, fontWeight: assignMode ? 700 : 400 }}>
+                <option value="">{assignMode ? `Assign ${selectedIds.size} lead${selectedIds.size === 1 ? '' : 's'} to…` : 'All Employees'}</option>
+                {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+              {canBulkAssign && (
+                <button type="button" className="master-btn-primary" onClick={() => void handleBulkAssign()}
+                  disabled={!assignMode || !assignTo || assigningBulk} title={assignMode ? undefined : 'Tick leads in the table first'}
+                  style={{ whiteSpace: 'nowrap', ...(!assignMode || !assignTo ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>
+                  <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign Employee'}
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {showRequests && isAdmin && (

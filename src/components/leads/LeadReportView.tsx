@@ -297,6 +297,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
       <style>{`
         .lr-row { display: grid; gap: 14px; }
         .lr-pair { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+        .lr-pair-fit { align-items: stretch; }
+        .lr-pair-fit > .lr-callsec { display: flex; flex-direction: column; min-height: 0; }
+        .lr-pair-fit > .lr-callsec .lr-calltable { flex: 1 1 0; min-height: 220px; max-height: none !important; }
+        @media (max-width: 1280px) { .lr-pair-fit > .lr-callsec .lr-calltable { flex: none; max-height: 360px !important; } }
+        .lr-acts { display: grid; max-height: 460px; overflow-y: auto; }
+        .lr-act { padding: 9px 2px; }
         .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; overflow-x: auto; }
         .lr-calltable th, .lr-calltable td { font-size: 12px !important; padding: 6px 7px !important; }
         @media (max-width: 767px) { .lr-callhead { flex-wrap: wrap; } }
@@ -304,11 +310,13 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         .lr-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; }
         .lr-banner-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .lr-subhead { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; margin: 2px 0 6px; }
-        .lr-calls { display: grid; grid-template-columns: repeat(auto-fill, 196px); gap: 10px; align-items: stretch; }
-        .lr-callbox { width: 196px; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 108px; }
+        .lr-calls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+        .lr-callbox { width: auto; min-width: 0; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 108px; }
         .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; min-height: 18px; white-space: nowrap; }
         .lr-callbox-time { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
-        @media (max-width: 767px) { .lr-calls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lr-callbox { width: auto; } }
+        @media (max-width: 1100px) { .lr-calls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (max-width: 767px) { .lr-calls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .lr-callbox-lines { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 5px; border-top: 1px dashed; padding-top: 6px; }
         .lr-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         .lr-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
         .lr-2 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -367,7 +375,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {o.pct != null && <span title={o.pctTitle} style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{o.pct}</span>}
                   </div>
                 )}
-                {o.lines && <div style={{ display: 'grid', gap: 4, borderTop: `1px dashed ${o.color}55`, paddingTop: 5 }}>{o.lines}</div>}
+                {o.lines && <div className="lr-callbox-lines" style={{ borderTopColor: `${o.color}55` }}>{o.lines}</div>}
               </div>
             );
             const head = (icon: React.ReactNode, text: string, color: string) => (
@@ -386,7 +394,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: '#e0e7ff',
                       lines: sub('Incomplete calls', inc.new_incomplete, '#b45309') })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: '#fee2e2',
-                      lines: <>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#15803d')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#7c3aed')}</> })}
+                      lines: <>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#2563eb')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#dc2626')}</> })}
                     {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: '#f1f5f9' })}
                     {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
                   </div>
@@ -404,8 +412,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
               </>
             );
           })()}
-          <div className="lr-row lr-pair">
-            <section style={card}>
+          <div className="lr-row lr-pair lr-pair-fit">
+            <section className="lr-callsec" style={card}>
               {(() => {
                 const cr = callRange ?? { from, to };
                 // The year once when both days are in the same year ("01 Nov – 31 Dec 2026").
@@ -609,10 +617,10 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 );
               })()}
             </section>
+            <div className="lr-row" style={{ alignContent: 'start' }}>
             <section style={card}>
               {(() => {
                 const f = (fuData ?? d).follow_up_board;
-                const nl = (fuData ?? d).new_leads;
                 const sum = f ? f.overdue + f.today + f.upcoming : 0;
                 const pc = (n: number) => `${sum ? Math.round((n / sum) * 1000) / 10 : 0}%`;
                 const BOX: { key: 'today' | 'overdue' | 'upcoming'; label: string; icon: React.ReactNode; color: string; bg: string }[] = [
@@ -654,9 +662,6 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                             </button>
                           ))}
                         </div>
-                        <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
-                          {pill('#fff7ed', '#c2410c', `New · Missed ${nl.missed}`)}{pill('#fef3c7', '#92400e', `New · Incomplete ${nl.incomplete}`)}
-                        </div>
                       </>
                     ) : (
                       <div style={{ overflowX: 'auto', maxHeight: 320 }}>
@@ -682,36 +687,6 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 );
               })()}
             </section>
-          </div>
-
-          <div className="lr-row lr-pair">
-            <section style={card}>
-              {banner(<MdBolt size={19} />, 'Recent Activity', '#c2410c', '#ffedd5')}
-              {/* 1 Jan 2027 (client) — its own dates and employee (only this section). */}
-              <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 10 }}>
-                <DateRangeFilter t={t} from={actRange?.from ?? ''} to={actRange?.to ?? ''} today={today} align="left" style={{ width: 170 }}
-                  buttonBg={actRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
-                  onChange={(a, b) => setActRange(a || b ? { from: a || b, to: b || a } : null)} />
-                <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Recent activity employee" style={{ ...select, width: 150 }}>
-                  <option value="">All Employees</option>
-                  {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-                {actLoading && <span style={{ fontSize: 12, color: t.textSecondary }}>Loading…</span>}
-              </div>
-              <div style={{ display: 'grid', gap: 9, maxHeight: 360, overflowY: 'auto' }}>
-                {(actData ?? d).recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
-                  : (actData ?? d).recent_activity.map((a, i) => (
-                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
-                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
-                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
-                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </section>
             <section style={card}>
               {banner(<MdCampaign size={19} />, 'Top Lead Sources', '#7c3aed', '#ede9fe', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
               <div style={{ display: 'grid', gap: 10 }}>
@@ -730,7 +705,55 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   })}
               </div>
             </section>
+            </div>
           </div>
+
+            <section style={card}>
+              {banner(<MdBolt size={19} />, 'Recent Activity', '#c2410c', '#ffedd5', (
+                <>
+                  <DateRangeFilter t={t} from={actRange?.from ?? ''} to={actRange?.to ?? ''} today={today} style={{ width: 230 }}
+                    buttonBg={actRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
+                    onChange={(a, b) => setActRange(a || b ? { from: a || b, to: b || a } : null)} />
+                  <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Recent activity employee" style={{ ...select, width: 170 }}>
+                    <option value="">All Employees</option>
+                    {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  </select>
+                  {actLoading && <span style={{ fontSize: 12, color: t.textSecondary }}>Loading…</span>}
+                </>
+              ))}
+              {/* 1 Jan 2027 (client) — each entry: when (badge, then date and time), who → which lead,
+                  the category change as badges, and the remark in its own box. */}
+              <div className="lr-acts">
+                {(actData ?? d).recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
+                  : (actData ?? d).recent_activity.map((a, i) => {
+                    const [fromSt, toSt] = (a.stage ?? '').split(/\s*→\s*/);
+                    const closed = /Not Interested|Not Booked/.test(a.stage ?? '');
+                    const stBadge = (txt: string, on: boolean) => (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', borderRadius: 6, fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap',
+                        background: on ? (closed ? '#fee2e2' : '#dcfce7') : t.insetBg, color: on ? (closed ? '#b91c1c' : '#166534') : t.textPrimary, border: `1px solid ${on ? (closed ? '#fecaca' : '#bbf7d0') : t.surfaceBorder}` }}>{txt}</span>
+                    );
+                    const arrow = <MdArrowForward size={14} style={{ color: t.textSecondary, flexShrink: 0 }} aria-hidden="true" />;
+                    return (
+                      <div key={i} className="lr-act" style={{ borderBottom: `1px solid ${t.divider}` }}>
+                        <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 12.5 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, background: '#ffedd5', color: '#9a3412', border: '1px solid #fed7aa', whiteSpace: 'nowrap' }}>{ago(a.at)}</span>
+                          <span style={{ color: '#0369a1', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{timeOf(a.at)}</span>
+                          {arrow}
+                          <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>
+                          {arrow}
+                          <button type="button" onClick={() => navigate(`${basePath}/view/${a.lead_id}`)} style={{ background: 'none', border: 'none', padding: 0, color: accent, fontWeight: 700, cursor: 'pointer' }}>{a.lead ?? leadCode(a.lead_id)}</button>
+                          {a.stage && (toSt
+                            ? <span className="flex items-center gap-1">{stBadge(fromSt, false)}{arrow}{stBadge(toSt, true)}</span>
+                            : stBadge(a.stage, true))}
+                        </div>
+                        {a.text && (
+                          <div style={{ marginTop: 6, padding: '7px 10px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.4, background: isDarkTheme ? 'rgba(148,163,184,0.12)' : '#f8fafc', border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary, overflowWrap: 'anywhere' }}>{a.text}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </section>
         </div>
       )}
     </div>
