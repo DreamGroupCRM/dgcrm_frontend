@@ -245,6 +245,11 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
       {right && <span className="lr-banner-right">{right}</span>}
     </div>
   );
+  // 1 Jan 2027 (client) — every count as a badge, its % small and red.
+  const cnt = (n: number | string, color = '#334155') => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 26, height: 20, padding: '0 7px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, background: isDarkTheme ? `${color}33` : `${color}18`, color: isDarkTheme ? t.textPrimary : color, border: `1px solid ${color}40`, fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+  );
+  const pcr = (txt: string) => <span style={{ fontSize: 10.5, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums', minWidth: 36, textAlign: 'right' }}>{txt}</span>;
   const title = (icon: React.ReactNode, text: string, right?: React.ReactNode) => (
     <div className="flex items-center gap-2" style={{ marginBottom: 12 }}>
       <span style={{ color: accent, display: 'flex' }}>{icon}</span>
@@ -305,7 +310,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         .lr-acts { display: grid; max-height: 460px; overflow-y: auto; }
         .lr-subbadge { display: inline-flex; align-items: center; height: 24px; padding: 0 14px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
         .lr-act-row { display: flex; align-items: center; gap: 8px; }
-        .lr-act-remark { flex: 0 1 42%; min-width: 160px; margin-left: auto; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; max-height: 52px; overflow: auto; overflow-wrap: anywhere; }
+        .lr-act-remark { flex: 0 1 42%; min-width: 160px; margin-left: auto; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         @media (max-width: 900px) { .lr-act-row { flex-wrap: wrap; } .lr-act-remark { flex-basis: 100%; margin-left: 0; } }
         .lr-act { padding: 9px 2px; }
         .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; }
@@ -390,8 +395,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
               );
             };
             const head = (icon: React.ReactNode, text: string, color: string) => (
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 10px', fontSize: 15, fontWeight: 900, color: t.textPrimary }}>
-                <span style={{ color, display: 'flex' }}>{icon}</span>{text}
+              <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 7, margin: '0 0 10px', padding: '5px 14px', borderRadius: 999, fontSize: 14.5, fontWeight: 900,
+                background: isDarkTheme ? `${color}33` : `${color}14`, color: isDarkTheme ? t.textPrimary : color, border: `1px solid ${color}40` }}>
+                <span style={{ display: 'flex' }}>{icon}</span>{text}
               </h2>
             );
             const office = d.office_hours;
@@ -510,12 +516,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   <div className="flex items-center gap-2" style={{ fontSize: 12.5, paddingBottom: 4, borderBottom: `1px dashed ${t.surfaceBorder}` }}>
                     <span style={{ width: 9, height: 9, borderRadius: '50%', border: `2px solid ${t.textPrimary}`, boxSizing: 'border-box' }} />
                     <span style={{ color: t.textPrimary, flex: 1, fontWeight: 800 }}>All Leads</span>
-                    <span style={{ fontWeight: 800, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{stageTotal} (100%)</span>
+                    {cnt(stageTotal, '#4338ca')}{pcr('100%')}
                   </div>
                   <div className="flex items-center gap-2" style={{ fontSize: 12.5, paddingBottom: 4, borderBottom: `1px dashed ${t.surfaceBorder}` }}>
                     <span style={{ width: 9, height: 9, borderRadius: 2, background: '#0ea5e9' }} />
                     <span style={{ color: t.textPrimary, flex: 1, fontWeight: 700 }} title="Added by hand (Add Lead / CSV), not made by the Calls app">Manual Leads</span>
-                    <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{d.manual_leads ?? 0} ({stageTotal ? (((d.manual_leads ?? 0) / stageTotal) * 100).toFixed(1) : '0.0'}%)</span>
+                    {cnt(d.manual_leads ?? 0, '#0ea5e9')}{pcr(`${stageTotal ? (((d.manual_leads ?? 0) / stageTotal) * 100).toFixed(1) : '0.0'}%`)}
                   </div>
                   {STAGES.map((s) => {
                     const v = d.stages[s.key] ?? 0;
@@ -523,7 +529,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       <div key={s.key} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
                         <span style={{ width: 9, height: 9, borderRadius: '50%', background: s.color }} />
                         <span style={{ color: t.textPrimary, flex: 1 }}>{s.label}</span>
-                        <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{v} ({stageTotal ? ((v / stageTotal) * 100).toFixed(1) : '0.0'}%)</span>
+                        {cnt(v, s.color)}{pcr(`${stageTotal ? ((v / stageTotal) * 100).toFixed(1) : '0.0'}%`)}
                       </div>
                     );
                   })}
@@ -550,14 +556,15 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   {([['Not Interested', d.closure.not_interested, '#ef4444'], ['Not Booked', d.closure.not_booked, '#f59e0b']] as const).map(([title, g, color]) => (
                     <div key={title} style={{ display: 'grid', gap: 3 }}>
                       <div className="flex items-center gap-2" style={{ fontSize: 12.5, fontWeight: 800, color: t.textPrimary }}>
-                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: color }} />
-                        <span style={{ flex: 1 }}>{title}</span>
-                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{g?.total ?? 0} ({d.closure.total ? Math.round(((g?.total ?? 0) / d.closure.total) * 100) : 0}%)</span>
+                        <span style={{ flex: 1 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 10px', borderRadius: 999, fontSize: 12, fontWeight: 800, background: isDarkTheme ? `${color}33` : `${color}18`, color: isDarkTheme ? t.textPrimary : color, border: `1px solid ${color}55` }}>{title}</span>
+                        </span>
+                        {cnt(g?.total ?? 0, color)}{pcr(`${d.closure.total ? Math.round(((g?.total ?? 0) / d.closure.total) * 100) : 0}%`)}
                       </div>
                       {(g?.by ?? []).map((r) => (
                         <div key={r.label} className="flex items-center gap-2" style={{ fontSize: 12, paddingLeft: 17, color: t.textSecondary }}>
                           <span style={{ flex: 1 }}>{r.label}</span>
-                          <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{r.count} ({g && g.total ? Math.round((r.count / g.total) * 100) : 0}%)</span>
+                          {cnt(r.count, color)}{pcr(`${g && g.total ? Math.round((r.count / g.total) * 100) : 0}%`)}
                         </div>
                       ))}
                     </div>
@@ -677,10 +684,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                             <button key={b.key} type="button" onClick={() => navigate(leadsLink(b.key))} title="Open these leads"
                               style={{ background: isDarkTheme ? `${b.color}22` : b.bg, border: `1px solid ${b.color}55`, borderRadius: 12, padding: '10px 8px', display: 'grid', justifyItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0 }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: b.color, fontSize: 13.5, fontWeight: 800 }}>{b.icon}{b.label}</span>
-                              <span style={{ display: 'flex', width: '100%', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, padding: '0 4px' }}>
-                                <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: b.color, fontVariantNumeric: 'tabular-nums' }}>{f[b.key]}</span>
-                                <span style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{pc(f[b.key])}</span>
-                              </span>
+                              <span style={{ fontSize: 28, fontWeight: 900, lineHeight: 1, color: b.color, fontVariantNumeric: 'tabular-nums' }}>{f[b.key]}</span>
+                              <span style={{ justifySelf: 'end', fontSize: 10.5, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{pc(f[b.key])}</span>
                             </button>
                           ))}
                         </div>
@@ -694,12 +699,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                               : f.by_employee.map((r) => (
                                 <tr key={r.employee_id}>
                                   <td style={{ ...td, fontWeight: 700 }}>{r.employee ?? 'Not assigned'}</td>
-                                  {BOX.map((b) => <td key={b.key} style={td}>{r[b.key] ? pill(b.bg, b.color, String(r[b.key])) : '0'}</td>)}
+                                  {BOX.map((b) => <td key={b.key} style={td}><span className="flex items-center gap-1">{cnt(r[b.key], b.color)}{pcr(pc(r[b.key]))}</span></td>)}
                                 </tr>
                               ))}
                             <tr>
                               <td style={{ ...td, fontWeight: 900 }}>Total</td>
-                              {BOX.map((b) => <td key={b.key} style={{ ...td, fontWeight: 900 }}>{f[b.key]} <span style={{ color: '#dc2626', fontWeight: 800 }}>({pc(f[b.key])})</span></td>)}
+                              {BOX.map((b) => <td key={b.key} style={{ ...td, fontWeight: 900 }}><span className="flex items-center gap-1">{cnt(f[b.key], b.color)}{pcr(pc(f[b.key]))}</span></td>)}
                             </tr>
                           </tbody>
                         </table>
@@ -716,12 +721,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   : d.added.by_source.slice(0, 7).map((s) => {
                     const pct = Math.round((s.count / sourceTotal) * 100);
                     return (
-                      <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 74px', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                      <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 56px', alignItems: 'center', gap: 10, fontSize: 13 }}>
                         <span style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sourceLabel(s.source) || s.source}</span>
                         <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
                           <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
                         </span>
-                        <span style={{ textAlign: 'right', fontWeight: 800, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{s.count} ({pct}%)</span>
+                        <span style={{ display: 'grid', justifyItems: 'end', gap: 1 }}>{cnt(s.count, '#2563eb')}{pcr(`${pct}%`)}</span>
                       </div>
                     );
                   })}
@@ -754,7 +759,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       <span style={{ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', borderRadius: 6, fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap',
                         background: on ? (closed ? '#fee2e2' : '#dcfce7') : t.insetBg, color: on ? (closed ? '#b91c1c' : '#166534') : t.textPrimary, border: `1px solid ${on ? (closed ? '#fecaca' : '#bbf7d0') : t.surfaceBorder}` }}>{txt}</span>
                     );
-                    const dash = <span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 700 }}>—</span>;
+                    const dash = <span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 700 }}>-</span>;
                     return (
                       <div key={i} className="lr-act lr-act-row" style={{ borderBottom: `1px solid ${t.divider}` }}>
                         <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 12.5, minWidth: 0 }}>
@@ -769,7 +774,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                             : stBadge(a.stage, true))}
                         </div>
                         {a.text && (
-                          <div className="lr-act-remark" title={a.text} style={{ background: isDarkTheme ? 'rgba(148,163,184,0.12)' : '#f8fafc', border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary }}>{a.text}</div>
+                          <div className="lr-act-remark" title={a.text} style={{ background: isDarkTheme ? 'rgba(14,165,233,0.12)' : '#f0f9ff', border: '1px solid #bae6fd', color: t.textPrimary }}><b>Remark</b> - {a.text}</div>
                         )}
                       </div>
                     );
