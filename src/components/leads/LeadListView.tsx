@@ -98,7 +98,10 @@ const LIST_CSS = `
 .lv-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 7px; min-height: 54px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
 .lv-box:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .lv-box-name { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
-.lv-box-nums { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lv-box-nums { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 4px; }
+.lv-box-nums > .lv-box-count { grid-column: 2; }
+.lv-box-nums > .lv-box-pct { grid-column: 3; justify-self: end; }
+.lv-box[aria-pressed="false"] .lv-box-pct { color: #dc2626 !important; }
 .lv-box-count { min-width: 24px; padding: 0 6px; border-radius: 999px; font-size: 12.5px; line-height: 20px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .lv-box-pct { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
@@ -115,7 +118,7 @@ const LIST_CSS = `
 .lv-quick-sep { width: 1px; align-self: stretch; margin: 2px 4px; }
 .lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
 .lv-assign select { width: 150px; }
-@media (min-width: 1100px) { .lv-filters.lv-onerow { flex-wrap: nowrap; gap: 6px; } .lv-onerow > * { flex-shrink: 0; } .lv-onerow .lv-search { flex: 1 1 150px !important; min-width: 110px !important; width: auto !important; } .lv-onerow .lv-assign select { width: 140px; } }
+@media (min-width: 1100px) { .lv-filters.lv-onerow { flex-wrap: nowrap; gap: 6px; } .lv-onerow > * { flex-shrink: 0; } .lv-onerow .lv-search { flex: 1 1 150px !important; min-width: 110px !important; width: auto !important; } .lv-onerow .lv-search input { font-size: 11.5px; } .lv-onerow .lv-assign select { width: 140px; } }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .lv-search { width: 180px; min-width: 0 !important; flex: 0 0 auto !important; }
@@ -260,7 +263,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const loadQuickCounts = useCallback(async () => {
     const base = baseFilters();
     const newStatuses = STAGE_STATUSES.new.join(',');
-    const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...base, ...f }).then((r) => r?.total ?? 0).catch(() => 0);
+    // 1 Jan 2027 — only how many (no rows): much lighter for the server.
+    const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...base, ...f, count_only: true }).then((r) => r?.total ?? 0).catch(() => 0);
     const [m, inc, od, td, up, nd, ay, an] = await Promise.all([
       // 26 Dec (client) — each chip's count is for the tab picked, whatever other chip is on.
       total({ missed: true, status: newStatuses }), total({ incomplete: true, status: newStatuses }),
@@ -599,51 +603,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           dates, Lead Report, Upload / Export CSV (icons), Add Lead, Refresh, then one
           employee field: "All Employees" (a filter) until leads are ticked, then
           "Assign … to" with the Assign Employee button. */}
+      {/* 1 Jan 2027 (client) — one row, in this order: search, employee (All Employees /
+          Assign to once leads are ticked) + Assign, All Sources, Follow-up, dates,
+          Upload CSV, Download CSV, Refresh, Add Lead, Lead Report, and the reset X last. */}
       <div className="lv-filters lv-onerow">
         <div className="master-search-box master-search-box-accent lv-search" style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}` }}>
           <MdSearch size={18} style={{ color: t.textPrimary, flexShrink: 0 }} />
-          <input type="text" placeholder="Name, mobile, email, Lead ID" value={search} onChange={(e) => setSearch(e.target.value)}
+          <input type="text" placeholder="Search: Name, Lead ID, Mobile, Email" value={search} onChange={(e) => setSearch(e.target.value)}
             className="master-search-input" style={{ color: t.inputText }} aria-label="Search leads" />
         </div>
-        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 122 }} />
-        {/* 26 Dec (client) — Overdue / Due today / Upcoming moved out of the
-            chips into one "Follow-up" filter here, beside the other filters
-            (it filters the rows only; the tab counts never change with it). */}
-        <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 122, flex: '0 0 auto' }}
-          onChange={(v) => { setDueFilter(v); if (v) setNewSub(null); }} />
-        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 158 }}
-          onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
-        {anyFilterApplied && (
-          <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
-            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-            <MdClose size={18} />
-          </button>
-        )}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: calls, follow-ups, sources and team"
-          style={{ background: 'linear-gradient(135deg, #1e3a8a, #3730a3)', color: '#fff', border: '1px solid #1e3a8a', whiteSpace: 'nowrap' }}>
-          <MdInsights size={17} /> Lead Report
-        </button>
-        {isAdmin && (
-          <>
-            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-icon" title="Upload CSV" aria-label="Upload CSV"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdArrowUpward size={18} className={importing ? 'animate-spin' : ''} />
-            </button>
-            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-            <button type="button" onClick={handleExport} className="master-btn-icon" title="Export CSV" aria-label="Export CSV"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdDownload size={18} />
-            </button>
-          </>
-        )}
-        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary" style={{ whiteSpace: 'nowrap' }}>
-          <MdAdd size={18} /> Add Lead
-        </button>
-        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
-          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
-          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
-        </button>
         {(showEmployeeFilter || canBulkAssign) && (() => {
           const assignMode = canBulkAssign && selectedIds.size > 0;
           return (
@@ -659,12 +627,51 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                 <button type="button" className="master-btn-primary" onClick={() => void handleBulkAssign()}
                   disabled={!assignMode || !assignTo || assigningBulk} title={assignMode ? undefined : 'Tick leads in the table first'}
                   style={{ whiteSpace: 'nowrap', ...(!assignMode || !assignTo ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>
-                  <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign Employee'}
+                  <MdPersonAdd size={17} /> {assigningBulk ? 'Assigning…' : 'Assign'}
                 </button>
               )}
             </div>
           );
         })()}
+        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 136 }} />
+        {/* 26 Dec (client) — Overdue / Due today / Upcoming moved out of the
+            chips into one "Follow-up" filter here, beside the other filters
+            (it filters the rows only; the tab counts never change with it). */}
+        <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 122, flex: '0 0 auto' }}
+          onChange={(v) => { setDueFilter(v); if (v) setNewSub(null); }} />
+        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 184 }}
+          onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
+        {isAdmin && (
+          <>
+            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-icon" title="Upload CSV" aria-label="Upload CSV"
+              style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+              <MdArrowUpward size={20} strokeWidth={1.5} className={importing ? 'animate-spin' : ''} style={{ stroke: '#fff' }} />
+            </button>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+            <button type="button" onClick={handleExport} className="master-btn-icon" title="Download CSV" aria-label="Download CSV"
+              style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+              <MdDownload size={20} strokeWidth={1.5} style={{ stroke: '#fff' }} />
+            </button>
+          </>
+        )}
+        <button type="button" onClick={() => { void fetchLeads(); void loadQuickCounts(); }} title="Refresh" aria-label="Refresh" className="master-btn-icon"
+          style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+          <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
+        </button>
+        <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary" style={{ whiteSpace: 'nowrap' }}>
+          <MdAdd size={18} /> Add Lead
+        </button>
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: calls, follow-ups, sources and team"
+          style={{ background: 'linear-gradient(135deg, #1e3a8a, #3730a3)', color: '#fff', border: '1px solid #1e3a8a', whiteSpace: 'nowrap' }}>
+          <MdInsights size={17} /> Lead Report
+        </button>
+        {anyFilterApplied && (
+          <button type="button" onClick={clearAllFilters} title="Reset filters" aria-label="Reset Filters" className="master-btn-icon"
+            style={{ background: 'var(--brand-gradient)', border: '1px solid var(--brand-gradient)', color: '#fff' }}>
+            <MdClose size={18} />
+          </button>
+        )}
       </div>
 
       {showRequests && isAdmin && (

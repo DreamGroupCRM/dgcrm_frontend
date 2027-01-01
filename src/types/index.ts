@@ -1385,6 +1385,8 @@ export interface LeadListFilters {
   incomplete?: boolean;
   /** 1 Jan 2027 (client) — leads with an employee ('yes') or with none ('no'). */
   assigned?: 'yes' | 'no';
+  /** 1 Jan 2027 — only the total, no rows. */
+  count_only?: boolean;
   /** V_32.0 (client review) — follow-ups past their date, due today, or later. */
   due?: 'overdue' | 'today' | 'upcoming' | 'none';
   source?: string;

@@ -59,7 +59,7 @@ interface LeadReport {
   employees: { id: number; name: string; employee_code: string | null; answered: number; missed: number; remarks: number; active: number; overdue: number; total_leads: number; visits: number; bookings: number; closure_pct: number; closed?: number; not_booked?: number; missed_office?: number; missed_after?: number }[];
   recent_activity: { at: string; employee: string | null; lead_id: number; lead: string | null; stage: string | null; text: string }[];
   pending: { lead_id: number; name: string; mobile: string | null; last_call: string | null; next_follow_up: string | null; assigned_to: string | null; status: 'overdue' | 'today' }[];
-  closure: { total: number; by: { label: string; count: number }[] };
+  closure: { total: number; by: { label: string; count: number }[]; not_interested?: { total: number; by: { label: string; count: number }[] }; not_booked?: { total: number; by: { label: string; count: number }[] } };
   /** V_32.0 (22 Dec) — Teams are Sales Heads with the people reporting to them; only the Leads team is listed. */
   teams: { id: number; name: string; members: number; total_leads: number; follow_ups: number; visits: number; bookings: number; closure_pct: number; closed?: number; not_booked?: number; missed_office?: number; missed_after?: number }[];
   /** 1 Jan 2027 (client) — Follow-up Control Center and leads added by hand. */
@@ -289,7 +289,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const stageData = d ? STAGES.map((s) => ({ ...s, value: d.stages[s.key] ?? 0 })).filter((s) => s.value > 0) : [];
   const stageTotal = stageData.reduce((n, s) => n + s.value, 0);
   const sourceTotal = d ? Math.max(1, d.added.total) : 1;
-  const closureData = d ? d.closure.by.map((c, i) => ({ name: c.label, value: c.count, color: CLOSE_COLORS[i % CLOSE_COLORS.length] })) : [];
+  // 1 Jan 2027 (client) — Not Interested vs Not Booked in the ring; their reasons below.
+  const closureData = d ? [{ name: 'Not Interested', value: d.closure.not_interested?.total ?? 0, color: '#ef4444' }, { name: 'Not Booked', value: d.closure.not_booked?.total ?? 0, color: '#f59e0b' }].filter((c) => c.value > 0) : [];
   const leadsLink = (due?: string) => `${basePath}${due ? `?due=${due}` : ''}`;
 
   return (
@@ -302,6 +303,10 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         .lr-pair-fit > .lr-callsec .lr-calltable { flex: 1 1 0; min-height: 220px; max-height: none !important; }
         @media (max-width: 1280px) { .lr-pair-fit > .lr-callsec .lr-calltable { flex: none; max-height: 360px !important; } }
         .lr-acts { display: grid; max-height: 460px; overflow-y: auto; }
+        .lr-subbadge { display: inline-flex; align-items: center; height: 24px; padding: 0 14px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+        .lr-act-row { display: flex; align-items: center; gap: 8px; }
+        .lr-act-remark { flex: 0 1 42%; min-width: 160px; margin-left: auto; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; max-height: 52px; overflow: auto; overflow-wrap: anywhere; }
+        @media (max-width: 900px) { .lr-act-row { flex-wrap: wrap; } .lr-act-remark { flex-basis: 100%; margin-left: 0; } }
         .lr-act { padding: 9px 2px; }
         .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; }
         @media (max-width: 1280px) { .lr-callhead { flex-wrap: wrap; } }
@@ -313,7 +318,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         .lr-subhead { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; margin: 2px 0 6px; }
         .lr-calls { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
         .lr-callbox { width: auto; min-width: 0; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 108px; }
-        .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; min-height: 18px; white-space: nowrap; }
+        .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14.5px; font-weight: 800; line-height: 1.25; min-height: 18px; }
         .lr-callbox-time { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
         @media (max-width: 1100px) { .lr-calls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @media (max-width: 767px) { .lr-calls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -328,8 +333,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         @media (max-width: 767px) { .lr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lr-3 { grid-template-columns: minmax(0, 1fr); } }
       `}</style>
       <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 14 }}>
-        <button type="button" onClick={() => navigate(basePath)} className="master-btn-primary" style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdArrowBack size={17} /> Go back
+        <button type="button" onClick={() => navigate(basePath)} className="master-btn-primary" style={{ background: '#111827', color: '#fff', border: '1px solid #111827' }}>
+          <MdArrowBack size={17} color="#fff" /> Go back
         </button>
         {/* 1 Jan 2027 (client) — two filters beside Go back: the dates (today by
             default, light blue) and All Employees; Export and Refresh at the right. */}
@@ -363,22 +368,27 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 <span style={{ justifySelf: 'end', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
               </div>
             );
-            const box = (o: { icon: React.ReactNode; label: string; value: React.ReactNode; pct?: string; pctTitle?: string; color: string; bg: string; lines?: React.ReactNode; time?: boolean }) => (
-              <div className="lr-callbox" style={{ background: isDarkTheme ? `${o.color}22` : o.bg, border: `1px solid ${o.color}55` }}>
+            // 1 Jan 2027 (client) — one background for all Incoming boxes, another for all Outgoing boxes.
+            const TONE = { in: { bg: '#eff6ff', dark: 'rgba(37,99,235,0.14)', border: '#bfdbfe' }, out: { bg: '#fff7ed', dark: 'rgba(234,88,12,0.14)', border: '#fed7aa' } };
+            const box = (o: { icon: React.ReactNode; label: string; value: React.ReactNode; pct?: string; pctTitle?: string; color: string; bg: string; lines?: React.ReactNode; time?: boolean }) => {
+              const tone = o.bg === 'out' ? TONE.out : TONE.in;
+              return (
+              <div className="lr-callbox" style={{ background: isDarkTheme ? tone.dark : tone.bg, border: `1px solid ${tone.border}` }}>
                 <div className="lr-callbox-name" style={{ color: o.color }}>
                   <span><span style={{ display: 'inline-flex', verticalAlign: -3, marginRight: 4 }}>{o.icon}</span>{o.label}</span>
                 </div>
                 {o.time ? (
                   <div className="lr-callbox-time" style={{ color: o.color }}>{o.value}</div>
                 ) : (
-                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 }}>
-                    <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: o.color, fontVariantNumeric: 'tabular-nums' }}>{o.value}</span>
-                    {o.pct != null && <span title={o.pctTitle} style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{o.pct}</span>}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', gap: 4 }}>
+                    <span style={{ gridColumn: 2, fontSize: 30, fontWeight: 900, lineHeight: 1, color: o.color, fontVariantNumeric: 'tabular-nums' }}>{o.value}</span>
+                    {o.pct != null && <span title={o.pctTitle} style={{ gridColumn: 3, justifySelf: 'end', fontSize: 11.5, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{o.pct}</span>}
                   </div>
                 )}
                 {o.lines && <div className="lr-callbox-lines" style={{ borderTopColor: `${o.color}55` }}>{o.lines}</div>}
               </div>
-            );
+              );
+            };
             const head = (icon: React.ReactNode, text: string, color: string) => (
               <h2 style={{ display: 'flex', alignItems: 'center', gap: 7, margin: '0 0 10px', fontSize: 15, fontWeight: 900, color: t.textPrimary }}>
                 <span style={{ color, display: 'flex' }}>{icon}</span>{text}
@@ -390,24 +400,24 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 <section style={{ ...card, padding: 12 }} aria-label="Incoming calls">
                   {head(<MdCallReceived size={20} />, 'Incoming Calls', '#2563eb')}
                   <div className="lr-calls">
-                    {box({ icon: <MdCall size={16} />, label: 'Total Incoming Calls', value: inc.total, pct: pct(inc.total, inc.total), color: '#2563eb', bg: '#dbeafe' })}
-                    {box({ icon: <MdHistory size={16} />, label: 'Existing Lead', value: inc.existing, pct: pct(inc.existing, inc.total), color: '#0d9488', bg: '#ccfbf1' })}
-                    {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: '#e0e7ff',
+                    {box({ icon: <MdCall size={16} />, label: 'Total Incoming Calls', value: inc.total, pct: pct(inc.total, inc.total), color: '#2563eb', bg: 'in' })}
+                    {box({ icon: <MdHistory size={16} />, label: 'Existing Lead', value: inc.existing, pct: pct(inc.existing, inc.total), color: '#0d9488', bg: 'in' })}
+                    {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: 'in',
                       lines: sub('Incomplete calls', inc.new_incomplete, '#b45309') })}
-                    {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: '#fee2e2',
+                    {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: 'in',
                       lines: <>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#2563eb')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#dc2626')}</> })}
-                    {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: '#f1f5f9' })}
-                    {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
+                    {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: 'in' })}
+                    {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: 'in', time: true })}
                   </div>
                 </section>
                 <section style={{ ...card, padding: 12 }} aria-label="Outgoing calls">
                   {head(<MdCallMade size={20} />, 'Outgoing Calls', '#ea580c')}
                   <div className="lr-calls">
-                    {box({ icon: <MdCallMade size={16} />, label: 'Total Outgoing Calls', value: out.total, pct: pct(out.total, out.total), color: '#ea580c', bg: '#ffedd5' })}
-                    {box({ icon: <MdPhoneCallback size={16} />, label: 'Follow-up Calls', value: out.follow_up, pct: pct(out.follow_up, out.total), color: '#7c3aed', bg: '#ede9fe' })}
-                    {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: out.missed, pct: pct(out.not_called_back, out.missed), pctTitle: 'Share of missed calls not called back yet', color: '#dc2626', bg: '#fee2e2',
+                    {box({ icon: <MdCallMade size={16} />, label: 'Total Outgoing Calls', value: out.total, pct: pct(out.total, out.total), color: '#ea580c', bg: 'out' })}
+                    {box({ icon: <MdPhoneCallback size={16} />, label: 'Follow-up Calls', value: out.follow_up, pct: pct(out.follow_up, out.total), color: '#7c3aed', bg: 'out' })}
+                    {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: out.missed, pct: pct(out.not_called_back, out.missed), pctTitle: 'Share of missed calls not called back yet', color: '#dc2626', bg: 'out',
                       lines: sub('Not called back', out.not_called_back, '#b91c1c') })}
-                    {box({ icon: <MdTimer size={16} />, label: 'Outgoing Call Talk Time', value: talkFull(out.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
+                    {box({ icon: <MdTimer size={16} />, label: 'Outgoing Call Talk Time', value: talkFull(out.talk_sec), color: '#0f766e', bg: 'out', time: true })}
                   </div>
                 </section>
               </>
@@ -536,15 +546,22 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     <div><div style={{ fontSize: 18, fontWeight: 900, color: t.textPrimary }}>{d.closure.total}</div><div style={{ fontSize: 11, color: t.textSecondary }}>Closed</div></div>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gap: 6, flex: 1, minWidth: 150 }}>
-                  {closureData.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No closed leads.</span>
-                    : closureData.map((c) => (
-                      <div key={c.name} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
-                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: c.color }} />
-                        <span style={{ color: t.textPrimary, flex: 1 }}>{c.name}</span>
-                        <b style={{ color: t.textPrimary }}>{c.value} ({Math.round((c.value / d.closure.total) * 100)}%)</b>
+                <div style={{ display: 'grid', gap: 8, flex: 1, minWidth: 190 }}>
+                  {([['Not Interested', d.closure.not_interested, '#ef4444'], ['Not Booked', d.closure.not_booked, '#f59e0b']] as const).map(([title, g, color]) => (
+                    <div key={title} style={{ display: 'grid', gap: 3 }}>
+                      <div className="flex items-center gap-2" style={{ fontSize: 12.5, fontWeight: 800, color: t.textPrimary }}>
+                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: color }} />
+                        <span style={{ flex: 1 }}>{title}</span>
+                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{g?.total ?? 0} ({d.closure.total ? Math.round(((g?.total ?? 0) / d.closure.total) * 100) : 0}%)</span>
                       </div>
-                    ))}
+                      {(g?.by ?? []).map((r) => (
+                        <div key={r.label} className="flex items-center gap-2" style={{ fontSize: 12, paddingLeft: 17, color: t.textSecondary }}>
+                          <span style={{ flex: 1 }}>{r.label}</span>
+                          <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{r.count} ({g && g.total ? Math.round((r.count / g.total) * 100) : 0}%)</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
@@ -584,7 +601,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       </>
                     ))}
                     {perfLoading && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 6 }}>Loading…</div>}
-                    <div className="lr-subhead" style={{ color: t.textSecondary }}>Team Heads</div>
+                    <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0 8px' }}><span className="lr-subbadge" style={{ background: '#e0e7ff', color: '#3730a3', border: '1px solid #c7d2fe' }}>Team Heads</span></div>
                     <div style={{ overflowX: 'auto', marginBottom: 12 }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         {head('Team (Head)', '#e0e7ff', '#3730a3')}
@@ -601,7 +618,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                         </tbody>
                       </table>
                     </div>
-                    <div className="lr-subhead" style={{ color: t.textSecondary }}>Employees</div>
+                    <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0 8px' }}><span className="lr-subbadge" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>Employees</span></div>
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         {head('Employee', '#fef3c7', '#92400e')}
@@ -737,22 +754,22 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       <span style={{ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', borderRadius: 6, fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap',
                         background: on ? (closed ? '#fee2e2' : '#dcfce7') : t.insetBg, color: on ? (closed ? '#b91c1c' : '#166534') : t.textPrimary, border: `1px solid ${on ? (closed ? '#fecaca' : '#bbf7d0') : t.surfaceBorder}` }}>{txt}</span>
                     );
-                    const arrow = <MdArrowForward size={14} style={{ color: t.textSecondary, flexShrink: 0 }} aria-hidden="true" />;
+                    const dash = <span aria-hidden="true" style={{ color: t.textSecondary, fontWeight: 700 }}>—</span>;
                     return (
-                      <div key={i} className="lr-act" style={{ borderBottom: `1px solid ${t.divider}` }}>
-                        <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 12.5 }}>
+                      <div key={i} className="lr-act lr-act-row" style={{ borderBottom: `1px solid ${t.divider}` }}>
+                        <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 12.5, minWidth: 0 }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', borderRadius: 999, fontSize: 11.5, fontWeight: 800, background: '#ffedd5', color: '#9a3412', border: '1px solid #fed7aa', whiteSpace: 'nowrap' }}>{ago(a.at)}</span>
                           <span style={{ color: '#0369a1', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{timeOf(a.at)}</span>
-                          {arrow}
-                          <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>
-                          {arrow}
-                          <button type="button" onClick={() => navigate(`${basePath}/view/${a.lead_id}`)} style={{ background: 'none', border: 'none', padding: 0, color: accent, fontWeight: 700, cursor: 'pointer' }}>{a.lead ?? leadCode(a.lead_id)}</button>
+                          {dash}
+                          <b style={{ color: t.textPrimary, whiteSpace: 'nowrap' }}>{a.employee ?? '—'}</b>
+                          {dash}
+                          <button type="button" onClick={() => navigate(`${basePath}/view/${a.lead_id}`)} style={{ background: 'none', border: 'none', padding: 0, color: accent, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{a.lead ?? leadCode(a.lead_id)}</button>
                           {a.stage && (toSt
-                            ? <span className="flex items-center gap-1">{stBadge(fromSt, false)}{arrow}{stBadge(toSt, true)}</span>
+                            ? <span className="flex items-center gap-1">{stBadge(fromSt, false)}<span aria-hidden="true" style={{ color: t.textSecondary }}>→</span>{stBadge(toSt, true)}</span>
                             : stBadge(a.stage, true))}
                         </div>
                         {a.text && (
-                          <div style={{ marginTop: 6, padding: '7px 10px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.4, background: isDarkTheme ? 'rgba(148,163,184,0.12)' : '#f8fafc', border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary, overflowWrap: 'anywhere' }}>{a.text}</div>
+                          <div className="lr-act-remark" title={a.text} style={{ background: isDarkTheme ? 'rgba(148,163,184,0.12)' : '#f8fafc', border: `1px solid ${t.surfaceBorder}`, color: t.textPrimary }}>{a.text}</div>
                         )}
                       </div>
                     );
