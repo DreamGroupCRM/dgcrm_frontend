@@ -828,35 +828,46 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         for (let dt = new Date(start); dt <= endD && days.length < 93; dt.setDate(dt.getDate() + 1)) days.push(ymd(dt));
         const lead = (start.getDay() + 6) % 7; // Monday first
         const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const line = (label: string, n: number, bg: string, fg: string, title?: string) => (
-          <span title={title} style={{ display: 'flex', justifyContent: 'space-between', gap: 3, borderRadius: 5, padding: '1px 4px', fontSize: 10, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap' }}>
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</b>
+        const full = (dd: string) => `${Number(dd.slice(8))} ${MON[Number(dd.slice(5, 7)) - 1]} ${dd.slice(0, 4)}`;
+        const dk = isDarkTheme;
+        const line = (icon: React.ReactNode, label: string, n: number, bg: string, fg: string, bd: string) => (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 3, borderRadius: 6, padding: '2px 5px', fontSize: 10, fontWeight: 800, background: bg, color: fg, border: `1px solid ${bd}`, whiteSpace: 'nowrap' }}>
+            {icon}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>{label}</span><b style={{ fontVariantNumeric: 'tabular-nums', fontSize: 11 }}>{n}</b>
           </span>
         );
         return (
           <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setFuCal(null); }}>
             <div role="dialog" aria-modal="true" aria-label={`Day by day: ${fuCal.name}`}
-              style={{ width: 'min(720px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 14, padding: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid', gap: 10 }}>
-              <div className="flex items-center gap-2 flex-wrap">
-                <MdCalendarMonth size={20} color="#b45309" />
-                <b style={{ fontSize: 15 }}>{fuCal.name}</b>
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe', color: isDarkTheme ? '#7dd3fc' : '#0369a1' }}>
-                  {range.from === range.to ? dayYear(range.from) : `${dayYear(range.from)} – ${dayYear(range.to)}`}
+              style={{ width: 'min(740px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid' }}>
+              <div className="flex items-center gap-2 flex-wrap" style={{ padding: '12px 14px', background: 'linear-gradient(90deg, #b45309, #d97706)', color: '#fff', borderRadius: '16px 16px 0 0' }}>
+                <MdCalendarMonth size={22} />
+                <b style={{ fontSize: 16 }}>{fuCal.name}</b>
+                <span style={{ fontSize: 12.5, fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: '#fff', color: '#b45309' }}>
+                  {range.from === range.to ? full(range.from) : `${full(range.from)} – ${full(range.to)}`}
                 </span>
-                <button type="button" onClick={() => setFuCal(null)} aria-label="Close" className="master-btn-icon" style={{ marginLeft: 'auto', width: 30, height: 30, minWidth: 30, background: t.insetBg, border: `1px solid ${t.inputBorder}`, color: t.textPrimary }}><MdClose size={16} /></button>
+                <button type="button" onClick={() => setFuCal(null)} aria-label="Close" style={{ marginLeft: 'auto', width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 8, border: '1px solid rgba(255,255,255,0.6)', background: 'rgba(255,255,255,0.18)', color: '#fff', cursor: 'pointer' }}><MdClose size={17} /></button>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <div key={w} style={{ textAlign: 'center', fontSize: 11, fontWeight: 800, color: t.textSecondary }}>{w}</div>)}
+              <div style={{ padding: 12, display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w, i) => (
+                  <div key={w} style={{ textAlign: 'center', fontSize: 11.5, fontWeight: 800, padding: '4px 0', borderRadius: 6,
+                    background: i >= 5 ? (dk ? 'rgba(244,63,94,0.18)' : '#ffe4e6') : (dk ? 'rgba(99,102,241,0.2)' : '#e0e7ff'), color: i >= 5 ? (dk ? '#fda4af' : '#be123c') : (dk ? '#a5b4fc' : '#3730a3') }}>{w}</div>
+                ))}
                 {Array.from({ length: lead }, (_, i) => <div key={`pad${i}`} />)}
                 {days.map((day) => {
                   const x = by.get(day);
-                  const missed = (x?.missed_office ?? 0) + (x?.missed_after ?? 0);
+                  const missed = x?.missed_office ?? 0; // office hours only (client, 1 Jan 2027)
                   const over = x?.overdue ?? 0;
+                  const wk = new Date(`${day}T00:00:00`).getDay(); const weekend = wk === 0 || wk === 6;
+                  const isToday = day === today;
+                  const bg = over || missed ? (dk ? 'rgba(251,191,36,0.08)' : '#fffbeb') : (weekend ? (dk ? 'rgba(244,63,94,0.06)' : '#fff5f7') : t.insetBg);
                   return (
-                    <div key={day} title={dayYear(day)} style={{ minHeight: 50, borderRadius: 8, padding: 4, display: 'grid', alignContent: 'start', gap: 3, border: `1px solid ${day === today ? '#2563eb' : t.surfaceBorder}`, background: t.insetBg, minWidth: 0 }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: day === today ? '#2563eb' : t.textPrimary }}>{Number(day.slice(8))} {MON[Number(day.slice(5, 7)) - 1]}</span>
-                      {missed > 0 && line('Calls Missed', missed, '#ffedd5', '#9a3412', `In office hours ${x?.missed_office ?? 0} · After office hours ${x?.missed_after ?? 0}`)}
-                      {over > 0 && line('Overdue', over, '#fee2e2', '#b91c1c')}
+                    <div key={day} style={{ minHeight: 54, borderRadius: 9, padding: 4, display: 'grid', alignContent: 'start', gap: 3, minWidth: 0,
+                      border: `${isToday ? 2 : 1}px solid ${isToday ? '#2563eb' : over || missed ? (dk ? 'rgba(251,191,36,0.35)' : '#fde68a') : t.surfaceBorder}`, background: bg }}>
+                      <span style={{ justifySelf: 'start', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap',
+                        background: isToday ? '#2563eb' : weekend ? (dk ? 'rgba(244,63,94,0.22)' : '#ffe4e6') : (dk ? 'rgba(99,102,241,0.22)' : '#e0e7ff'),
+                        color: isToday ? '#fff' : weekend ? (dk ? '#fda4af' : '#be123c') : (dk ? '#c7d2fe' : '#3730a3') }}>{full(day)}</span>
+                      {missed > 0 && line(<MdCallMissed size={11} />, 'Calls Missed', missed, dk ? 'rgba(249,115,22,0.2)' : '#ffedd5', dk ? '#fdba74' : '#c2410c', dk ? 'rgba(249,115,22,0.4)' : '#fdba74')}
+                      {over > 0 && line(<MdWarning size={11} />, 'Overdue', over, dk ? 'rgba(239,68,68,0.2)' : '#fee2e2', dk ? '#fca5a5' : '#b91c1c', dk ? 'rgba(239,68,68,0.4)' : '#fca5a5')}
                     </div>
                   );
                 })}
