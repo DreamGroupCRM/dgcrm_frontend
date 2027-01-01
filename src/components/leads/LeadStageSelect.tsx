@@ -9,7 +9,7 @@
 // backend checks the same rules again.
 import DateInput from '../common/DateInput';
 import React, { useEffect, useRef, useState } from 'react';
-import { MdExpandMore } from 'react-icons/md';
+import { MdEdit, MdExpandMore } from 'react-icons/md';
 import { CategoryIcon, whenLabel } from './leadListBits';
 import { createPortal } from 'react-dom';
 import { toast } from '@/utils/toast';
@@ -60,7 +60,7 @@ const StageChip: React.FC<{ status: string; label: string }> = ({ status, label 
   return <span style={{ padding: '4px 10px', borderRadius: 8, background: c.bg, color: c.fg, border: `1px solid ${c.fg}33` }}>{label}</span>;
 };
 
-// 26 Dec (client) — `complete`: a "Complete" button for a New → Incomplete /
+// 26 Dec (client) — `complete`: (1 Jan 2027: an "Incomplete" / "Missed call" badge) for a New → Incomplete /
 // Missed calls lead. The same popup, plus the caller's name, address and
 // project, and the category picked inside it (a missed call must be called
 // back first — the server checks that).
@@ -237,11 +237,21 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   return (
     <>
       {complete ? (
-        <button type="button" onClick={openComplete} disabled={saving}
-          title={(lead.missed_calls ?? 0) > 0 ? 'Call back first, then fill the details' : 'Fill the details of this call'}
-          style={{ padding: '5px 11px', borderRadius: 8, border: '1px solid #f59e0b', background: '#fffbeb', color: '#92400e', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          Complete
-        </button>
+        // 1 Jan 2027 (client) — not a category: a badge that says what is missing
+        // ("Missed call" — call back first; "Incomplete" — talked, nothing written).
+        // A click opens the same popup to fill the details and pick the category.
+        (() => {
+          const missed = (lead.missed_calls ?? 0) > 0;
+          const c = missed ? { bg: '#fef2f2', fg: '#b91c1c', bd: '#fca5a5' } : { bg: '#fffbeb', fg: '#92400e', bd: '#f59e0b' };
+          return (
+            <button type="button" onClick={openComplete} disabled={saving}
+              title={missed ? 'Missed call: call back first, then click to fill the details' : 'Incomplete: click to fill the details of this call'}
+              aria-label={`${missed ? 'Missed call' : 'Incomplete'} — fill the details of ${lead.name}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 11px', borderRadius: 999, border: `1px solid ${c.bd}`, background: c.bg, color: c.fg, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              {missed ? 'Missed call' : 'Incomplete'} <MdEdit size={14} aria-hidden="true" />
+            </button>
+          );
+        })()
       ) : (
       /* White with black text for every stage (V_32.0, client review). */
       <button ref={trigger} type="button" onClick={openMenu} disabled={saving} aria-haspopup="menu" aria-expanded={!!menu}
