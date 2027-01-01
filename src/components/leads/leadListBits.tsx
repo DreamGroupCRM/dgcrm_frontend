@@ -371,8 +371,8 @@ const timeLabelOf = (iso: string): string => {
 
 /**
  * 1 Jan 2027 (client) — the Follow-up column in two lines:
- *   line 1: how many days the lead is pending (badge, left) · last talk "date | time | employee" (right)
- *   line 2: the day the lead came in (badge, left) · the next follow-up (right)
+ *   line 1: how many days the lead is pending (badge, left) · "Last call date | time | employee" (right, purple)
+ *   line 2: the day the lead came in (badge, left) · "Next call" date (right, blue; red once overdue)
  * The age badge and its date moved here from the Name column.
  */
 export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: string | null; nextAt: string | null | undefined; lastRemark: { at: string; employee: string | null } | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, createdAt, nextAt, lastRemark, lastCall }) => {
@@ -385,9 +385,10 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: s
   const [ageBg, ageFg] = age == null ? ['', ''] : age <= 3 ? ['#dcfce7', '#166534'] : age <= 10 ? ['#fef9c3', '#854d0e'] : age <= 30 ? ['#ffedd5', '#9a3412'] : ['#fee2e2', '#991b1b'];
   const cameIn = dayLabelOf(createdAt);
   const badge: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' };
-  const sep = <span style={{ color: t.textSecondary, opacity: 0.6, fontWeight: 400 }}>|</span>;
+  const sep = <span style={{ opacity: 0.55, fontWeight: 400 }}>|</span>;
+  const pill: React.CSSProperties = { justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 10, rowGap: 6, alignItems: 'center', minWidth: 0 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', justifyContent: 'space-between', columnGap: 10, rowGap: 6, alignItems: 'center' }}>
       {/* Line 1 */}
       <span style={{ justifySelf: 'start' }}>
         {age != null && (
@@ -397,20 +398,20 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: s
         )}
       </span>
       {last ? (
-        <span title="Last talk: date | time | employee" style={{ justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: t.textPrimary, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-          {dayLabelOf(last.at)} {sep} {timeLabelOf(last.at)}{last.who ? <>{' '}{sep} <span style={{ color: t.textSecondary }}>{last.who}</span></> : null}
+        <span title="Last call: date | time | employee" style={{ ...pill, background: isDarkBg(t) ? 'rgba(147,51,234,0.18)' : '#f3e8ff', color: isDarkBg(t) ? '#e9d5ff' : '#6b21a8', border: `1px solid ${isDarkBg(t) ? 'rgba(216,180,254,0.35)' : '#e9d5ff'}` }}>
+          <b style={{ fontWeight: 800 }}>Last call</b> {dayLabelOf(last.at)} {sep} {timeLabelOf(last.at)}{last.who ? <>{' '}{sep} {last.who}</> : null}
         </span>
-      ) : <span style={{ justifySelf: 'end', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>No follow-up yet</span>}
+      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Last call</b> Not yet</span>}
       {/* Line 2 */}
       <span style={{ justifySelf: 'start' }}>
         {cameIn && <span title="Lead came in" style={{ ...badge, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}>{cameIn}</span>}
       </span>
       {next ? (
-        <span title="Next follow-up" style={{ justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap',
-          background: overdue ? '#fee2e2' : '#e0f2fe', color: overdue ? '#b91c1c' : '#075985', border: `1px solid ${overdue ? '#fecaca' : '#bae6fd'}` }}>
-          <MdEvent size={13} /> {whenLabel(next)}{overdue && <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
+        <span title={overdue ? 'Next call (date passed)' : 'Next call'} style={{ ...pill,
+          background: overdue ? '#fee2e2' : isDarkBg(t) ? 'rgba(14,165,233,0.18)' : '#e0f2fe', color: overdue ? '#b91c1c' : isDarkBg(t) ? '#bae6fd' : '#075985', border: `1px solid ${overdue ? '#fecaca' : isDarkBg(t) ? 'rgba(125,211,252,0.35)' : '#bae6fd'}` }}>
+          <b style={{ fontWeight: 800 }}>Next call</b> {whenLabel(next)}{overdue && <span style={{ fontSize: 9.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
         </span>
-      ) : <span />}
+      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Next call</b> Not set</span>}
     </div>
   );
 };
@@ -432,5 +433,81 @@ export const ContactBadges: React.FC<{ t: AppTheme; isDark: boolean; code?: stri
         : <span style={{ ...badge, background: t.insetBg, color: t.textPrimary, border: `1px solid ${t.surfaceBorder}`, fontVariantNumeric: 'tabular-nums' }}><MdPhone size={11} /> {mobile}</span>)}
       {place && <span title={place} style={{ ...badge, background: isDark ? 'rgba(16,185,129,0.15)' : '#ecfdf5', color: isDark ? '#6ee7b7' : '#047857', border: `1px solid ${isDark ? 'rgba(110,231,183,0.3)' : '#a7f3d0'}` }}><MdPlace size={11} /> {place}</span>}
     </span>
+  );
+};
+
+/** True when the theme's page surface is dark (for the tinted badges). */
+const isDarkBg = (t: AppTheme): boolean => {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(t.surfaceBg).trim());
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 < 128;
+};
+
+// ── Filter boxes on top of the Leads page (1 Jan 2027, client) ──────────
+/** One small coloured box: the name, its count as a badge and its share of all leads. */
+export const LeadBox: React.FC<{ t: AppTheme; label: string; hint?: string; count: number; total: number; color: string; active: boolean; onClick: () => void }> = ({ t, label, hint, count, total, color, active, onClick }) => {
+  const pct = total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} title={hint ? `${hint} — ${count} (${pct}%)` : `${count} (${pct}%)`} className="lv-box"
+      style={{ border: `1.5px solid ${active ? color : `${color}55`}`, background: active ? color : isDarkBg(t) ? `${color}26` : `${color}12`,
+        boxShadow: active ? `0 4px 12px ${color}45` : 'none', color: active ? '#fff' : t.textPrimary }}>
+      <span className="lv-box-name" style={{ color: active ? '#fff' : isDarkBg(t) ? t.textPrimary : color }}>{label}</span>
+      <span className="lv-box-nums">
+        <span className="lv-box-count" style={{ background: active ? '#fff' : color, color: active ? color : '#fff' }}>{count}</span>
+        <span className="lv-box-pct" style={{ color: active ? 'rgba(255,255,255,0.92)' : t.textSecondary }}>{pct}%</span>
+      </span>
+    </button>
+  );
+};
+
+/** The Follow-up filter: Overdue / Today / Upcoming Follow-up, each count in a coloured circle. */
+export type FollowUpDueKey = 'overdue' | 'today' | 'upcoming';
+const DUE_LOOK: Record<FollowUpDueKey, { label: string; color: string; bg: string }> = {
+  overdue: { label: 'Overdue Follow-up', color: '#dc2626', bg: '#fee2e2' },
+  today: { label: 'Today Follow-up', color: '#2563eb', bg: '#dbeafe' },
+  upcoming: { label: 'Upcoming Follow-up', color: '#059669', bg: '#d1fae5' },
+};
+export const FollowUpFilter: React.FC<{ t: AppTheme; value: FollowUpDueKey | null; counts: Record<FollowUpDueKey, number>; onChange: (v: FollowUpDueKey | null) => void; style?: React.CSSProperties }> = ({ t, value, counts, onChange, style }) => {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const cur = value ? DUE_LOOK[value] : null;
+  const circle = (n: number, color: string) => (
+    <span style={{ minWidth: 22, height: 22, padding: '0 6px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, background: color, color: '#fff', fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box' }}>{n}</span>
+  );
+  return (
+    <div ref={box} style={{ position: 'relative', ...style }}>
+      <button type="button" aria-label="Follow-up" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: cur ? cur.bg : t.inputBg, border: `1px solid ${cur ? cur.color : t.inputBorder}`, borderRadius: 8, padding: '8px 10px',
+          color: cur ? cur.color : t.inputText, fontSize: 12.5, fontWeight: cur ? 700 : 400, cursor: 'pointer', textAlign: 'left' }}>
+        <MdEvent size={15} />
+        <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cur ? cur.label : 'Follow-up'}</span>
+        {value && circle(counts[value], cur!.color)}
+        <MdExpandMore size={16} />
+      </button>
+      {open && (
+        <div role="listbox" aria-label="Follow-up"
+          style={{ position: 'absolute', zIndex: 60, top: 'calc(100% + 4px)', left: 0, minWidth: '100%', width: 230, background: t.surfaceBg, border: `1px solid ${t.surfaceBorder}`, borderRadius: 10, boxShadow: '0 12px 32px rgba(15,23,42,0.18)', padding: '4px 0' }}>
+          <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(null); setOpen(false); }}
+            style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 12px', border: 0, background: !value ? t.insetBg : 'transparent', color: t.textPrimary, fontSize: 13, fontWeight: !value ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
+            <span style={{ flex: 1 }}>Follow-up (all)</span>{!value && <MdCheck size={15} />}
+          </button>
+          {(Object.keys(DUE_LOOK) as FollowUpDueKey[]).map((k) => (
+            <button key={k} type="button" role="option" aria-selected={value === k} onClick={() => { onChange(k); setOpen(false); }}
+              style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 12px', border: 0, background: value === k ? DUE_LOOK[k].bg : 'transparent', color: value === k ? DUE_LOOK[k].color : t.textPrimary, fontSize: 13, fontWeight: value === k ? 700 : 500, cursor: 'pointer', textAlign: 'left' }}>
+              <span style={{ flex: 1 }}>{DUE_LOOK[k].label}</span>
+              {circle(counts[k], DUE_LOOK[k].color)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };

@@ -30,7 +30,7 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
-import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, SourceBadge, SourceFilter, StageTab } from './leadListBits';
+import { ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, FollowUpFilter, LastCommentCell, LeadBox, SourceBadge, SourceFilter } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
@@ -61,13 +61,6 @@ const STAGES: { key: StageKey; label: string; hint?: string; statuses: LeadStatu
   { key: 'all', label: 'All', statuses: [] },
   ...STAGE_TABS.map((k) => ({ key: k as StageKey, label: STAGE_LABELS[k], hint: STAGE_HINTS[k], statuses: STAGE_STATUSES[k] })),
 ];
-// V_32.0 (client review) — the All Status dropdown (in place of All Sources):
-// the same stages as the tabs above, and in step with them.
-const STATUS_DROPDOWN: { key: StageKey; label: string }[] = [
-  { key: 'all', label: 'All Categories' }, { key: 'new', label: 'New Leads' }, { key: 'follow_up', label: 'Follow Up' },
-  { key: 'site_visit', label: 'Site Visit' }, { key: 'visited', label: 'Visited' }, { key: 'booked', label: 'Booked' },
-  { key: 'not_booked', label: 'Not Booked' }, { key: 'not_interested', label: 'Not Interested' },
-];
 
 // V_32.0 (client review) — the tabs in 4 groups: All, Active (being worked
 // on), Booked and Inactive (closed: Not Booked, Not Interested).
@@ -83,15 +76,6 @@ const groupOf = (k: StageKey): GroupKey => (k === 'all' ? 'all' : GROUPS.slice(1
 type NewSub = 'missed' | 'incomplete';
 type DueKey = 'overdue' | 'today' | 'upcoming' | 'none';
 
-/** V_32.0 (client review) — a small filter button with icon, name and count; filled when on. */
-const QuickFilter: React.FC<{ t: { surfaceBg: string }; active: boolean; color: string; icon: React.ReactNode; label: string; count: number; onClick: () => void }> = ({ t, active, color, icon, label, count, onClick }) => (
-  <button type="button" onClick={onClick} aria-pressed={active}
-    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, padding: '6px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
-      border: `1px solid ${color}`, background: active ? color : t.surfaceBg, color: active ? '#fff' : color }}>
-    {icon} {label}
-    <span style={{ minWidth: 20, padding: '0 6px', borderRadius: 6, fontSize: 11.5, lineHeight: '18px', background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{count}</span>
-  </button>
-);
 
 /** True on a phone-width screen (the list shows cards instead of the table). */
 const NARROW_QUERY = '(max-width: 767px)';
@@ -108,7 +92,13 @@ function useNarrow(): boolean {
 }
 // V_32.0 (client review) — phone-first layout of the tabs, filters and cards.
 const LIST_CSS = `
-.lv-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.lv-boxes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.lv-box { flex: 1 1 0; min-width: 84px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
+.lv-box:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.lv-box-name { font-size: 11.5px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
+.lv-box-nums { display: flex; align-items: center; gap: 6px; }
+.lv-box-count { min-width: 24px; padding: 0 7px; border-radius: 999px; font-size: 12px; line-height: 20px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.lv-box-pct { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
 .lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
@@ -122,11 +112,11 @@ const LIST_CSS = `
 .lv-texttabs > button { background: none; border: 0; padding: 8px 12px 7px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
 .lv-quick-sep { width: 1px; align-self: stretch; margin: 2px 4px; }
 .lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
-.lv-assign select { width: 190px; }
+.lv-assign select { width: 150px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.lv-search { width: 230px; min-width: 0 !important; flex: 0 0 auto !important; }
-.lv-emp { width: 180px; }
+.lv-search { width: 205px; min-width: 0 !important; flex: 0 0 auto !important; }
+.lv-emp { width: 150px; }
 .lv-cards { display: grid; gap: 10px; padding: 10px; }
 .lv-card { border-radius: 12px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
 .lv-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -136,8 +126,8 @@ const LIST_CSS = `
 .lv-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lv-card-foot .master-icon-btn { width: 36px; height: 36px; }
 @media (max-width: 767px) {
-  .lv-tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .lv-tabs > button { padding: 7px 8px !important; font-size: 13.5px !important; }
+  .lv-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .lv-box { min-width: 0; }
   .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0 !important; }
@@ -213,6 +203,8 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [group, setGroup] = useState<GroupKey>(() => ((() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() ? 'active' : 'all'));
   const [newSub, setNewSub] = useState<NewSub | null>(() => (() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() as NewSub | null);
   const missedOnly = newSub === 'missed';
+  // 1 Jan 2027 (client) — the Assigned / Not Assigned boxes.
+  const [assignedFilter, setAssignedFilter] = useState<'yes' | 'no' | null>(null);
   // V_32.0 (client review) — follow-ups by date (open leads only).
   const [dueFilter, setDueFilter] = useState<DueKey | null>(() => {
     // Opened from the Leads Report ("View" on a follow-up tile).
@@ -222,15 +214,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   // Item 8 (V_23.0) — statusFilter already has its own "All" pill to reset
   // it; search/categoryFilter/employeeFilter had no equivalent, so there was
   // no single control to clear all of them together.
-  const anyFilterApplied = !!newSub || !!dueFilter || group !== 'all' || !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
+  const anyFilterApplied = !!newSub || !!dueFilter || !!assignedFilter || group !== 'all' || !!search || !!employeeFilter || !!sourceFilter || !!createdFrom || !!createdTo || statusFilter !== 'all' || stage !== 'all';
   const clearAllFilters = () => {
-    setNewSub(null); setDueFilter(null); setGroup('all'); setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
+    setNewSub(null); setDueFilter(null); setAssignedFilter(null); setGroup('all'); setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setCreatedFrom(''); setCreatedTo(''); setStatusFilter('all'); setStage('all');
   };
   // V_32.0 (client review) — the Follow-up icon's chat popup.
   const [chatLead, setChatLead] = useState<Lead | null>(null);
   const [editLead, setEditLead] = useState<Lead | null>(null);
-  const pickStage = (k: StageKey) => { setStage(k); setStatusFilter('all'); setGroup((g) => (k === 'all' ? g : groupOf(k))); if (k !== 'new') setNewSub(null); };
-  const pickGroup = (g: GroupKey) => { setGroup(g); setStage('all'); setStatusFilter('all'); setNewSub(null); };
+  const pickStage = (k: StageKey) => { setAssignedFilter(null); setStage(k); setStatusFilter('all'); setGroup((g) => (k === 'all' ? g : groupOf(k))); if (k !== 'new') setNewSub(null); };
+  const pickGroup = (g: GroupKey) => { setAssignedFilter(null); setGroup(g); setStage('all'); setStatusFilter('all'); setNewSub(null); };
   // 29 Dec (client) — a click on the tabs at the top (All / Active / Inactive
   // and the stages under them) starts clean: every filter below is reset.
   const resetLowerFilters = () => { setSearch(''); setEmployeeFilter(''); setSourceFilter(''); setDueFilter(null); setCreatedFrom(''); setCreatedTo(''); setNewSub(null); setPage(1); };
@@ -247,6 +239,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const todayYmd = serverTodayYmd();
   const [missedCount, setMissedCount] = useState(0);
   const [incompleteCount, setIncompleteCount] = useState(0);
+  const [assignedCounts, setAssignedCounts] = useState({ yes: 0, no: 0 });
   const [dueCounts, setDueCounts] = useState<Record<DueKey, number>>({ overdue: 0, today: 0, upcoming: 0, none: 0 });
   // V_32.0 (22 Dec) — each button's number is exactly what clicking it shows:
   // the same filters as the list (employee, search, source, dates, the tab).
@@ -264,12 +257,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     const base = baseFilters();
     const newStatuses = STAGE_STATUSES.new.join(',');
     const total = (f: Parameters<typeof fetchLeadList>[2]) => fetchLeadList(1, 1, { ...base, ...f }).then((r) => r?.total ?? 0).catch(() => 0);
-    const [m, inc, od, td, up, nd] = await Promise.all([
+    const [m, inc, od, td, up, nd, ay, an] = await Promise.all([
       // 26 Dec (client) — each chip's count is for the tab picked, whatever other chip is on.
       total({ missed: true, status: newStatuses }), total({ incomplete: true, status: newStatuses }),
       total({ status: tabStatuses, due: 'overdue' }), total({ status: tabStatuses, due: 'today' }),
       total({ status: tabStatuses, due: 'upcoming' }), Promise.resolve(0),
+      // 1 Jan 2027 (client) — Assigned / Not Assigned boxes: out of every lead (as the All Leads box).
+      total({ assigned: 'yes' }), total({ assigned: 'no' }),
     ]);
+    setAssignedCounts({ yes: ay, no: an });
     setMissedCount(m); setIncompleteCount(inc); setDueCounts({ overdue: od, today: td, upcoming: up, none: nd });
   }, [baseFilters, tabStatuses, dataScope]);
   useEffect(() => { void loadQuickCounts(); }, [loadQuickCounts]);
@@ -303,6 +299,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           no_recent_call: statusFilter === 'no_recent_call' ? true : undefined,
           missed: missedOnly || undefined,
           incomplete: newSub === 'incomplete' || undefined,
+          assigned: assignedFilter ?? undefined,
           due: dueFilter ?? undefined,
           sort: sortKey,
           sort_dir: sortDir,
@@ -327,11 +324,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, missedOnly, newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin, baseFilters, dataScope]);
+  }, [page, limit, missedOnly, newSub, assignedFilter, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage, sortKey, sortDir, isAdmin, baseFilters, dataScope]);
   fetchLeadsRef.current = fetchLeads;
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useOnChange(() => setPage(1), [newSub, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
+  useOnChange(() => setPage(1), [newSub, assignedFilter, dueFilter, group, debouncedSearch, employeeFilter, sourceFilter, createdFrom, createdTo, statusFilter, stage]);
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -516,6 +513,33 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   );
   const allStagesCount = STAGES.reduce((n, st) => n + st.statuses.reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
   const onStageChanged = () => { void fetchLeads(); void loadQuickCounts(); };
+  const stageCount = (k: LeadStage) => STAGE_STATUSES[k].reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
+  const groupCount = (g: GroupKey) => GROUPS.find((x) => x.key === g)!.stages.reduce((n, k) => n + stageCount(k), 0);
+  // 1 Jan 2027 (client) — the boxes, in the client's order. Each one is a
+  // single filter: it replaces whatever box was picked before.
+  type BoxKey = GroupKey | LeadStage | NewSub | 'assigned' | 'unassigned';
+  const activeBox: BoxKey | null = assignedFilter === 'yes' ? 'assigned' : assignedFilter === 'no' ? 'unassigned'
+    : newSub ? newSub : stage !== 'all' ? stage : statusFilter === 'all' ? group : null;
+  const stageBox = (k: LeadStage, label: string, color: string) => ({ key: k as BoxKey, label, hint: STAGE_HINTS[k], color, count: stageCount(k), pick: () => pickStage(k) });
+  const leadBoxes: { key: BoxKey; label: string; hint?: string; color: string; count: number; pick: () => void }[] = [
+    { key: 'all', label: 'All Leads', hint: 'Every lead', color: '#4f46e5', count: allStagesCount, pick: () => pickGroup('all') },
+    { key: 'active', label: 'Active Leads', hint: GROUPS[1].hint, color: '#2563eb', count: groupCount('active'), pick: () => pickGroup('active') },
+    { key: 'inactive', label: 'Inactive Leads', hint: GROUPS[2].hint, color: '#64748b', count: groupCount('inactive'), pick: () => pickGroup('inactive') },
+    stageBox('new', 'New Leads', '#0891b2'),
+    stageBox('follow_up', 'Follow Up', '#7c3aed'),
+    stageBox('site_visit', 'Site Visit', '#d97706'),
+    stageBox('visited', 'Visited', '#0d9488'),
+    stageBox('booked', 'Booked', '#16a34a'),
+    stageBox('not_interested', 'Not Interested', '#dc2626'),
+    { key: 'missed', label: 'Missed Call', hint: 'New leads with a missed call not returned yet', color: '#ea580c', count: missedCount,
+      pick: () => { pickStage('new'); setDueFilter(null); setNewSub('missed'); } },
+    { key: 'incomplete', label: 'Incomplete Call', hint: 'New leads talked to but left without a remark or next follow-up', color: '#b45309', count: incompleteCount,
+      pick: () => { pickStage('new'); setDueFilter(null); setNewSub('incomplete'); } },
+    { key: 'assigned', label: 'Assigned', hint: 'Leads with an employee', color: '#0284c7', count: assignedCounts.yes,
+      pick: () => { pickGroup('all'); setAssignedFilter('yes'); } },
+    { key: 'unassigned', label: 'Not Assigned', hint: 'Leads with no employee yet', color: '#db2777', count: assignedCounts.no,
+      pick: () => { pickGroup('all'); setAssignedFilter('no'); } },
+  ];
 
   return (
     // cssVars (from useAppearanceTokens) are set here, on this page's own
@@ -528,10 +552,15 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
     <div className="master-page" style={cssVars}>
       <style>{LIST_CSS}</style>
       <PhonePickRequests />
-      {/* 26 Dec (client, design A) — buttons on their own row; then one
-          segmented control All · Active · Inactive (its counts never change
-          with the chips below); the stages as text tabs; one "Show only"
-          strip; then search and the other filters right above the table. */}
+      {/* 1 Jan 2027 (client) — every filter as a small coloured box in one row
+          (no tab opening another): name, its count and its share of all leads.
+          A click starts clean (the filters below are reset); All Leads clears. */}
+      <div className="lv-boxes" role="group" aria-label="Lead filters">
+        {leadBoxes.map((b) => (
+          <LeadBox key={b.key} t={t} label={b.label} hint={b.hint} count={b.count} total={allStagesCount} color={b.color}
+            active={activeBox === b.key} onClick={() => { resetLowerFilters(); b.pick(); }} />
+        ))}
+      </div>
       <div className="lv-tools lv-actions">
         {/* 29 Dec (client) — the Calls app button is gone from Leads (the APK
             stays in Settings); Report and My / Team Data sit at the right. */}
@@ -557,6 +586,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
           </button>
         )}
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
+          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+          <MdInsights size={17} /> Lead Report
+        </button>
         <span className="lv-spacer" aria-hidden="true" />
         {viewerIsHead && (
           <div role="radiogroup" aria-label="Show data" className="flex items-center gap-2" >
@@ -573,10 +606,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             })}
           </div>
         )}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
-          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdInsights size={17} /> Report
-        </button>
         <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
           <MdAdd size={18} /> Add Lead
         </button>
@@ -585,45 +614,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           <MdRefresh size={18} className={loading ? 'animate-spin' : ''} />
         </button>
       </div>
-      {/* V_32.0 (client review) — the page name is in the strip above; here the
-          category tabs, then the tools row, then the filters right above the table. */}
-      <div className="lv-tabs" role="group" aria-label="Lead groups">
-        <div className="lv-seg" role="group" aria-label="Lead groups">
-          {GROUPS.map((g) => {
-            const count = g.stages.reduce((n, k) => n + STAGE_STATUSES[k].reduce((m, x) => m + (statusCounts[x] ?? 0), 0), 0);
-            return (
-              <StageTab key={g.key} status={g.key === 'inactive' ? 'not_interested' : g.key === 'active' ? 'follow_up' : null}
-                label={g.label} hint={g.hint} count={count} active={group === g.key && statusFilter === 'all'} onClick={() => { resetLowerFilters(); pickGroup(g.key); }} />
-            );
-          })}
-        </div>
-      </div>
-      {(group === 'active' || group === 'inactive') && (
-        <div className="lv-texttabs" role="tablist" aria-label="Categories" style={{ borderBottom: `1px solid ${t.surfaceBorder}` }}>
-          {STAGES.filter((st) => st.key !== 'all' && GROUPS.find((g) => g.key === group)!.stages.includes(st.key as LeadStage)).map((st) => {
-            const count = st.statuses.reduce((n, x) => n + (statusCounts[x] ?? 0), 0);
-            const on = stage === st.key && statusFilter === 'all';
-            return (
-              <button key={st.key} type="button" role="tab" aria-selected={on} title={st.hint} onClick={() => { resetLowerFilters(); pickStage(on ? 'all' : st.key); }}
-                style={{ color: on ? accent : t.textSecondary, borderBottom: `3px solid ${on ? accent : 'transparent'}` }}>
-                {st.label} <span style={{ color: on ? accent : t.textPrimary }}>{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-
-      {/* 26 Dec (client) — "Show only": filters the rows only; tap again to
-          remove. Missed / Incomplete are New leads (picking one opens New). */}
-      {stage === 'new' && (<div className="lv-tools lv-quick" role="group" aria-label="Show only">
-        <span className="lv-quick-label" style={{ color: t.textSecondary }}>Show only</span>
-        <QuickFilter t={t} active={newSub === 'missed'} color="#c2410c" icon={<MdCallMissed size={16} />} label="Missed calls" count={missedCount}
-          onClick={() => { if (newSub === 'missed') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('missed'); }} />
-        <QuickFilter t={t} active={newSub === 'incomplete'} color="#b45309" icon={<MdPendingActions size={16} />} label="Incomplete" count={incompleteCount}
-          onClick={() => { if (newSub === 'incomplete') { setNewSub(null); return; } if (stage !== 'new') pickStage('new'); setDueFilter(null); setNewSub('incomplete'); }} />
-      </div>)}
-
       {/* Filters, right above the table: Search, All Employees, Category,
           Source and one From – To calendar; Add Lead and Refresh at the right. */}
       <div className="lv-filters">
@@ -639,24 +629,13 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             {employeeOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         )}
-        <CategoryFilter t={t} value={STATUS_DROPDOWN.some((o) => o.key === stage) ? stage : 'all'} options={STATUS_DROPDOWN}
-          onChange={(k) => pickStage(k as StageKey)} style={{ width: 170 }} />
-        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 160 }} />
+        <SourceFilter t={t} value={sourceFilter} onChange={setSourceFilter} style={{ width: 140 }} />
         {/* 26 Dec (client) — Overdue / Due today / Upcoming moved out of the
             chips into one "Follow-up" filter here, beside the other filters
             (it filters the rows only; the tab counts never change with it). */}
-        <select className="lv-due" value={dueFilter ?? ''} aria-label="Follow-up date"
-          onChange={(e) => { const v = (e.target.value || null) as DueKey | null; setDueFilter(v); if (v) setNewSub(null); }}
-          style={{ background: dueFilter ? (dueFilter === 'overdue' ? '#fee2e2' : dueFilter === 'today' ? '#dbeafe' : '#dcfce7') : t.inputBg,
-            border: `1px solid ${dueFilter === 'overdue' ? '#dc2626' : dueFilter === 'today' ? '#2563eb' : dueFilter === 'upcoming' ? '#047857' : t.inputBorder}`,
-            borderRadius: 8, padding: '8px 10px', color: dueFilter === 'overdue' ? '#b91c1c' : dueFilter === 'today' ? '#1d4ed8' : dueFilter === 'upcoming' ? '#047857' : t.inputText,
-            fontSize: 12.5, fontWeight: dueFilter ? 700 : 400, width: 190 }}>
-          <option value="">Follow-up: Any date</option>
-          <option value="overdue">Overdue ({dueCounts.overdue})</option>
-          <option value="today">Due today ({dueCounts.today})</option>
-          <option value="upcoming">Upcoming ({dueCounts.upcoming})</option>
-        </select>
-        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 220 }}
+        <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 135, flex: '0 0 auto' }}
+          onChange={(v) => { setDueFilter(v); if (v) setNewSub(null); }} />
+        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 190 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
         {anyFilterApplied && (
           <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
@@ -813,7 +792,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       </div>
                     </td>
                     <td><SourceBadge source={l.source} /></td>
-                    <td style={{ minWidth: 220, maxWidth: 290 }}>
+                    <td style={{ minWidth: 180, maxWidth: 230 }}>
                       <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
                     </td>
                     <td style={{ minWidth: 300 }}><FollowUpCell t={t} status={l.status} createdAt={l.created_at} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} /></td>
