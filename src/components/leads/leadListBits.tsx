@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FaFacebook, FaGlobe, FaHandshake, FaInstagram, FaUserFriends, FaWhatsapp, FaYoutube } from 'react-icons/fa';
 import {
   MdCallMade, MdCallMissed, MdCallReceived, MdEvent, MdExpandMore, MdMoreHoriz, MdPhone, MdCheck, MdLayers, MdDirectionsWalk, MdPlace,
-  MdViewList, MdFiberNew, MdPhoneCallback, MdLocationOn, MdHowToReg, MdVerified, MdRemoveCircleOutline, MdThumbDown, MdHome,
+  MdViewList, MdFiberNew, MdPhoneCallback, MdLocationOn, MdHowToReg, MdVerified, MdRemoveCircleOutline, MdThumbDown, MdHome, MdArrowForward,
 } from 'react-icons/md';
 import DateInput from '../common/DateInput';
 import type { AppTheme } from '../../styles/theme';
@@ -287,6 +287,16 @@ const OUTCOME_LABEL: Record<string, string> = {
 };
 const pad = (n: number) => String(n).padStart(2, '0');
 /**
+ * 1 Jan 2027 (client) — a follow-up is overdue only once its whole day has
+ * gone (from midnight), never because its time passed earlier that day.
+ */
+export const dayPassed = (iso: string | null | undefined, now = new Date()): boolean => {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+};
+/**
  * 22 Dec (client) — always the date with the year ("22 Dec 2026, 3:00 PM"),
  * never "Today" / "Yesterday" / "Tomorrow": no confusion about which day.
  */
@@ -301,7 +311,7 @@ export interface LastCallInfo { at: string; direction: string; duration_sec: num
 
 export const NextFollowUpCell: React.FC<{ t: AppTheme; status: string; nextAt: string | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, nextAt, lastCall }) => {
   const next = nextAt && !Number.isNaN(new Date(nextAt).getTime()) ? nextAt : null;
-  const overdue = !!next && new Date(next).getTime() < Date.now() && !CLOSED.includes(status);
+  const overdue = !!next && dayPassed(next) && !CLOSED.includes(status);
   const missed = lastCall && (lastCall.direction === 'missed' || lastCall.direction === 'rejected');
   const DirIcon = missed ? MdCallMissed : lastCall?.direction === 'outgoing' ? MdCallMade : MdCallReceived;
   return (
@@ -371,13 +381,14 @@ const timeLabelOf = (iso: string): string => {
 
 /**
  * 1 Jan 2027 (client) — the Follow-up column in two lines:
- *   line 1: how many days the lead is pending (badge, left) · "Last call date | time | employee" (right, purple)
- *   line 2: the day the lead came in (badge, left) · "Next call" date (right, blue; red once overdue)
+ *   line 1: how many days the lead is pending (badge, left) · "Last call → date | time" (right, purple)
+ *   line 2: the day the lead came in (badge, left) · "Next call → date | time" (right, blue; red once its day has gone)
+ * (no employee name: the Assign To column is right beside it)
  * The age badge and its date moved here from the Name column.
  */
 export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: string | null; nextAt: string | null | undefined; lastRemark: { at: string; employee: string | null } | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, createdAt, nextAt, lastRemark, lastCall }) => {
   const next = nextAt && !Number.isNaN(new Date(nextAt).getTime()) ? nextAt : null;
-  const overdue = !!next && new Date(next).getTime() < Date.now() && !CLOSED.includes(status);
+  const overdue = !!next && dayPassed(next) && !CLOSED.includes(status);
   const last = [lastRemark ? { at: lastRemark.at, who: lastRemark.employee } : null, lastCall ? { at: lastCall.at, who: lastCall.employee } : null]
     .filter((x): x is { at: string; who: string | null } => !!x && !Number.isNaN(new Date(x.at).getTime()))
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0];
@@ -386,6 +397,7 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: s
   const cameIn = dayLabelOf(createdAt);
   const badge: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' };
   const sep = <span style={{ opacity: 0.55, fontWeight: 400 }}>|</span>;
+  const arrow = <MdArrowForward size={12} aria-hidden="true" style={{ margin: '0 2px', flexShrink: 0 }} />;
   const pill: React.CSSProperties = { justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', justifyContent: 'space-between', columnGap: 10, rowGap: 6, alignItems: 'center' }}>
@@ -398,10 +410,10 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: s
         )}
       </span>
       {last ? (
-        <span title="Last call: date | time | employee" style={{ ...pill, background: isDarkBg(t) ? 'rgba(147,51,234,0.18)' : '#f3e8ff', color: isDarkBg(t) ? '#e9d5ff' : '#6b21a8', border: `1px solid ${isDarkBg(t) ? 'rgba(216,180,254,0.35)' : '#e9d5ff'}` }}>
-          <b style={{ fontWeight: 800 }}>Last call</b> {dayLabelOf(last.at)} {sep} {timeLabelOf(last.at)}{last.who ? <>{' '}{sep} {last.who}</> : null}
+        <span title="Last call: date | time" style={{ ...pill, background: isDarkBg(t) ? 'rgba(147,51,234,0.18)' : '#f3e8ff', color: isDarkBg(t) ? '#e9d5ff' : '#6b21a8', border: `1px solid ${isDarkBg(t) ? 'rgba(216,180,254,0.35)' : '#e9d5ff'}` }}>
+          <b style={{ fontWeight: 800 }}>Last call</b> {arrow} {dayLabelOf(last.at)} {sep} {timeLabelOf(last.at)}
         </span>
-      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Last call</b> Not yet</span>}
+      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Last call</b> {arrow} Not yet</span>}
       {/* Line 2 */}
       <span style={{ justifySelf: 'start' }}>
         {cameIn && <span title="Lead came in" style={{ ...badge, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}>{cameIn}</span>}
@@ -409,9 +421,9 @@ export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: s
       {next ? (
         <span title={overdue ? 'Next call (date passed)' : 'Next call'} style={{ ...pill,
           background: overdue ? '#fee2e2' : isDarkBg(t) ? 'rgba(14,165,233,0.18)' : '#e0f2fe', color: overdue ? '#b91c1c' : isDarkBg(t) ? '#bae6fd' : '#075985', border: `1px solid ${overdue ? '#fecaca' : isDarkBg(t) ? 'rgba(125,211,252,0.35)' : '#bae6fd'}` }}>
-          <b style={{ fontWeight: 800 }}>Next call</b> {whenLabel(next)}{overdue && <span style={{ fontSize: 9.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
+          <b style={{ fontWeight: 800 }}>Next call</b> {arrow} {dayLabelOf(next)} {sep} {timeLabelOf(next)}{overdue && <span style={{ fontSize: 9.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
         </span>
-      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Next call</b> Not set</span>}
+      ) : <span style={{ ...pill, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}><b style={{ fontWeight: 800 }}>Next call</b> {arrow} Not set</span>}
     </div>
   );
 };
@@ -446,13 +458,13 @@ const isDarkBg = (t: AppTheme): boolean => {
 
 // ── Filter boxes on top of the Leads page (1 Jan 2027, client) ──────────
 /** One small coloured box: the name, its count as a badge and its share of all leads. */
-export const LeadBox: React.FC<{ t: AppTheme; label: string; hint?: string; count: number; total: number; color: string; active: boolean; onClick: () => void }> = ({ t, label, hint, count, total, color, active, onClick }) => {
+export const LeadBox: React.FC<{ t: AppTheme; label: string; icon?: React.ReactNode; hint?: string; count: number; total: number; color: string; active: boolean; onClick: () => void }> = ({ t, label, icon, hint, count, total, color, active, onClick }) => {
   const pct = total > 0 ? Math.round((count / total) * 1000) / 10 : 0;
   return (
     <button type="button" onClick={onClick} aria-pressed={active} title={hint ? `${hint} — ${count} (${pct}%)` : `${count} (${pct}%)`} className="lv-box"
       style={{ border: `1.5px solid ${active ? color : `${color}55`}`, background: active ? color : isDarkBg(t) ? `${color}26` : `${color}12`,
         boxShadow: active ? `0 4px 12px ${color}45` : 'none', color: active ? '#fff' : t.textPrimary }}>
-      <span className="lv-box-name" style={{ color: active ? '#fff' : isDarkBg(t) ? t.textPrimary : color }}>{label}</span>
+      <span className="lv-box-name" style={{ color: active ? '#fff' : isDarkBg(t) ? t.textPrimary : color }}>{icon}{label}</span>
       <span className="lv-box-nums">
         <span className="lv-box-count" style={{ background: active ? '#fff' : color, color: active ? color : '#fff' }}>{count}</span>
         <span className="lv-box-pct" style={{ color: active ? 'rgba(255,255,255,0.92)' : t.textSecondary }}>{pct}%</span>
@@ -509,5 +521,26 @@ export const FollowUpFilter: React.FC<{ t: AppTheme; value: FollowUpDueKey | nul
         </div>
       )}
     </div>
+  );
+};
+
+/**
+ * 1 Jan 2027 (client) — the Assign To column: when a Head gave the lead to
+ * someone in their team, "Head → Employee" as badges; otherwise the names.
+ */
+export const AssignToCell: React.FC<{ t: AppTheme; assignedTo: string | null | undefined; byHead?: string | null }> = ({ t, assignedTo, byHead }) => {
+  const names = String(assignedTo ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!names.length) return <span style={{ color: t.textSecondary }}>—</span>;
+  const head = byHead?.trim() || null;
+  const to = head ? names.filter((n) => n !== head) : names;
+  if (!head || !to.length) return <span>{names.join(', ')}</span>;
+  const dark = isDarkBg(t);
+  const badge = (bg: string, fg: string, bd: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 6, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', background: bg, color: fg, border: `1px solid ${bd}` });
+  return (
+    <span title={`${head} (Head) assigned to ${to.join(', ')}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+      <span style={badge(dark ? 'rgba(245,158,11,0.2)' : '#fef3c7', dark ? '#fcd34d' : '#92400e', dark ? 'rgba(252,211,77,0.35)' : '#fde68a')}>{head}</span>
+      <MdArrowForward size={14} aria-label="assigned to" style={{ color: t.textSecondary, flexShrink: 0 }} />
+      {to.map((n) => <span key={n} style={badge(dark ? 'rgba(59,130,246,0.2)' : '#dbeafe', dark ? '#bfdbfe' : '#1e40af', dark ? 'rgba(147,197,253,0.35)' : '#bfdbfe')}>{n}</span>)}
+    </span>
   );
 };

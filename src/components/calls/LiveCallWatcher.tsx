@@ -22,6 +22,7 @@ import { maxFollowUpYmd, slotPast, TIME_SLOTS } from '../leads/LeadStageSelect';
 import { EMPLOYEE_NEXT_STAGES, LeadStage, stageOf } from '../../utils/leadStages';
 import { fetchLeadById } from '../../services/leadService';
 import { leadCode } from '../../utils/leadCode';
+import { dayPassed } from '../leads/leadListBits';
 import {
   BuyingTimeline, LiveCallDetails, LiveEvent, LiveState, NextStep, NotInterestedReason,
   closeLiveCall, fetchLiveCalls, fetchLiveCallWhatsapp, markLiveCallPersonal, saveLiveCallDetails, setLiveStatus,
@@ -142,7 +143,8 @@ const CallerSummary: React.FC<{ t: AppTheme; ev: LiveEvent; compact?: boolean }>
   // After the call, "last conversation" means the one before this call.
   const past = (ev.history?.calls ?? []).filter((x) => !ev.call || x.at !== ev.call.started_at);
   const last = past.find((x) => x.note) ?? past[0];
-  const overdue = !!c.next_call_at && new Date(c.next_call_at).getTime() < Date.now();
+  // 1 Jan 2027 (client) — overdue once the follow-up's whole day has gone.
+  const overdue = dayPassed(c.next_call_at);
   const title = c.kind === 'lead' || c.kind === 'customer' ? c.name || 'Unknown caller' : `New enquiry${ev.number_last4 ? ` · ending ${ev.number_last4}` : ''}`;
   const facts = [c.project, lakh(c.budget), c.assigned_to?.length ? `With ${c.assigned_to.join(', ')}` : null].filter(Boolean);
   return (

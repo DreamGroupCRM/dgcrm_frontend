@@ -9,6 +9,8 @@
 // page: Admin everyone, a Head their team, others themselves).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAppDispatch } from '../../hooks';
+import { setPageTitle } from '../../redux/slices/uiSlice';
 import {
   MdArrowBack, MdArrowDownward, MdArrowForward, MdArrowUpward, MdCall, MdCallMissed, MdCheckCircle, MdDownload,
   MdEventAvailable, MdEventBusy, MdEventNote, MdFilterAlt, MdGroups, MdInfo, MdNotificationsActive, MdPhoneInTalk,
@@ -72,6 +74,9 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const { t, accent, cssVars } = useAppearanceTokens();
   const navigate = useNavigate();
+  // 1 Jan 2027 (client) — the strip at the top reads "Leads Report" here.
+  const dispatch = useAppDispatch();
+  useEffect(() => { dispatch(setPageTitle('Leads Report')); }, [dispatch]);
   const today = serverTodayYmd();
   // 26 Dec (client) — today's report by default.
   const [from, setFrom] = useState(today);
@@ -189,10 +194,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
       `}</style>
       <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 14 }}>
         <button type="button" onClick={() => navigate(basePath)} className="master-btn-primary" style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdArrowBack size={17} /> Leads
+          <MdArrowBack size={17} /> Go back
         </button>
         <div style={{ marginRight: 'auto' }}>
-          <div style={{ fontSize: 20, fontWeight: 900, color: t.textPrimary, lineHeight: 1.2 }}>Leads Report</div>
           <div style={{ fontSize: 12.5, color: t.textSecondary }}>Complete sales overview{d ? ` · compared with ${dayLabel(d.previous.from)} – ${dayLabel(d.previous.to)}` : ''}</div>
         </div>
         <DateRangeFilter t={t} from={from} to={to} today={today} style={{ width: 230 }} onChange={(f, tt) => { setFrom(f); setTo(tt); }} />

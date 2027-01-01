@@ -30,7 +30,8 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
-import { ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, FollowUpFilter, LastCommentCell, LeadBox, SourceBadge, SourceFilter } from './leadListBits';
+import { AssignToCell, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, FollowUpFilter, LastCommentCell, LeadBox, SourceBadge, SourceFilter } from './leadListBits';
+import { MdAssignmentInd, MdFiberNew, MdHowToReg, MdLocationOn, MdPauseCircleOutline, MdPersonOff, MdPhoneCallback, MdRemoveCircleOutline, MdThumbDown, MdTrendingUp, MdVerified, MdViewList } from 'react-icons/md';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
@@ -92,13 +93,14 @@ function useNarrow(): boolean {
 }
 // V_32.0 (client review) — phone-first layout of the tabs, filters and cards.
 const LIST_CSS = `
-.lv-boxes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.lv-box { flex: 1 1 0; min-width: 84px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
+.lv-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+@media (min-width: 1100px) { .lv-boxes { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; } }
+.lv-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 7px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
 .lv-box:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.lv-box-name { font-size: 11.5px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
-.lv-box-nums { display: flex; align-items: center; gap: 6px; }
-.lv-box-count { min-width: 24px; padding: 0 7px; border-radius: 999px; font-size: 12px; line-height: 20px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
-.lv-box-pct { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lv-box-name { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
+.lv-box-nums { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lv-box-count { min-width: 22px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; line-height: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.lv-box-pct { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
 .lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
@@ -520,24 +522,26 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   type BoxKey = GroupKey | LeadStage | NewSub | 'assigned' | 'unassigned';
   const activeBox: BoxKey | null = assignedFilter === 'yes' ? 'assigned' : assignedFilter === 'no' ? 'unassigned'
     : newSub ? newSub : stage !== 'all' ? stage : statusFilter === 'all' ? group : null;
-  const stageBox = (k: LeadStage, label: string, color: string) => ({ key: k as BoxKey, label, hint: STAGE_HINTS[k], color, count: stageCount(k), pick: () => pickStage(k) });
-  const leadBoxes: { key: BoxKey; label: string; hint?: string; color: string; count: number; pick: () => void }[] = [
-    { key: 'all', label: 'All Leads', hint: 'Every lead', color: '#4f46e5', count: allStagesCount, pick: () => pickGroup('all') },
-    { key: 'active', label: 'Active Leads', hint: GROUPS[1].hint, color: '#2563eb', count: groupCount('active'), pick: () => pickGroup('active') },
-    { key: 'inactive', label: 'Inactive Leads', hint: GROUPS[2].hint, color: '#64748b', count: groupCount('inactive'), pick: () => pickGroup('inactive') },
-    stageBox('new', 'New Leads', '#0891b2'),
-    stageBox('follow_up', 'Follow Up', '#7c3aed'),
-    stageBox('site_visit', 'Site Visit', '#d97706'),
-    stageBox('visited', 'Visited', '#0d9488'),
-    stageBox('booked', 'Booked', '#16a34a'),
-    stageBox('not_interested', 'Not Interested', '#dc2626'),
-    { key: 'missed', label: 'Missed Call', hint: 'New leads with a missed call not returned yet', color: '#ea580c', count: missedCount,
+  const ic = (I: React.ComponentType<{ size?: number }>) => <I size={13} />;
+  const stageBox = (k: LeadStage, label: string, color: string, icon: React.ReactNode) => ({ key: k as BoxKey, label, icon, hint: STAGE_HINTS[k], color, count: stageCount(k), pick: () => pickStage(k) });
+  const leadBoxes: { key: BoxKey; label: string; icon: React.ReactNode; hint?: string; color: string; count: number; pick: () => void }[] = [
+    { key: 'all', label: 'All', icon: ic(MdViewList), hint: 'Every lead', color: '#4f46e5', count: allStagesCount, pick: () => pickGroup('all') },
+    { key: 'active', label: 'Active', icon: ic(MdTrendingUp), hint: GROUPS[1].hint, color: '#2563eb', count: groupCount('active'), pick: () => pickGroup('active') },
+    { key: 'inactive', label: 'Inactive', icon: ic(MdPauseCircleOutline), hint: GROUPS[2].hint, color: '#64748b', count: groupCount('inactive'), pick: () => pickGroup('inactive') },
+    stageBox('new', 'New', '#0891b2', ic(MdFiberNew)),
+    stageBox('follow_up', 'Follow Up', '#7c3aed', ic(MdPhoneCallback)),
+    stageBox('site_visit', 'Site Visit', '#d97706', ic(MdLocationOn)),
+    stageBox('visited', 'Visited', '#0d9488', ic(MdHowToReg)),
+    stageBox('booked', 'Booked', '#16a34a', ic(MdVerified)),
+    stageBox('not_booked', 'Not Booked', '#a16207', ic(MdRemoveCircleOutline)),
+    stageBox('not_interested', 'Not Interested', '#dc2626', ic(MdThumbDown)),
+    { key: 'missed', label: 'Missed Call', icon: ic(MdCallMissed), hint: 'New leads with a missed call not returned yet', color: '#ea580c', count: missedCount,
       pick: () => { pickStage('new'); setDueFilter(null); setNewSub('missed'); } },
-    { key: 'incomplete', label: 'Incomplete Call', hint: 'New leads talked to but left without a remark or next follow-up', color: '#b45309', count: incompleteCount,
+    { key: 'incomplete', label: 'Incomplete Call', icon: ic(MdPendingActions), hint: 'New leads talked to but left without a remark or next follow-up', color: '#b45309', count: incompleteCount,
       pick: () => { pickStage('new'); setDueFilter(null); setNewSub('incomplete'); } },
-    { key: 'assigned', label: 'Assigned', hint: 'Leads with an employee', color: '#0284c7', count: assignedCounts.yes,
+    { key: 'assigned', label: 'Assigned', icon: ic(MdAssignmentInd), hint: 'Leads with an employee', color: '#0284c7', count: assignedCounts.yes,
       pick: () => { pickGroup('all'); setAssignedFilter('yes'); } },
-    { key: 'unassigned', label: 'Not Assigned', hint: 'Leads with no employee yet', color: '#db2777', count: assignedCounts.no,
+    { key: 'unassigned', label: 'Not Assigned', icon: ic(MdPersonOff), hint: 'Leads with no employee yet', color: '#db2777', count: assignedCounts.no,
       pick: () => { pickGroup('all'); setAssignedFilter('no'); } },
   ];
 
@@ -557,7 +561,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           A click starts clean (the filters below are reset); All Leads clears. */}
       <div className="lv-boxes" role="group" aria-label="Lead filters">
         {leadBoxes.map((b) => (
-          <LeadBox key={b.key} t={t} label={b.label} hint={b.hint} count={b.count} total={allStagesCount} color={b.color}
+          <LeadBox key={b.key} t={t} label={b.label} icon={b.icon} hint={b.hint} count={b.count} total={allStagesCount} color={b.color}
             active={activeBox === b.key} onClick={() => { resetLowerFilters(); b.pick(); }} />
         ))}
       </div>
@@ -586,10 +590,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             <span style={{ background: showRequests ? '#fff' : '#f59e0b', color: showRequests ? '#92400e' : '#fff', borderRadius: 999, padding: '0 7px', fontSize: 11, fontWeight: 800, marginLeft: 2 }}>{waitingCount}</span>
           </button>
         )}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary" title="Follow-ups, missed calls, sources and employees"
-          style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-          <MdInsights size={17} /> Lead Report
-        </button>
         <span className="lv-spacer" aria-hidden="true" />
         {viewerIsHead && (
           <div role="radiogroup" aria-label="Show data" className="flex items-center gap-2" >
@@ -606,6 +606,11 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             })}
           </div>
         )}
+        {/* 1 Jan 2027 (client) — Lead Report at the right, before Add Lead, in its own colour. */}
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: follow-ups, missed calls, sources and employees"
+          style={{ background: 'linear-gradient(135deg, #f59e0b, #ea580c)', color: '#fff', border: '1px solid #ea580c' }}>
+          <MdInsights size={17} /> Lead Report
+        </button>
         <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
           <MdAdd size={18} /> Add Lead
         </button>
@@ -708,7 +713,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                 </div>
                 <div className="lv-card-meta">
                   <SourceBadge source={l.source} />
-                  <span style={{ fontSize: 12, color: t.textSecondary }}>Assign To: <b style={{ color: t.textPrimary }}>{l.assigned_to || '—'}</b></span>
+                  <span style={{ fontSize: 12, color: t.textSecondary, display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>Assign To: <b style={{ color: t.textPrimary }}><AssignToCell t={t} assignedTo={l.assigned_to} byHead={l.assigned_by_head} /></b></span>
                 </div>
                 <div className="lv-card-split">
                   <div style={{ background: t.insetBg, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
@@ -796,7 +801,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                       <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
                     </td>
                     <td style={{ minWidth: 300 }}><FollowUpCell t={t} status={l.status} createdAt={l.created_at} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} /></td>
-                    <td>{l.assigned_to || '—'}</td>
+                    <td><AssignToCell t={t} assignedTo={l.assigned_to} byHead={l.assigned_by_head} /></td>
                   </tr>
                 ))
               )}

@@ -1360,6 +1360,8 @@ export interface Lead {
   channel_partner_id: string;
   imported_from_csv: boolean;
   assigned_to: string; // comma-joined employee names, from the list endpoint's join
+  /** 1 Jan 2027 — the Head who gave this lead to someone in their team (list endpoint). */
+  assigned_by_head?: string | null;
   assigned_employees: { id: string; name: string }[]; // from the single-lead endpoint's join
   is_active: boolean;
   created_at: string;

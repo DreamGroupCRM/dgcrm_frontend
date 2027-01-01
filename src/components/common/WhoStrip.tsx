@@ -15,6 +15,7 @@ import { resolveFileUrl, resolveThumbUrl } from '../../utils';
 
 /** V_32.0 (client review) — pages whose name is shown big on the right of the strip. */
 const STRIP_TITLES: [RegExp, string][] = [
+  [/\/leads\/report(\/|$)/, 'Leads Report'],
   [/\/leads(\/|$)/, 'Leads'],
   [/\/payment-dues(\/|$)/, 'Payment Dues'],
   [/\/payment-received(\/|$)/, 'Payment Received'],
