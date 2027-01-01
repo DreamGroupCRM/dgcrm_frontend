@@ -303,7 +303,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         @media (max-width: 1280px) { .lr-pair-fit > .lr-callsec .lr-calltable { flex: none; max-height: 360px !important; } }
         .lr-acts { display: grid; max-height: 460px; overflow-y: auto; }
         .lr-act { padding: 9px 2px; }
-        .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; overflow-x: auto; }
+        .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; }
+        @media (max-width: 1280px) { .lr-callhead { flex-wrap: wrap; } }
         .lr-calltable th, .lr-calltable td { font-size: 12px !important; padding: 6px 7px !important; }
         @media (max-width: 767px) { .lr-callhead { flex-wrap: wrap; } }
         @media (max-width: 1280px) { .lr-pair { grid-template-columns: minmax(0, 1fr); } }
@@ -558,13 +559,17 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 const missedCell = (n: number | undefined, bg: string, fg: string) => (n ? pill(bg, fg, String(n)) : '0');
                 const oh = `${hourLabel(d.office_hours.from)}–${hourLabel(d.office_hours.to)}`;
                 const noh = `${hourLabel(d.office_hours.to)}–${hourLabel(d.office_hours.from)}`;
-                const head = (first: string) => (
+                // 1 Jan 2027 (client) — Team Heads and Employees headers in different colours.
+                const head = (first: string, hbg: string, hfg: string) => {
+                  const th2: React.CSSProperties = { ...th, background: isDarkTheme ? `${hfg}33` : hbg, color: isDarkTheme ? t.textPrimary : hfg };
+                  return (
                   <thead><tr>
-                    <th style={th}>{first}</th><th style={th}>Total Leads</th><th style={th}>Follow-ups</th><th style={th}>Visits</th><th style={th}>Bookings</th>
-                    <th style={th} title="Closed (Booked, Not Booked, Not Interested) out of the leads">Closure</th><th style={th}>Not Booked</th>
-                    <th style={{ ...th, whiteSpace: 'normal', lineHeight: 1.25 }}>Missed · Office<br /><span style={{ fontWeight: 600 }}>({oh})</span></th><th style={{ ...th, whiteSpace: 'normal', lineHeight: 1.25 }}>Missed · Non-office<br /><span style={{ fontWeight: 600 }}>({noh})</span></th>
+                    <th style={th2}>{first}</th><th style={th2}>Total Leads</th><th style={th2}>Follow-ups</th><th style={th2}>Visits</th><th style={th2}>Bookings</th>
+                    <th style={th2} title="Closed (Booked, Not Booked, Not Interested) out of the leads">Closure</th><th style={th2}>Not Booked</th>
+                    <th style={{ ...th2, whiteSpace: 'normal', lineHeight: 1.25 }}>Missed · Office<br /><span style={{ fontWeight: 600 }}>({oh})</span></th><th style={{ ...th2, whiteSpace: 'normal', lineHeight: 1.25 }}>Missed · Non-office<br /><span style={{ fontWeight: 600 }}>({noh})</span></th>
                   </tr></thead>
-                );
+                  );
+                };
                 return (
                   <>
                     {banner(<MdGroups size={19} />, 'Team Performance', '#0f766e', '#ccfbf1', (
@@ -582,7 +587,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     <div className="lr-subhead" style={{ color: t.textSecondary }}>Team Heads</div>
                     <div style={{ overflowX: 'auto', marginBottom: 12 }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        {head('Team (Head)')}
+                        {head('Team (Head)', '#e0e7ff', '#3730a3')}
                         <tbody>
                           {p.teams.length === 0 ? <tr><td colSpan={9} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No team.</td></tr>
                             : p.teams.map((x) => (
@@ -599,7 +604,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     <div className="lr-subhead" style={{ color: t.textSecondary }}>Employees</div>
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        {head('Employee')}
+                        {head('Employee', '#fef3c7', '#92400e')}
                         <tbody>
                           {p.employees.length === 0 ? <tr><td colSpan={9} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No activity.</td></tr>
                             : p.employees.map((e) => (

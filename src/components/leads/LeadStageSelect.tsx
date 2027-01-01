@@ -230,7 +230,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
       toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not open WhatsApp for this lead.');
     }
   };
-  const smallBtn = (bg: string, fg: string, border = 'none'): React.CSSProperties => ({ padding: '7px 12px', borderRadius: 8, border, background: bg, color: fg, fontWeight: 700, fontSize: 12.5, cursor: saving ? 'wait' : 'pointer', whiteSpace: 'nowrap' });
+  const smallBtn = (bg: string, fg: string, border = 'none'): React.CSSProperties => ({ padding: '7px 10px', borderRadius: 8, border, background: bg, color: fg, fontWeight: 700, fontSize: 12, cursor: saving ? 'wait' : 'pointer', whiteSpace: 'nowrap' });
 
   const inputStyle: React.CSSProperties = { width: '100%', padding: '8px 10px', borderRadius: 8, border: `1px solid ${t.inputBorder}`, background: t.inputBg, color: t.inputText, fontSize: 13, boxSizing: 'border-box' };
 
@@ -276,11 +276,11 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
       {ask && createPortal(
         <div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 1250, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) { setAsk(null); setCompleting(false); } }}>
           <div role="dialog" aria-modal="true" aria-labelledby="stage-dialog-title"
-            style={{ width: 'min(440px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, padding: 18, display: 'grid', gap: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
-            <div style={{ display: 'grid', gap: 8 }}>
-              <div id="stage-dialog-title" style={{ fontSize: 16, fontWeight: 800, overflowWrap: 'anywhere' }}>{lead.name}</div>
-              {/* From → To, in the stage colours. */}
+            style={{ width: 'min(520px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, padding: '14px 16px', display: 'grid', gap: 10, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', fontFamily: t.fontFamily }}>
+            {/* 1 Jan 2027 (client) — the name, then From → To beside it, on one line. */}
+            <div>
               <div className="flex items-center flex-wrap gap-2" style={{ fontSize: 12.5, fontWeight: 700 }}>
+                <span id="stage-dialog-title" style={{ fontSize: 16, fontWeight: 800, overflowWrap: 'anywhere', marginRight: 2 }}>{lead.name}</span>
                 {ask === current ? (
                   <>
                     <StageChip status={lead.status} label={STAGE_LABELS[ask]} />
@@ -299,8 +299,8 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
             {completing && (
               <div style={{ display: 'grid', gap: 10 }}>
                 {(lead.missed_calls ?? 0) > 0 && (
-                  <div style={{ fontSize: 12.5, padding: '8px 10px', borderRadius: 10, fontWeight: 600, background: '#fff7ed', color: '#9a3412', border: '1px solid #fed7aa' }}>
-                    Missed call{(lead.missed_calls ?? 0) > 1 ? 's' : ''} from this number. Call back from the office phone first{isAdmin ? ' (admin: not required)' : ''}.
+                  <div style={{ fontSize: 12.5, padding: '6px 10px', borderRadius: 10, fontWeight: 600, background: '#fff7ed', color: '#9a3412', border: '1px solid #fed7aa', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Missed call{(lead.missed_calls ?? 0) > 1 ? 's' : ''} from this number, call back from the office phone first.
                   </div>
                 )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
@@ -393,13 +393,11 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
             </div>}
             <label style={{ display: 'grid', gap: 5, fontSize: 12.5, fontWeight: 700 }}>
               Remark *
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3}
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} title="Shows in Chat History (500 characters at most)"
                 placeholder="What did the customer say?" style={{ ...inputStyle, resize: 'vertical', fontSize: 14, lineHeight: 1.4 }} />
-              <span style={{ fontWeight: 400, fontSize: 11, color: t.textSecondary, textAlign: 'right' }}>{note.length}/500 · shows in Chat History</span>
             </label>
             {completing && (
-              <div style={{ display: 'grid', gap: 6, borderTop: `1px dashed ${t.surfaceBorder}`, paddingTop: 10 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: t.textSecondary }}>Or, without a follow-up</span>
+              <div style={{ display: 'grid', gap: 6, borderTop: `1px dashed ${t.surfaceBorder}`, paddingTop: 8 }} title="Or, without a follow-up">
                 {confirmPersonal ? (
                   <div className="flex flex-wrap items-center gap-2" style={{ fontSize: 12.5 }}>
                     <span style={{ fontWeight: 600 }}>Remove this lead from the list as a personal call?</span>
@@ -407,7 +405,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
                     <button type="button" disabled={saving} onClick={() => setConfirmPersonal(false)} style={smallBtn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>No</button>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex gap-2" style={{ flexWrap: 'nowrap', justifyContent: 'space-between' }}>
                     <button type="button" disabled={saving} onClick={() => setConfirmPersonal(true)} title="Removed from the lists; its history stays" style={smallBtn(t.surfaceBg, '#b91c1c', '1px solid #fca5a5')}>Personal call</button>
                     <button type="button" disabled={saving} onClick={() => void whatsapp()} style={smallBtn('#16a34a', '#fff')}>WhatsApp details</button>
                     <button type="button" disabled={saving} onClick={() => void quick('wrong_number')} style={smallBtn(t.surfaceBg, t.textPrimary, `1px solid ${t.inputBorder}`)}>Wrong number</button>
