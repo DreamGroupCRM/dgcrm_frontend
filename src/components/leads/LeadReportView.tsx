@@ -136,6 +136,10 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const [fuEmp, setFuEmp] = useState<string | null>(null);
   const [fuData, setFuData] = useState<LeadReport | null>(null);
   const [fuLoading, setFuLoading] = useState(false);
+  // 1 Jan 2027 (client) — Recent Activity's own dates and employee.
+  const [actRange, setActRange] = useState<{ from: string; to: string } | null>(null);
+  const [actData, setActData] = useState<LeadReport | null>(null);
+  const [actLoading, setActLoading] = useState(false);
   const [callRows, setCallRows] = useState<CallRow[] | null>(null);
   const [callLoading, setCallLoading] = useState(false);
   const [team, setTeam] = useState('');
@@ -147,17 +151,27 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined, team_id: team || undefined, employee_id: emp || undefined, activity_employee_id: actEmp || undefined } });
+      const res = await axiosInstance.get('/leads/report', { params: { from: from || undefined, to: to || undefined, team_id: team || undefined, employee_id: emp || undefined, } });
       setData(res.data?.data ?? null);
     } catch (e: unknown) {
       setError((e as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not load the report.');
     } finally {
       setLoading(false);
     }
-  }, [from, to, team, emp, actEmp]);
+  }, [from, to, team, emp]);
   useEffect(() => { void load(); }, [load]);
   // The page's dates or employee changed: the Calls table follows them again.
   useEffect(() => { setCallRange(null); setCallEmp(null); setPerfRange(null); setPerfEmp(null); setFuRange(null); setFuEmp(null); }, [from, to, emp, team]);
+  useEffect(() => {
+    if (!actRange && !actEmp) { setActData(null); return; }
+    let live = true;
+    setActLoading(true);
+    axiosInstance.get('/leads/report', { params: { from, to, team_id: team || undefined, employee_id: emp || undefined, activity_employee_id: actEmp || undefined, act_from: actRange?.from, act_to: actRange?.to } })
+      .then((res) => { if (live) setActData((res.data?.data as LeadReport | undefined) ?? null); })
+      .catch(() => { if (live) setActData(null); })
+      .finally(() => { if (live) setActLoading(false); });
+    return () => { live = false; };
+  }, [actRange, actEmp, from, to, team, emp]);
   useEffect(() => {
     if (!fuRange && fuEmp === null) { setFuData(null); return; }
     let live = true;
@@ -282,14 +296,17 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
     <div className="master-page" style={cssVars}>
       <style>{`
         .lr-row { display: grid; gap: 14px; }
-        .lr-pair { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+        .lr-pair { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+        .lr-callhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: nowrap; overflow-x: auto; }
+        .lr-calltable th, .lr-calltable td { font-size: 12px !important; padding: 6px 7px !important; }
+        @media (max-width: 767px) { .lr-callhead { flex-wrap: wrap; } }
         @media (max-width: 1280px) { .lr-pair { grid-template-columns: minmax(0, 1fr); } }
         .lr-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; }
         .lr-banner-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .lr-subhead { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; margin: 2px 0 6px; }
-        .lr-calls { display: grid; grid-template-columns: repeat(auto-fill, 158px); gap: 10px; align-items: stretch; }
-        .lr-callbox { width: 158px; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 128px; }
-        .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; min-height: 34px; }
+        .lr-calls { display: grid; grid-template-columns: repeat(auto-fill, 196px); gap: 10px; align-items: stretch; }
+        .lr-callbox { width: 196px; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 108px; }
+        .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; min-height: 18px; white-space: nowrap; }
         .lr-callbox-time { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
         @media (max-width: 767px) { .lr-calls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lr-callbox { width: auto; } }
         .lr-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -331,9 +348,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
             // icon) in the middle, the count at the left and the percent at the right, and
             // the talk time in the middle as hours, minutes and seconds.
             const sub = (label: string, value: number, color: string, hint?: string) => (
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, auto) 1fr auto', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color }}>
-                <span style={{ lineHeight: 1.2 }}>{label}{hint && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, opacity: 0.85 }}>{hint}</span>}</span>
-                <MdArrowForward size={13} aria-hidden="true" style={{ justifySelf: 'center' }} />
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, color }}>
+                <span style={{ lineHeight: 1.2, whiteSpace: 'nowrap' }}>{label}{hint && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, opacity: 0.85 }}>{hint}</span>}</span>
+                <MdArrowForward size={12} aria-hidden="true" style={{ justifySelf: 'center' }} />
                 <span style={{ justifySelf: 'end', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
               </div>
             );
@@ -369,7 +386,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: '#e0e7ff',
                       lines: sub('Incomplete calls', inc.new_incomplete, '#b45309') })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: '#fee2e2',
-                      lines: <>{sub('Office hours', inc.missed_office, '#15803d', `(${hourLabel(office.from)} – ${hourLabel(office.to)})`)}{sub('Non-office hours', inc.missed_after, '#7c3aed', `(${hourLabel(office.to)} – ${hourLabel(office.from)})`)}</> })}
+                      lines: <>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#15803d')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#7c3aed')}</> })}
                     {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: '#f1f5f9' })}
                     {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
                   </div>
@@ -391,22 +408,23 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
             <section style={card}>
               {(() => {
                 const cr = callRange ?? { from, to };
-                const label = cr.from === cr.to ? dayYear(cr.from) : `${dayYear(cr.from)} – ${dayYear(cr.to)}`;
-                const chip = (on: boolean, color = accent): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+                // The year once when both days are in the same year ("01 Nov – 31 Dec 2026").
+                const label = cr.from === cr.to ? dayYear(cr.from) : cr.from.slice(0, 4) === cr.to.slice(0, 4) ? `${dayLabel(cr.from)} – ${dayYear(cr.to)}` : `${dayYear(cr.from)} – ${dayYear(cr.to)}`;
+                const chip = (on: boolean, color = accent): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '5px 8px', borderRadius: 8, fontSize: 11.5, flexShrink: 0, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
                   border: `1px solid ${on ? color : `${color}88`}`, background: on ? color : t.surfaceBg, color: on ? '#fff' : color });
                 const modeColor = callMode === 'outgoing' ? '#ea580c' : '#2563eb';
                 return (
                   <>
                     {/* 1 Jan 2027 (client) — one row: Calls → date at the left; dates, employee, Incoming, Outgoing at the right. */}
-                    <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 10 }}>
-                      <h2 className="lr-banner" style={{ margin: 0, background: isDarkTheme ? 'rgba(37,99,235,0.18)' : '#dbeafe', border: '1px solid #2563eb40', fontSize: 15, fontWeight: 900, color: isDarkTheme ? t.textPrimary : '#1d4ed8', whiteSpace: 'nowrap', gap: 7 }}>
+                    <div className="lr-callhead">
+                      <h2 className="lr-banner" style={{ margin: 0, padding: '6px 10px', flexWrap: 'nowrap', flexShrink: 0, background: isDarkTheme ? 'rgba(37,99,235,0.18)' : '#dbeafe', border: '1px solid #2563eb40', fontSize: 14, fontWeight: 900, color: isDarkTheme ? t.textPrimary : '#1d4ed8', whiteSpace: 'nowrap', gap: 7 }}>
                         <span style={{ display: 'flex' }}><MdCall size={19} /></span> Calls <MdArrowForward size={16} aria-hidden="true" /> {label}
                       </h2>
-                      <span style={{ flex: '1 1 24px' }} aria-hidden="true" />
-                      <DateRangeFilter t={t} from={callRange?.from ?? ''} to={callRange?.to ?? ''} today={today} style={{ width: 190 }}
+                      <span style={{ flex: '1 1 8px' }} aria-hidden="true" />
+                      <DateRangeFilter t={t} from={callRange?.from ?? ''} to={callRange?.to ?? ''} today={today} style={{ width: 140 }}
                         buttonBg={callRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
                         onChange={(f, tt) => { setCallRange(f || tt ? { key: 'custom', from: f || tt, to: tt || f } : null); }} />
-                      <select value={callEmp ?? emp} onChange={(e) => setCallEmp(e.target.value)} style={select} aria-label="Calls employee">
+                      <select value={callEmp ?? emp} onChange={(e) => setCallEmp(e.target.value)} style={{ ...select, width: 118 }} aria-label="Calls employee">
                         <option value="">All Employees</option>
                         {d.employee_options.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                       </select>
@@ -425,7 +443,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   </>
                 );
               })()}
-              <div style={{ overflow: 'auto', maxHeight: 360 }}>
+              <div className="lr-calltable" style={{ overflow: 'auto', maxHeight: 300 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={th}>Time</th><th style={th}>Employee</th><th style={th}>Call</th><th style={th}>Lead / Customer</th><th style={th}>Tag</th></tr></thead>
                   <tbody>
@@ -452,6 +470,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 </table>
               </div>
             </section>
+            <div className="lr-row" style={{ alignContent: 'start' }}>
             <section style={card}>
               {banner(<MdPieChart size={19} />, 'Lead Status Overview', '#4f46e5', '#eef2ff')}
               <div className="flex items-center gap-3 flex-wrap">
@@ -492,6 +511,35 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 </div>
               </div>
             </section>
+            <section style={{ ...card, padding: 12 }}>
+              {banner(<MdBarChart size={19} />, 'Closure Report', '#be123c', '#ffe4e6')}
+              <div className="flex items-center gap-3 flex-wrap">
+                <div style={{ width: 110, height: 110, position: 'relative', flexShrink: 0 }}>
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie data={closureData.length ? closureData : [{ name: 'None', value: 1, color: '#e2e8f0' }]} dataKey="value" nameKey="name" innerRadius={34} outerRadius={52} stroke="none">
+                        {(closureData.length ? closureData : [{ color: '#e2e8f0' }]).map((c, i) => <Cell key={i} fill={c.color} />)}
+                      </Pie>
+                      {closureData.length > 0 && <Tooltip />}
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
+                    <div><div style={{ fontSize: 18, fontWeight: 900, color: t.textPrimary }}>{d.closure.total}</div><div style={{ fontSize: 11, color: t.textSecondary }}>Closed</div></div>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gap: 6, flex: 1, minWidth: 150 }}>
+                  {closureData.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No closed leads.</span>
+                    : closureData.map((c) => (
+                      <div key={c.name} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
+                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: c.color }} />
+                        <span style={{ color: t.textPrimary, flex: 1 }}>{c.name}</span>
+                        <b style={{ color: t.textPrimary }}>{c.value} ({Math.round((c.value / d.closure.total) * 100)}%)</b>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </section>
+            </div>
           </div>
 
           <div className="lr-row lr-pair">
@@ -578,18 +626,18 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 );
                 return (
                   <>
-                    {banner(<MdEventAvailable size={19} />, 'Follow-up Control Center', '#b45309', '#fef3c7', (
-                      <>
-                        <DateRangeFilter t={t} from={fuRange?.from ?? ''} to={fuRange?.to ?? ''} today={today} style={{ width: 180 }}
+                    {banner(<MdEventAvailable size={19} />, 'Follow-up Control Center', '#b45309', '#fef3c7')}
+                    {/* 1 Jan 2027 (client) — dates, employee, then Grid / List at the right: one row, no background. */}
+                    <div className="flex items-center gap-2" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
+                        <DateRangeFilter t={t} from={fuRange?.from ?? ''} to={fuRange?.to ?? ''} today={today} style={{ width: 170 }}
                           buttonBg={fuRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
                           onChange={(a, b) => setFuRange(a || b ? { from: a || b, to: b || a } : null)} />
-                        <select value={fuEmp ?? emp} onChange={(e) => setFuEmp(e.target.value)} style={select} aria-label="Follow-up employee">
+                        <select value={fuEmp ?? emp} onChange={(e) => setFuEmp(e.target.value)} style={{ ...select, width: 140 }} aria-label="Follow-up employee">
                           <option value="">All Employees</option>
                           {d.employee_options.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                         </select>
-                        <span style={{ display: 'inline-flex' }}>{viewBtn('grid', 'Grid', <MdGridView size={15} />)}{viewBtn('list', 'List', <MdViewList size={15} />)}</span>
-                      </>
-                    ))}
+                        <span style={{ display: 'inline-flex', marginLeft: 'auto' }}>{viewBtn('grid', 'Grid', <MdGridView size={15} />)}{viewBtn('list', 'List', <MdViewList size={15} />)}</span>
+                    </div>
                     {fuLoading && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 6 }}>Loading…</div>}
                     {fuRange && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>Follow-ups dated {fuRange.from === fuRange.to ? dayYear(fuRange.from) : `${dayYear(fuRange.from)} – ${dayYear(fuRange.to)}`}</div>}
                     {!f ? <div style={{ fontSize: 13, color: t.textSecondary }}>No data.</div> : fuView === 'grid' ? (
@@ -636,33 +684,32 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
             </section>
           </div>
 
-          <div className="lr-row lr-3">
+          <div className="lr-row lr-pair">
             <section style={card}>
-              {banner(<MdBarChart size={19} />, 'Closure Report', '#be123c', '#ffe4e6')}
-              <div className="flex items-center gap-3 flex-wrap">
-                <div style={{ width: 160, height: 160, position: 'relative', flexShrink: 0 }}>
-                  <ResponsiveContainer>
-                    <PieChart>
-                      <Pie data={closureData.length ? closureData : [{ name: 'None', value: 1, color: '#e2e8f0' }]} dataKey="value" nameKey="name" innerRadius={48} outerRadius={74} stroke="none">
-                        {(closureData.length ? closureData : [{ color: '#e2e8f0' }]).map((c, i) => <Cell key={i} fill={c.color} />)}
-                      </Pie>
-                      {closureData.length > 0 && <Tooltip />}
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none', textAlign: 'center' }}>
-                    <div><div style={{ fontSize: 22, fontWeight: 900, color: t.textPrimary }}>{d.closure.total}</div><div style={{ fontSize: 11, color: t.textSecondary }}>Closed</div></div>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gap: 6, flex: 1, minWidth: 150 }}>
-                  {closureData.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No closed leads.</span>
-                    : closureData.map((c) => (
-                      <div key={c.name} className="flex items-center gap-2" style={{ fontSize: 12.5 }}>
-                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: c.color }} />
-                        <span style={{ color: t.textPrimary, flex: 1 }}>{c.name}</span>
-                        <b style={{ color: t.textPrimary }}>{c.value} ({Math.round((c.value / d.closure.total) * 100)}%)</b>
+              {banner(<MdBolt size={19} />, 'Recent Activity', '#c2410c', '#ffedd5')}
+              {/* 1 Jan 2027 (client) — its own dates and employee (only this section). */}
+              <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 10 }}>
+                <DateRangeFilter t={t} from={actRange?.from ?? ''} to={actRange?.to ?? ''} today={today} align="left" style={{ width: 170 }}
+                  buttonBg={actRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
+                  onChange={(a, b) => setActRange(a || b ? { from: a || b, to: b || a } : null)} />
+                <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Recent activity employee" style={{ ...select, width: 150 }}>
+                  <option value="">All Employees</option>
+                  {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+                {actLoading && <span style={{ fontSize: 12, color: t.textSecondary }}>Loading…</span>}
+              </div>
+              <div style={{ display: 'grid', gap: 9, maxHeight: 360, overflowY: 'auto' }}>
+                {(actData ?? d).recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
+                  : (actData ?? d).recent_activity.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
+                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
+                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
+                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
                       </div>
-                    ))}
-                </div>
+                    </div>
+                  ))}
               </div>
             </section>
             <section style={card}>
@@ -681,27 +728,6 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       </div>
                     );
                   })}
-              </div>
-            </section>
-            <section style={card}>
-              {banner(<MdBolt size={19} />, 'Recent Activity', '#c2410c', '#ffedd5',
-                <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Team member"
-                  style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '4px 8px', color: t.inputText, fontSize: 12, maxWidth: 160 }}>
-                  <option value="">All members</option>
-                  {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>)}
-              <div style={{ display: 'grid', gap: 9, maxHeight: 360, overflowY: 'auto' }}>
-                {d.recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
-                  : d.recent_activity.map((a, i) => (
-                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
-                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
-                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
-                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
-                      </div>
-                    </div>
-                  ))}
               </div>
             </section>
           </div>
