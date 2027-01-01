@@ -377,9 +377,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
             // 1 Jan 2027 (client) — every box the same width and height; the name (with its
             // icon) in the middle, the count at the left and the percent at the right, and
             // the talk time in the middle as hours, minutes and seconds.
-            const sub = (label: string, value: number, color: string, hint?: string) => (
-              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, color }}>
-                <span style={{ lineHeight: 1.2, whiteSpace: 'nowrap' }}>{label}{hint && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, opacity: 0.85 }}>{hint}</span>}</span>
+            const sub = (label: string, value: number, color: string, hint?: string, fs = 10.5) => (
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', alignItems: 'center', gap: 3, fontSize: fs, fontWeight: 700, color }}>
+                <span style={{ lineHeight: 1.2, whiteSpace: 'nowrap' }}>{label}{hint && <span style={{ display: 'block', fontSize: fs - 0.5, fontWeight: 600, opacity: 0.85 }}>{hint}</span>}</span>
                 <MdArrowForward size={12} aria-hidden="true" style={{ justifySelf: 'center' }} />
                 <span style={{ justifySelf: 'end', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
               </div>
@@ -420,9 +420,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdCall size={16} />, label: 'Total Incoming Calls', value: inc.total, pct: pct(inc.total, inc.total), color: '#2563eb', bg: 'in' })}
                     {box({ icon: <MdHistory size={16} />, label: 'Existing Lead', value: inc.existing, pct: pct(inc.existing, inc.total), color: '#0d9488', bg: 'in' })}
                     {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: 'in',
-                      lines: sub('Incomplete calls', inc.new_incomplete, '#b45309') })}
+                      lines: sub('Incomplete calls', inc.new_incomplete, '#b45309', undefined, 11.5) })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: 'in',
-                      lines: <>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#2563eb')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#dc2626')}</> })}
+                      lines: <>{sub('Office hours', inc.missed_office, '#2563eb', `(${hourLabel(office.from)}–${hourLabel(office.to)})`, 11.5)}{sub('Non-office hours', inc.missed_after, '#dc2626', `(${hourLabel(office.to)}–${hourLabel(office.from)})`, 11.5)}</> })}
                     {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: 'in' })}
                     {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: 'in', time: true })}
                   </div>
@@ -433,7 +433,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdCallMade size={16} />, label: 'Total Outgoing Calls', value: out.total, pct: pct(out.total, out.total), color: '#ea580c', bg: 'out' })}
                     {box({ icon: <MdPhoneCallback size={16} />, label: 'Follow-up Calls', value: out.follow_up, pct: pct(out.follow_up, out.total), color: '#7c3aed', bg: 'out' })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: out.missed, pct: pct(out.not_called_back, out.missed), pctTitle: 'Share of missed calls not called back yet', color: '#dc2626', bg: 'out',
-                      lines: <>{sub('Called back', out.called_back ?? Math.max(0, out.missed - out.not_called_back), '#15803d')}{sub('Not called back', out.not_called_back, '#b91c1c')}</> })}
+                      lines: <>{sub('Called back', out.called_back ?? Math.max(0, out.missed - out.not_called_back), '#15803d', undefined, 11.5)}{sub('Not called back', out.not_called_back, '#b91c1c', undefined, 11.5)}</> })}
                     {box({ icon: <MdTimer size={16} />, label: 'Outgoing Call Talk Time', value: talkFull(out.talk_sec), color: '#0f766e', bg: 'out', time: true })}
                   </div>
                 </section>
@@ -748,14 +748,14 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
               })()}
             </section>
             <section style={card}>
-              {banner(<MdCampaign size={19} />, 'Top Lead Sources', '#7c3aed', '#ede9fe', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
+              {banner(<MdCampaign size={19} />, 'Top Lead Sources', '#7c3aed', '#ede9fe', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} walk-in · {d.added.from_calls} from calls</span>)}
               <div style={{ display: 'grid', gap: 10 }}>
                 {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
-                  : [...d.added.by_source.slice(0, 7), { source: '__manual', count: d.added.manual }].map((s) => {
+                  : [...d.added.by_source.filter((x) => String(x.source).toLowerCase().replace(/[^a-z]/g, '') !== 'walkin').slice(0, 7), { source: '__manual', count: d.added.manual }].map((s) => {
                     const pct = Math.round((s.count / sourceTotal) * 100);
                     return (
                       <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 56px', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                        <span title={s.source === '__manual' ? 'Added by hand (Add Lead / CSV), not made by the Calls app' : undefined} style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: s.source === '__manual' ? 800 : 400 }}>{s.source === '__manual' ? 'Manual Leads' : sourceLabel(s.source) || s.source}</span>
+                        <span title={s.source === '__manual' ? 'Added by hand (Add Lead / CSV), not made by the Calls app' : undefined} style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 400 }}>{s.source === '__manual' ? 'Walk-in' : sourceLabel(s.source) || s.source}</span>
                         <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
                           <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
                         </span>
@@ -832,14 +832,14 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         const dk = isDarkTheme;
         // Plain text (no badge): "Calls Missed - 3", wraps inside the day box.
         const line = (label: string, n: number, fg: string) => (
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: fg, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: fg, lineHeight: 1.25, whiteSpace: 'nowrap' }}>
             {label} - <span style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</span>
           </span>
         );
         return (
           <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setFuCal(null); }}>
             <div role="dialog" aria-modal="true" aria-label={`Day by day: ${fuCal.name}`}
-              style={{ width: 'min(740px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid' }}>
+              style={{ width: 'min(800px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 16, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid' }}>
               <div className="flex items-center gap-2 flex-wrap" style={{ padding: '12px 14px', background: 'linear-gradient(90deg, #b45309, #d97706)', color: '#fff', borderRadius: '16px 16px 0 0' }}>
                 <MdCalendarMonth size={22} />
                 <b style={{ fontSize: 16 }}>{fuCal.name}</b>
@@ -862,7 +862,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   const isToday = day === today;
                   const bg = over || missed ? (dk ? 'rgba(251,191,36,0.08)' : '#fffbeb') : (weekend ? (dk ? 'rgba(244,63,94,0.06)' : '#fff5f7') : t.insetBg);
                   return (
-                    <div key={day} style={{ minHeight: 54, borderRadius: 9, padding: '5px 6px', display: 'grid', alignContent: 'start', gap: 3, minWidth: 0, overflow: 'hidden',
+                    <div key={day} style={{ minHeight: 54, borderRadius: 9, padding: '5px', display: 'grid', alignContent: 'start', gap: 3, minWidth: 0, overflow: 'hidden',
                       border: `${isToday ? 2 : 1}px solid ${isToday ? '#2563eb' : over || missed ? (dk ? 'rgba(251,191,36,0.35)' : '#fde68a') : t.surfaceBorder}`, background: bg }}>
                       <span style={{ justifySelf: 'start', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap',
                         background: isToday ? '#2563eb' : weekend ? (dk ? 'rgba(244,63,94,0.22)' : '#ffe4e6') : (dk ? 'rgba(99,102,241,0.22)' : '#e0e7ff'),
