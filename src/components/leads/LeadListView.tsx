@@ -9,7 +9,7 @@ import { useListPageState, useOnChange } from '../../hooks/useListPageState';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/utils/toast';
 import {
-  MdAdd, MdDownload, MdUpload, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
+  MdAdd, MdArrowDownward, MdArrowUpward, MdRefresh, MdSearch, MdContentCopy, MdClose, MdPhoneDisabled,
   MdToday, MdCallMissed, MdForum, MdPendingActions,
   MdVisibility, MdEdit, MdDelete, MdPersonAdd,
   MdInsights,
@@ -95,12 +95,12 @@ function useNarrow(): boolean {
 const LIST_CSS = `
 .lv-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 @media (min-width: 1100px) { .lv-boxes { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; } }
-.lv-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 7px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
+.lv-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 7px; min-height: 54px; border-radius: 10px; cursor: pointer; text-align: left; transition: background .15s, box-shadow .15s; }
 .lv-box:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.lv-box-name { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
+.lv-box-name { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 800; white-space: nowrap; line-height: 1.2; }
 .lv-box-nums { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.lv-box-count { min-width: 22px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; line-height: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
-.lv-box-pct { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lv-box-count { min-width: 24px; padding: 0 6px; border-radius: 999px; font-size: 12.5px; line-height: 20px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.lv-box-pct { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lv-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-start; margin: 0 0 12px; }
 .lv-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .lv-assign { display: flex; gap: 8px; align-items: center; }
@@ -114,10 +114,10 @@ const LIST_CSS = `
 .lv-texttabs > button { background: none; border: 0; padding: 8px 12px 7px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
 .lv-quick-sep { width: 1px; align-self: stretch; margin: 2px 4px; }
 .lv-quick-label { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
-.lv-assign select { width: 150px; }
+.lv-assign select { width: 140px; }
 .lv-icons { display: flex; gap: 8px; align-items: center; }
 .lv-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.lv-search { width: 205px; min-width: 0 !important; flex: 0 0 auto !important; }
+.lv-search { width: 185px; min-width: 0 !important; flex: 0 0 auto !important; }
 .lv-emp { width: 150px; }
 .lv-cards { display: grid; gap: 10px; padding: 10px; }
 .lv-card { border-radius: 12px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
@@ -133,6 +133,7 @@ const LIST_CSS = `
   .lv-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lv-tools > * { width: 100%; min-width: 0; justify-content: center; }
   .lv-assign { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-left: 0 !important; }
+  .lv-report-assign { grid-template-columns: minmax(0, 1fr); }
   .lv-quick-label { grid-column: 1 / -1; }
   .lv-quick-sep, .lv-spacer { display: none; }
   .lv-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: 1 / -1; }
@@ -569,20 +570,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
         {/* 29 Dec (client) — the Calls app button is gone from Leads (the APK
             stays in Settings); Report and My / Team Data sit at the right. */}
         {/* V_32.0 (client review) — Upload Sample CSV and Export CSV (Admin), after Calls app. */}
-        {isAdmin && (
-          <>
-            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdUpload size={17} className={importing ? 'animate-spin' : ''} /> Upload Sample CSV
-            </button>
-            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
-            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
-            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
-              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
-              <MdDownload size={17} /> Export CSV
-            </button>
-          </>
-        )}
         {isAdmin && waitingCount > 0 && (
           <button type="button" onClick={() => setShowRequests((v) => !v)} aria-pressed={showRequests} title="Lead requests waiting for your approval"
             className="master-btn-primary" style={showRequests ? undefined : { background: t.surfaceBg, color: '#92400e', border: '1px solid #f59e0b' }}>
@@ -606,11 +593,21 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             })}
           </div>
         )}
-        {/* 1 Jan 2027 (client) — Lead Report at the right, before Add Lead, in its own colour. */}
-        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: follow-ups, missed calls, sources and employees"
-          style={{ background: 'linear-gradient(135deg, #f59e0b, #ea580c)', color: '#fff', border: '1px solid #ea580c' }}>
-          <MdInsights size={17} /> Lead Report
-        </button>
+        {/* 1 Jan 2027 (client) — Upload CSV (up arrow) and Export CSV (down arrow) at the right, before Add Lead. */}
+        {isAdmin && (
+          <>
+            <button type="button" onClick={handleImportClick} disabled={importing} className="master-btn-primary" title="Upload leads from a CSV in the sample format"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdArrowUpward size={17} className={importing ? 'animate-spin' : ''} /> Upload CSV
+            </button>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleImportFile} style={{ display: 'none' }} />
+            {/* V_25.0 — Export CSV is Admin-only (refused server-side too). */}
+            <button type="button" onClick={handleExport} className="master-btn-primary" title="Download the leads as a CSV"
+              style={{ background: t.surfaceBg, color: accent, border: `1px solid ${accent}` }}>
+              <MdArrowDownward size={17} /> Export CSV
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => navigate(`${basePath}/add`)} className="master-btn-primary">
           <MdAdd size={18} /> Add Lead
         </button>
@@ -640,7 +637,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             (it filters the rows only; the tab counts never change with it). */}
         <FollowUpFilter t={t} value={dueFilter === 'none' ? null : dueFilter} counts={dueCounts} style={{ minWidth: 135, flex: '0 0 auto' }}
           onChange={(v) => { setDueFilter(v); if (v) setNewSub(null); }} />
-        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 190 }}
+        <DateRangeFilter t={t} from={createdFrom} to={createdTo} today={todayYmd} style={{ width: 178 }}
           onChange={(f, to) => { setCreatedFrom(f); setCreatedTo(to); }} />
         {anyFilterApplied && (
           <button type="button" onClick={clearAllFilters} title="Reset Filters" aria-label="Reset Filters" className="master-btn-icon"
@@ -649,8 +646,14 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
           </button>
         )}
         {/* V_32.0 (client review) — Assign employee first, at the left edge. */}
+        {/* 1 Jan 2027 (client) — Lead Report just before Assign employee, in its own colour. */}
+        <div className="lv-assign lv-report-assign" style={{ marginLeft: 'auto' }}>
+        <button type="button" onClick={() => navigate(`${basePath}/report`)} className="master-btn-primary lv-report-btn" title="Open the Lead Report: calls, follow-ups, sources and team"
+          style={{ background: 'linear-gradient(135deg, #1e3a8a, #3730a3)', color: '#fff', border: '1px solid #1e3a8a', whiteSpace: 'nowrap' }}>
+          <MdInsights size={17} /> Lead Report
+        </button>
         {canBulkAssign && (
-          <div className="lv-assign" style={{ marginLeft: 'auto' }}>
+          <div className="lv-assign">
             <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} disabled={selectedIds.size === 0 || assigningBulk}
               aria-label="Assign employee" title={selectedIds.size === 0 ? 'Tick leads in the table first' : undefined}
               style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '8px 10px', color: t.inputText, fontSize: 12.5, minWidth: 0, opacity: selectedIds.size === 0 ? 0.6 : 1, cursor: selectedIds.size === 0 ? 'not-allowed' : 'pointer' }}>
@@ -664,6 +667,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {showRequests && isAdmin && (

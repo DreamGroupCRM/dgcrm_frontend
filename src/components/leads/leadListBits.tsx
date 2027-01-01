@@ -214,9 +214,10 @@ export const datePresets = (today: string): { label: string; from: string; to: s
     { label: 'Yesterday', from: ymdShift(today, -1), to: ymdShift(today, -1) },
     { label: 'Last 7 days', from: ymdShift(today, -6), to: today },
     { label: 'Last 15 days', from: ymdShift(today, -14), to: today },
-    { label: 'This month', from: first(0), to: today },
-    { label: 'Last month', from: first(1), to: lastOfPrev },
-    { label: 'Last 2 months', from: first(2), to: lastOfPrev },
+    { label: 'This Month', from: first(0), to: today },
+    { label: 'Last Month', from: first(1), to: lastOfPrev },
+    { label: 'Last 2 Months', from: first(2), to: lastOfPrev },
+    { label: 'Last 3 Months', from: first(3), to: lastOfPrev },
   ];
 };
 
@@ -262,14 +263,18 @@ export const DateRangeFilter: React.FC<{ t: AppTheme; from: string; to: string; 
               <button key={pr.label} type="button" style={{ ...chipStyle, padding: '6px 4px', textAlign: 'center', fontSize: 11.5, whiteSpace: 'nowrap' }} onClick={() => quick(pr.from, pr.to)}>{pr.label}</button>
             ))}
           </div>
+          {/* 1 Jan 2027 (client) — custom dates: From at the left, To at the right, one row. */}
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: t.textSecondary, textTransform: 'uppercase', letterSpacing: 0.4, borderTop: `1px solid ${t.surfaceBorder}`, paddingTop: 8 }}>Custom date</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}>
           <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary }}>From
             <DateInput t={t} value={f} onChange={(v) => { setF(v); if (v && tt && v > tt) setT(v); }} max={tt && tt < today ? tt : today} calendarZIndex={1400} aria-label="Created from"
               style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 13, width: '100%' }} />
           </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary }}>To
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: t.textSecondary, textAlign: 'right' }}>To
             <DateInput t={t} value={tt} onChange={setT} min={f || undefined} max={today} calendarZIndex={1400} aria-label="Created to"
               style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '7px 8px', color: t.inputText, fontSize: 13, width: '100%' }} />
           </label>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button type="button" onClick={() => quick('', '')} style={{ ...chipStyle, padding: '8px 10px' }}>Clear</button>
             <button type="button" className="master-btn-primary" style={{ justifyContent: 'center' }} onClick={() => quick(f, tt)}>Apply</button>
