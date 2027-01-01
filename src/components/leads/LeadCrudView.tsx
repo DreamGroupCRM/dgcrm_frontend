@@ -38,9 +38,9 @@ import { fetchLeadProjects, changeLeadStage, LeadStageChange } from '../../servi
 import { stageOf } from '../../utils/leadStages';
 
 const STAGE_REASONS: { value: NonNullable<LeadStageChange['reason']>; label: string }[] = [
-  { value: 'budget', label: 'Budget too high' }, { value: 'location', label: 'Location not suitable' },
-  { value: 'already_bought', label: 'Bought elsewhere' }, { value: 'just_enquiry', label: 'Just enquiring' },
-  { value: 'possession', label: 'Wants ready possession' }, { value: 'other', label: 'Other reason' },
+  // 1 Jan 2027 (client) — only these four reasons.
+  { value: 'budget', label: 'Budget too high' }, { value: 'already_bought', label: 'Bought elsewhere' },
+  { value: 'possession', label: 'Want ready possession' }, { value: 'other', label: 'Other reason' },
 ];
 
 // V_31.0 (client review) — the Add Lead form keeps only the old screen's

@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch } from '../../hooks';
 import { setPageTitle } from '../../redux/slices/uiSlice';
 import {
-  MdClose, MdCallMade, MdCallReceived, MdFiberNew, MdHistory, MdLock, MdPhoneCallback, MdTimer,
+  MdGridView, MdViewList, MdClose, MdCallMade, MdCallReceived, MdFiberNew, MdHistory, MdLock, MdPhoneCallback, MdTimer,
   MdArrowBack, MdArrowDownward, MdArrowForward, MdArrowUpward, MdCall, MdCallMissed, MdCheckCircle, MdDownload,
   MdEventAvailable, MdEventBusy, MdEventNote, MdFilterAlt, MdGroups, MdInfo, MdNotificationsActive, MdPhoneInTalk,
   MdRefresh, MdSchedule, MdShoppingBag, MdTimeline, MdWarning, MdCampaign, MdBolt, MdPieChart, MdBarChart,
@@ -62,6 +62,9 @@ interface LeadReport {
   closure: { total: number; by: { label: string; count: number }[] };
   /** V_32.0 (22 Dec) — Teams are Sales Heads with the people reporting to them; only the Leads team is listed. */
   teams: { id: number; name: string; members: number; total_leads: number; follow_ups: number; visits: number; bookings: number; closure_pct: number; closed?: number; not_booked?: number; missed_office?: number; missed_after?: number }[];
+  /** 1 Jan 2027 (client) — Follow-up Control Center and leads added by hand. */
+  follow_up_board?: { from: string | null; to: string | null; overdue: number; today: number; upcoming: number; by_employee: { employee_id: number; employee: string | null; overdue: number; today: number; upcoming: number }[] };
+  manual_leads?: number;
   /** 1 Jan 2027 (client) — who missed how many calls on which day. */
   missed_by_employee_day?: { employee_id: number; employee: string | null; day: string; office: number; after: number }[];
   team_options: { id: number; name: string }[];
@@ -79,6 +82,12 @@ interface LeadReport {
   };
   employee_audit?: { id: number; name: string; talked: number; incoming: number; outgoing: number; talk_sec: number; left_incomplete: number; missed: number; missed_open: number; remarks: number }[];
 }
+/** 1 Jan 2027 (client) — talk time as hours, minutes and seconds ("1h 05m 12s", "29m 35s", "45s"). */
+const talkFull = (total: number) => {
+  const h = Math.floor(total / 3600); const m = Math.floor((total % 3600) / 60); const sec = total % 60;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}h ${p2(m)}m ${p2(sec)}s` : m > 0 ? `${m}m ${p2(sec)}s` : `${sec}s`;
+};
 const talkLabel = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 const timeOf = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 
@@ -121,6 +130,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const [perfEmp, setPerfEmp] = useState<string | null>(null);
   const [perfData, setPerfData] = useState<LeadReport | null>(null);
   const [perfLoading, setPerfLoading] = useState(false);
+  // 1 Jan 2027 (client) — Follow-up Control Center: grid / list, its own follow-up dates and employee.
+  const [fuView, setFuView] = useState<'grid' | 'list'>('grid');
+  const [fuRange, setFuRange] = useState<{ from: string; to: string } | null>(null);
+  const [fuEmp, setFuEmp] = useState<string | null>(null);
+  const [fuData, setFuData] = useState<LeadReport | null>(null);
+  const [fuLoading, setFuLoading] = useState(false);
   const [callRows, setCallRows] = useState<CallRow[] | null>(null);
   const [callLoading, setCallLoading] = useState(false);
   const [team, setTeam] = useState('');
@@ -142,7 +157,18 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   }, [from, to, team, emp, actEmp]);
   useEffect(() => { void load(); }, [load]);
   // The page's dates or employee changed: the Calls table follows them again.
-  useEffect(() => { setCallRange(null); setCallEmp(null); setPerfRange(null); setPerfEmp(null); }, [from, to, emp, team]);
+  useEffect(() => { setCallRange(null); setCallEmp(null); setPerfRange(null); setPerfEmp(null); setFuRange(null); setFuEmp(null); }, [from, to, emp, team]);
+  useEffect(() => {
+    if (!fuRange && fuEmp === null) { setFuData(null); return; }
+    let live = true;
+    setFuLoading(true);
+    const e = fuEmp ?? emp;
+    axiosInstance.get('/leads/report', { params: { from, to, team_id: team || undefined, employee_id: e || undefined, fu_from: fuRange?.from, fu_to: fuRange?.to } })
+      .then((res) => { if (live) setFuData((res.data?.data as LeadReport | undefined) ?? null); })
+      .catch(() => { if (live) setFuData(null); })
+      .finally(() => { if (live) setFuLoading(false); });
+    return () => { live = false; };
+  }, [fuRange, fuEmp, from, to, team, emp]);
   useEffect(() => {
     if (!callRange && callEmp === null) { setCallRows(null); return; }
     let live = true;
@@ -256,15 +282,16 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
     <div className="master-page" style={cssVars}>
       <style>{`
         .lr-row { display: grid; gap: 14px; }
-        .lr-perf { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); }
-        @media (max-width: 1280px) { .lr-perf { grid-template-columns: minmax(0, 1fr); } }
+        .lr-pair { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+        @media (max-width: 1280px) { .lr-pair { grid-template-columns: minmax(0, 1fr); } }
         .lr-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; margin-bottom: 12px; }
         .lr-banner-right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .lr-subhead { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; margin: 2px 0 6px; }
-        .lr-calls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
-        .lr-callbox { flex: 0 0 auto; min-width: 196px; border-radius: 12px; padding: 8px 11px; display: grid; gap: 6px; align-content: start; min-width: 0; box-sizing: border-box; }
-        @media (min-width: 1100px) { .lr-calls { flex-wrap: nowrap; overflow-x: auto; } }
-        @media (max-width: 767px) { .lr-callbox { flex: 1 1 calc(50% - 5px); } }
+        .lr-calls { display: grid; grid-template-columns: repeat(auto-fill, 158px); gap: 10px; align-items: stretch; }
+        .lr-callbox { width: 158px; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; min-height: 128px; }
+        .lr-callbox-name { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; min-height: 34px; }
+        .lr-callbox-time { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
+        @media (max-width: 767px) { .lr-calls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lr-callbox { width: auto; } }
         .lr-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         .lr-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
         .lr-2 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -300,23 +327,30 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
           {d.call_sections && (() => {
             const inc = d.call_sections.incoming; const out = d.call_sections.outgoing;
             const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 1000) / 10}%` : '0%');
-            const sub = (label: string, value: number, color: string) => (
-              <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(14px, 1fr) auto', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, color }}>
-                <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+            // 1 Jan 2027 (client) — every box the same width and height; the name (with its
+            // icon) in the middle, the count at the left and the percent at the right, and
+            // the talk time in the middle as hours, minutes and seconds.
+            const sub = (label: string, value: number, color: string, hint?: string) => (
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, auto) 1fr auto', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color }}>
+                <span style={{ lineHeight: 1.2 }}>{label}{hint && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, opacity: 0.85 }}>{hint}</span>}</span>
                 <MdArrowForward size={13} aria-hidden="true" style={{ justifySelf: 'center' }} />
                 <span style={{ justifySelf: 'end', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
               </div>
             );
-            const box = (o: { icon: React.ReactNode; label: string; value: React.ReactNode; pct?: string; pctTitle?: string; color: string; bg: string; lines?: React.ReactNode }) => (
+            const box = (o: { icon: React.ReactNode; label: string; value: React.ReactNode; pct?: string; pctTitle?: string; color: string; bg: string; lines?: React.ReactNode; time?: boolean }) => (
               <div className="lr-callbox" style={{ background: isDarkTheme ? `${o.color}22` : o.bg, border: `1px solid ${o.color}55` }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, color: o.color, fontSize: 14, fontWeight: 800, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                  <span style={{ display: 'flex' }}>{o.icon}</span>{o.label}
+                <div className="lr-callbox-name" style={{ color: o.color }}>
+                  <span><span style={{ display: 'inline-flex', verticalAlign: -3, marginRight: 4 }}>{o.icon}</span>{o.label}</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 }}>
-                  <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: o.color, fontVariantNumeric: 'tabular-nums' }}>{o.value}</span>
-                  {o.pct != null && <span title={o.pctTitle} style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{o.pct}</span>}
-                </div>
-                {o.lines && <div style={{ display: 'grid', gap: 2, borderTop: `1px dashed ${o.color}55`, paddingTop: 5 }}>{o.lines}</div>}
+                {o.time ? (
+                  <div className="lr-callbox-time" style={{ color: o.color }}>{o.value}</div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: o.color, fontVariantNumeric: 'tabular-nums' }}>{o.value}</span>
+                    {o.pct != null && <span title={o.pctTitle} style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{o.pct}</span>}
+                  </div>
+                )}
+                {o.lines && <div style={{ display: 'grid', gap: 4, borderTop: `1px dashed ${o.color}55`, paddingTop: 5 }}>{o.lines}</div>}
               </div>
             );
             const head = (icon: React.ReactNode, text: string, color: string) => (
@@ -335,9 +369,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdFiberNew size={16} />, label: 'New Lead', value: inc.new, pct: pct(inc.new, inc.total), color: '#4f46e5', bg: '#e0e7ff',
                       lines: sub('Incomplete calls', inc.new_incomplete, '#b45309') })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: inc.missed, pct: pct(inc.missed, inc.total), color: '#dc2626', bg: '#fee2e2',
-                      lines: <div style={{ display: 'grid', gap: 2 }}>{sub(`Office hours (${hourLabel(office.from)}–${hourLabel(office.to)})`, inc.missed_office, '#15803d')}{sub(`Non-office hours (${hourLabel(office.to)}–${hourLabel(office.from)})`, inc.missed_after, '#7c3aed')}</div> })}
+                      lines: <>{sub('Office hours', inc.missed_office, '#15803d', `(${hourLabel(office.from)} – ${hourLabel(office.to)})`)}{sub('Non-office hours', inc.missed_after, '#7c3aed', `(${hourLabel(office.to)} – ${hourLabel(office.from)})`)}</> })}
                     {box({ icon: <MdLock size={16} />, label: 'Personal Call', value: inc.personal, pct: pct(inc.personal, inc.total), color: '#64748b', bg: '#f1f5f9' })}
-                    {box({ icon: <MdTimer size={16} />, label: 'Incoming Talk Time', value: talkLabel(inc.talk_sec), color: '#0f766e', bg: '#d1fae5' })}
+                    {box({ icon: <MdTimer size={16} />, label: 'Incoming Call Talk Time', value: talkFull(inc.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
                   </div>
                 </section>
                 <section style={{ ...card, padding: 12 }} aria-label="Outgoing calls">
@@ -347,13 +381,13 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdPhoneCallback size={16} />, label: 'Follow-up Calls', value: out.follow_up, pct: pct(out.follow_up, out.total), color: '#7c3aed', bg: '#ede9fe' })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: out.missed, pct: pct(out.not_called_back, out.missed), pctTitle: 'Share of missed calls not called back yet', color: '#dc2626', bg: '#fee2e2',
                       lines: sub('Not called back', out.not_called_back, '#b91c1c') })}
-                    {box({ icon: <MdTimer size={16} />, label: 'Outgoing Talk Time', value: talkLabel(out.talk_sec), color: '#0f766e', bg: '#d1fae5' })}
+                    {box({ icon: <MdTimer size={16} />, label: 'Outgoing Call Talk Time', value: talkFull(out.talk_sec), color: '#0f766e', bg: '#d1fae5', time: true })}
                   </div>
                 </section>
               </>
             );
           })()}
-          <div className="lr-row">
+          <div className="lr-row lr-pair">
             <section style={card}>
               {(() => {
                 const cr = callRange ?? { from, to };
@@ -365,8 +399,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   <>
                     {/* 1 Jan 2027 (client) — one row: Calls → date at the left; dates, employee, Incoming, Outgoing at the right. */}
                     <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 10 }}>
-                      <h2 style={{ display: 'flex', alignItems: 'center', gap: 7, margin: 0, fontSize: 15, fontWeight: 900, color: t.textPrimary, whiteSpace: 'nowrap' }}>
-                        <span style={{ color: accent, display: 'flex' }}><MdCall size={20} /></span> Calls <MdArrowForward size={16} style={{ color: t.textSecondary }} aria-hidden="true" /> {label}
+                      <h2 className="lr-banner" style={{ margin: 0, background: isDarkTheme ? 'rgba(37,99,235,0.18)' : '#dbeafe', border: '1px solid #2563eb40', fontSize: 15, fontWeight: 900, color: isDarkTheme ? t.textPrimary : '#1d4ed8', whiteSpace: 'nowrap', gap: 7 }}>
+                        <span style={{ display: 'flex' }}><MdCall size={19} /></span> Calls <MdArrowForward size={16} aria-hidden="true" /> {label}
                       </h2>
                       <span style={{ flex: '1 1 24px' }} aria-hidden="true" />
                       <DateRangeFilter t={t} from={callRange?.from ?? ''} to={callRange?.to ?? ''} today={today} style={{ width: 190 }}
@@ -418,10 +452,6 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 </table>
               </div>
             </section>
-
-          </div>
-
-          <div className="lr-row lr-perf">
             <section style={card}>
               {banner(<MdPieChart size={19} />, 'Lead Status Overview', '#4f46e5', '#eef2ff')}
               <div className="flex items-center gap-3 flex-wrap">
@@ -444,6 +474,11 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     <span style={{ color: t.textPrimary, flex: 1, fontWeight: 800 }}>All Leads</span>
                     <span style={{ fontWeight: 800, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{stageTotal} (100%)</span>
                   </div>
+                  <div className="flex items-center gap-2" style={{ fontSize: 12.5, paddingBottom: 4, borderBottom: `1px dashed ${t.surfaceBorder}` }}>
+                    <span style={{ width: 9, height: 9, borderRadius: 2, background: '#0ea5e9' }} />
+                    <span style={{ color: t.textPrimary, flex: 1, fontWeight: 700 }} title="Added by hand (Add Lead / CSV), not made by the Calls app">Manual Leads</span>
+                    <span style={{ fontWeight: 700, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{d.manual_leads ?? 0} ({stageTotal ? (((d.manual_leads ?? 0) / stageTotal) * 100).toFixed(1) : '0.0'}%)</span>
+                  </div>
                   {STAGES.map((s) => {
                     const v = d.stages[s.key] ?? 0;
                     return (
@@ -457,7 +492,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 </div>
               </div>
             </section>
+          </div>
 
+          <div className="lr-row lr-pair">
             <section style={card}>
               {(() => {
                 const p = perfData ?? d;
@@ -504,7 +541,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                       </table>
                     </div>
                     <div className="lr-subhead" style={{ color: t.textSecondary }}>Employees</div>
-                    <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+                    <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         {head('Employee')}
                         <tbody>
@@ -520,118 +557,88 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                         </tbody>
                       </table>
                     </div>
-                    <div className="lr-subhead" style={{ color: t.textSecondary }}>Missed calls by day</div>
-                    <div style={{ overflowX: 'auto', maxHeight: 260 }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead><tr><th style={th}>Date</th><th style={th}>Employee</th><th style={th}>Office hours ({oh})</th><th style={th}>Non-office hours ({noh})</th></tr></thead>
-                        <tbody>
-                          {(p.missed_by_employee_day ?? []).length === 0 ? <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No missed calls.</td></tr>
-                            : (p.missed_by_employee_day ?? []).map((m) => (
-                              <tr key={`${m.employee_id}-${m.day}`}>
-                                <td style={td}>{dayYear(m.day)}</td><td style={{ ...td, fontWeight: 700 }}>{m.employee ?? 'Not assigned'}</td>
-                                <td style={td}>{missedCell(m.office, '#fee2e2', '#b91c1c')}</td><td style={td}>{missedCell(m.after, '#ede9fe', '#6d28d9')}</td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
                   </>
                 );
               })()}
             </section>
-
+            <section style={card}>
+              {(() => {
+                const f = (fuData ?? d).follow_up_board;
+                const nl = (fuData ?? d).new_leads;
+                const sum = f ? f.overdue + f.today + f.upcoming : 0;
+                const pc = (n: number) => `${sum ? Math.round((n / sum) * 1000) / 10 : 0}%`;
+                const BOX: { key: 'today' | 'overdue' | 'upcoming'; label: string; icon: React.ReactNode; color: string; bg: string }[] = [
+                  { key: 'today', label: 'Due Today', icon: <MdEventNote size={18} />, color: '#1d4ed8', bg: '#dbeafe' },
+                  { key: 'overdue', label: 'Overdue', icon: <MdWarning size={18} />, color: '#dc2626', bg: '#fee2e2' },
+                  { key: 'upcoming', label: 'Upcoming', icon: <MdSchedule size={18} />, color: '#047857', bg: '#d1fae5' },
+                ];
+                const viewBtn = (k: 'grid' | 'list', label: string, icon: React.ReactNode) => (
+                  <button type="button" aria-pressed={fuView === k} onClick={() => setFuView(k)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${fuView === k ? '#b45309' : t.inputBorder}`, background: fuView === k ? '#b45309' : t.surfaceBg, color: fuView === k ? '#fff' : t.textPrimary, borderRadius: k === 'grid' ? '8px 0 0 8px' : '0 8px 8px 0', marginLeft: k === 'list' ? -1 : 0 }}>{icon}{label}</button>
+                );
+                return (
+                  <>
+                    {banner(<MdEventAvailable size={19} />, 'Follow-up Control Center', '#b45309', '#fef3c7', (
+                      <>
+                        <DateRangeFilter t={t} from={fuRange?.from ?? ''} to={fuRange?.to ?? ''} today={today} style={{ width: 180 }}
+                          buttonBg={fuRange ? (isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe') : undefined}
+                          onChange={(a, b) => setFuRange(a || b ? { from: a || b, to: b || a } : null)} />
+                        <select value={fuEmp ?? emp} onChange={(e) => setFuEmp(e.target.value)} style={select} aria-label="Follow-up employee">
+                          <option value="">All Employees</option>
+                          {d.employee_options.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                        </select>
+                        <span style={{ display: 'inline-flex' }}>{viewBtn('grid', 'Grid', <MdGridView size={15} />)}{viewBtn('list', 'List', <MdViewList size={15} />)}</span>
+                      </>
+                    ))}
+                    {fuLoading && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 6 }}>Loading…</div>}
+                    {fuRange && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>Follow-ups dated {fuRange.from === fuRange.to ? dayYear(fuRange.from) : `${dayYear(fuRange.from)} – ${dayYear(fuRange.to)}`}</div>}
+                    {!f ? <div style={{ fontSize: 13, color: t.textSecondary }}>No data.</div> : fuView === 'grid' ? (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+                          {BOX.map((b) => (
+                            <button key={b.key} type="button" onClick={() => navigate(leadsLink(b.key))} title="Open these leads"
+                              style={{ background: isDarkTheme ? `${b.color}22` : b.bg, border: `1px solid ${b.color}55`, borderRadius: 12, padding: '10px 8px', display: 'grid', justifyItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: b.color, fontSize: 13.5, fontWeight: 800 }}>{b.icon}{b.label}</span>
+                              <span style={{ display: 'flex', width: '100%', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, padding: '0 4px' }}>
+                                <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: b.color, fontVariantNumeric: 'tabular-nums' }}>{f[b.key]}</span>
+                                <span style={{ fontSize: 13, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{pc(f[b.key])}</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+                          {pill('#fff7ed', '#c2410c', `New · Missed ${nl.missed}`)}{pill('#fef3c7', '#92400e', `New · Incomplete ${nl.incomplete}`)}
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ overflowX: 'auto', maxHeight: 320 }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                          <thead><tr><th style={th}>Employee</th>{BOX.map((b) => <th key={b.key} style={{ ...th, color: b.color }}>{b.label}</th>)}</tr></thead>
+                          <tbody>
+                            {f.by_employee.length === 0 ? <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No follow-ups.</td></tr>
+                              : f.by_employee.map((r) => (
+                                <tr key={r.employee_id}>
+                                  <td style={{ ...td, fontWeight: 700 }}>{r.employee ?? 'Not assigned'}</td>
+                                  {BOX.map((b) => <td key={b.key} style={td}>{r[b.key] ? pill(b.bg, b.color, String(r[b.key])) : '0'}</td>)}
+                                </tr>
+                              ))}
+                            <tr>
+                              <td style={{ ...td, fontWeight: 900 }}>Total</td>
+                              {BOX.map((b) => <td key={b.key} style={{ ...td, fontWeight: 900 }}>{f[b.key]} <span style={{ color: '#dc2626', fontWeight: 800 }}>({pc(f[b.key])})</span></td>)}
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </section>
           </div>
 
           <div className="lr-row lr-3">
             <section style={card}>
-              {title(<MdTimeline size={20} />, 'Call Analytics')}
-              {d.calls_by_day.length === 0 ? <div style={{ color: t.textSecondary, fontSize: 13, padding: 20 }}>No calls in this period.</div> : (
-                <div style={{ height: 220 }}>
-                  <ResponsiveContainer>
-                    <LineChart data={d.calls_by_day.map((x) => ({ ...x, label: dayLabel(x.day) }))} margin={{ top: 6, right: 10, bottom: 0, left: -18 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={t.divider} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: t.textSecondary }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: t.textSecondary }} />
-                      <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 12 }} />
-                      <Line type="monotone" dataKey="total" name="Total Calls" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
-                      <Line type="monotone" dataKey="connected" name="Connected" stroke="#16a34a" strokeWidth={2} dot={{ r: 3 }} />
-                      <Line type="monotone" dataKey="missed" name="Missed" stroke="#dc2626" strokeWidth={2} dot={{ r: 3 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-              <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 6 }}>
-                Missed: <b style={{ color: '#dc2626' }}>{d.missed_calls.office}</b> in office time ({hourLabel(d.office_hours.from)}–{hourLabel(d.office_hours.to)}), <b>{d.missed_calls.after_hours}</b> outside
-              </div>
-            </section>
-
-            <section style={card}>
-              {title(<MdCampaign size={20} />, 'Top Lead Sources', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
-              <div style={{ display: 'grid', gap: 10 }}>
-                {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
-                  : d.added.by_source.slice(0, 7).map((s) => {
-                    const pct = Math.round((s.count / sourceTotal) * 100);
-                    return (
-                      <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 44px', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                        <span style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sourceLabel(s.source) || s.source}</span>
-                        <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
-                          <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
-                        </span>
-                        <span style={{ textAlign: 'right', fontWeight: 800, color: t.textPrimary }}>{pct}%</span>
-                      </div>
-                    );
-                  })}
-              </div>
-            </section>
-
-            <section style={card}>
-              {title(<MdBolt size={20} />, 'Recent Activity',
-                <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Team member"
-                  style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '4px 8px', color: t.inputText, fontSize: 12, maxWidth: 160 }}>
-                  <option value="">All members</option>
-                  {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>)}
-              <div style={{ display: 'grid', gap: 9, maxHeight: 360, overflowY: 'auto' }}>
-                {d.recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
-                  : d.recent_activity.map((a, i) => (
-                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
-                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
-                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
-                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </section>
-          </div>
-
-          <div className="lr-row lr-3">
-            <section style={card}>
-              {title(<MdNotificationsActive size={20} />, 'Missed & Pending Follow-ups', <button type="button" onClick={() => navigate(leadsLink('overdue'))} style={{ background: 'none', border: 'none', color: accent, fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>View all →</button>)}
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead><tr><th style={th}>Customer</th><th style={th}>Mobile</th><th style={th}>Last Call</th><th style={th}>Next Follow-up</th><th style={th}>Status</th></tr></thead>
-                  <tbody>
-                    {d.pending.length === 0 ? <tr><td colSpan={5} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>Nothing pending.</td></tr>
-                      : d.pending.map((p) => (
-                        <tr key={`${p.status}-${p.lead_id}`}>
-                          <td style={{ ...td, fontWeight: 700, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</td>
-                          <td style={td}>{p.mobile ?? '—'}</td>
-                          <td style={td}>{when(p.last_call)}</td>
-                          <td style={td}>{when(p.next_follow_up)}</td>
-                          <td style={td}>{p.status === 'overdue' ? pill('#fee2e2', '#b91c1c', 'Overdue') : pill('#ffedd5', '#c2410c', 'Due today')}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section style={card}>
-              {title(<MdBarChart size={20} />, 'Closure Report')}
+              {banner(<MdBarChart size={19} />, 'Closure Report', '#be123c', '#ffe4e6')}
               <div className="flex items-center gap-3 flex-wrap">
                 <div style={{ width: 160, height: 160, position: 'relative', flexShrink: 0 }}>
                   <ResponsiveContainer>
@@ -658,32 +665,43 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                 </div>
               </div>
             </section>
-
             <section style={card}>
-              {title(<MdFilterAlt size={20} />, 'Quick Filters')}
-              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}>
-                {periods.map((p) => {
-                  const on = from === p.from && to === p.to;
-                  return (
-                    <button key={p.key} type="button" onClick={() => { setFrom(p.from); setTo(p.to); }} aria-pressed={on}
-                      style={{ padding: '9px 10px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: `1px solid ${on ? accent : t.inputBorder}`, background: on ? accent : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
-                      {p.label}
-                    </button>
-                  );
-                })}
-                {[{ id: '', name: 'All Teams' }, ...d.team_options.map((x) => ({ id: x.id, name: `${x.name}'s team` }))].map((x) => {
-                  const on = team === String(x.id);
-                  return (
-                    <button key={`d-${x.id}`} type="button" onClick={() => { setTeam(String(x.id)); setEmp(''); }} aria-pressed={on}
-                      style={{ padding: '9px 10px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: `1px solid ${on ? accent : t.inputBorder}`, background: on ? accent : t.surfaceBg, color: on ? '#fff' : t.textPrimary }}>
-                      {x.name}
-                    </button>
-                  );
-                })}
+              {banner(<MdCampaign size={19} />, 'Top Lead Sources', '#7c3aed', '#ede9fe', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
+              <div style={{ display: 'grid', gap: 10 }}>
+                {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
+                  : d.added.by_source.slice(0, 7).map((s) => {
+                    const pct = Math.round((s.count / sourceTotal) * 100);
+                    return (
+                      <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 74px', alignItems: 'center', gap: 10, fontSize: 13 }}>
+                        <span style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sourceLabel(s.source) || s.source}</span>
+                        <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
+                          <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
+                        </span>
+                        <span style={{ textAlign: 'right', fontWeight: 800, color: t.textPrimary, fontVariantNumeric: 'tabular-nums' }}>{s.count} ({pct}%)</span>
+                      </div>
+                    );
+                  })}
               </div>
-              <div className="flex items-center gap-2" style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: t.insetBg, fontSize: 13, color: t.textPrimary }}>
-                <MdInfo size={18} style={{ color: accent, flexShrink: 0 }} />
-                <span>{d.kpis.leads_added.value.toLocaleString('en-IN')} leads added and {d.kpis.connected_calls.value.toLocaleString('en-IN')} connected calls between {dayLabel(d.from)} and {dayLabel(d.to)}.</span>
+            </section>
+            <section style={card}>
+              {banner(<MdBolt size={19} />, 'Recent Activity', '#c2410c', '#ffedd5',
+                <select value={actEmp} onChange={(e) => setActEmp(e.target.value)} aria-label="Team member"
+                  style={{ background: t.inputBg, border: `1px solid ${t.inputBorder}`, borderRadius: 8, padding: '4px 8px', color: t.inputText, fontSize: 12, maxWidth: 160 }}>
+                  <option value="">All members</option>
+                  {d.employee_options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>)}
+              <div style={{ display: 'grid', gap: 9, maxHeight: 360, overflowY: 'auto' }}>
+                {d.recent_activity.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>Nothing yet.</span>
+                  : d.recent_activity.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2" style={{ fontSize: 12.5 }}>
+                      <MdCheckCircle size={16} style={{ color: /Not Interested|Not Booked/.test(a.stage ?? '') ? '#dc2626' : '#16a34a', flexShrink: 0, marginTop: 1 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ color: t.textSecondary }}>{ago(a.at)}</span>{' · '}
+                        <b style={{ color: t.textPrimary }}>{a.employee ?? '—'}</b>{' – '}
+                        <span style={{ color: t.textPrimary }}>{a.lead ?? leadCode(a.lead_id)}{a.stage ? ` (${a.stage})` : ''}: {a.text}</span>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </section>
           </div>

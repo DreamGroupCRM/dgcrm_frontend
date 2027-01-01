@@ -25,10 +25,12 @@ const TARGET: Record<string, string> = {
   booked: 'booked', not_booked: 'not_booked', not_interested: 'not_interested',
 };
 const REASONS: { value: NonNullable<LeadStageChange['reason']>; label: string }[] = [
-  { value: 'budget', label: 'Budget too high' }, { value: 'location', label: 'Location not suitable' },
-  { value: 'already_bought', label: 'Bought elsewhere' }, { value: 'just_enquiry', label: 'Just enquiring' },
-  { value: 'possession', label: 'Wants ready possession' }, { value: 'other', label: 'Other reason' },
+  // 1 Jan 2027 (client) — only these four reasons.
+  { value: 'budget', label: 'Budget too high' }, { value: 'already_bought', label: 'Bought elsewhere' },
+  { value: 'possession', label: 'Want ready possession' }, { value: 'other', label: 'Other reason' },
 ];
+// 1 Jan 2027 (client) — Not Booked (usually after a visit): a reason that fills the remark.
+const NOT_BOOKED_REASONS = ['Budget not suitable', 'Location not suitable', 'Far from market', 'Call not answered', 'Other'] as const;
 // V_32.0 (client review) — the next call / visit is a date (today or later;
 // past dates are blocked in the calendar) and a time from the office hours
 // list, 9:00 AM to 7:00 PM, one slot per hour.
@@ -75,6 +77,10 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
   const [time, setTime] = useState('11:00');
   const [reason, setReason] = useState<LeadStageChange['reason'] | null>(null);
   const [note, setNote] = useState('');
+  // The remark text a reason put there (replaced when another reason is picked, kept once edited).
+  const [autoNote, setAutoNote] = useState('');
+  const [nbReason, setNbReason] = useState<string | null>(null);
+  const fillNote = (text: string) => { if (!note.trim() || note === autoNote) { setNote(text); setAutoNote(text); } };
   const [saving, setSaving] = useState(false);
   const [confirmPersonal, setConfirmPersonal] = useState(false);
   // V_32.0 (client review) — the stage list is our own menu (not a native
@@ -162,7 +168,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     }
     // Every pick goes through the popup (the same stage too: one more follow-up).
     if (needsAt(stage)) { setDate(tomorrowYmd()); setTime('11:00'); } else { setDate(''); setTime(''); }
-    setReason(null); setNote(''); setAsk(stage);
+    setReason(null); setNbReason(null); setNote(''); setAutoNote(''); setAsk(stage);
   };
 
   const projectValue = (pname?: string | null) => {
@@ -187,6 +193,7 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
     if (!ask) return;
     if (completing && !name.trim()) { toast.error('Write the caller’s name.'); return; }
     if (ask === 'not_interested' && !reason) { toast.error('Pick why they are not interested.'); return; }
+    if (ask === 'not_booked' && !nbReason) { toast.error('Pick why it was not booked.'); return; }
     let at: number | null = null;
     if (!closes(ask) && (needsAt(ask) || date || time)) {
       if (!date) { toast.error('Pick the follow-up date.'); return; }
@@ -343,14 +350,31 @@ const LeadStageSelect: React.FC<{ t: AppTheme; lead: Lead; isAdmin: boolean; onC
             {ask === 'not_interested' && (
               <div style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700 }}>Why not interested? *</span>
-                <div className="flex flex-wrap gap-2">
+                {/* 1 Jan 2027 (client) — four reasons in one row on light blue; the pick fills the remark. */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: 8, borderRadius: 10, background: 'rgba(14,165,233,0.12)', border: '1px solid rgba(14,165,233,0.35)' }}>
                   {REASONS.map((r) => (
-                    <button key={r.value} type="button" aria-pressed={reason === r.value} onClick={() => setReason(r.value)}
-                      style={{ padding: '7px 12px', borderRadius: 999, fontSize: 12.5, cursor: 'pointer', border: `1px solid ${reason === r.value ? 'var(--brand-ink, #0f766e)' : t.inputBorder}`, background: reason === r.value ? 'var(--brand-ink, #0f766e)' : t.inputBg, color: reason === r.value ? '#fff' : t.textPrimary }}>
+                    <button key={r.value} type="button" aria-pressed={reason === r.value}
+                      onClick={() => { setReason(r.value); if (r.value === 'other') { if (note === autoNote) { setNote(''); setAutoNote(''); } } else fillNote(r.label); }}
+                      style={{ padding: '6px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${reason === r.value ? '#0369a1' : '#7dd3fc'}`, background: reason === r.value ? '#0369a1' : t.inputBg, color: reason === r.value ? '#fff' : t.textPrimary }}>
                       {r.label}
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+            {ask === 'not_booked' && (
+              <div style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700 }}>Why not booked? *</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: 8, borderRadius: 10, background: 'rgba(14,165,233,0.12)', border: '1px solid rgba(14,165,233,0.35)' }}>
+                  {NOT_BOOKED_REASONS.map((r) => (
+                    <button key={r} type="button" aria-pressed={nbReason === r}
+                      onClick={() => { setNbReason(r); if (r === 'Other') { if (note === autoNote) { setNote(''); setAutoNote(''); } } else fillNote(r); }}
+                      style={{ padding: '6px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', border: `1px solid ${nbReason === r ? '#0369a1' : '#7dd3fc'}`, background: nbReason === r ? '#0369a1' : t.inputBg, color: nbReason === r ? '#fff' : t.textPrimary }}>
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {nbReason === 'Other' && <span style={{ fontSize: 11.5, color: t.textSecondary }}>Write the reason in the remark below.</span>}
               </div>
             )}
             {!closes(ask) && <div style={{ display: 'grid', gap: 5, fontSize: 12.5, fontWeight: 700 }}>

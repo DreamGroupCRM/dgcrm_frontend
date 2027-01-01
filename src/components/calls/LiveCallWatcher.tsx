@@ -78,9 +78,9 @@ const NEXT_STEPS: { v: NextStep; label: string }[] = [
   { v: 'whatsapp', label: 'Send details on WhatsApp' }, { v: 'booking', label: 'Booking discussion' },
 ];
 const REASONS: { v: NotInterestedReason; label: string }[] = [
-  { v: 'budget', label: 'Budget too high' }, { v: 'location', label: 'Location not suitable' },
-  { v: 'already_bought', label: 'Already bought elsewhere' }, { v: 'just_enquiry', label: 'Just enquiring' },
-  { v: 'possession', label: 'Wants ready possession' }, { v: 'other', label: 'Other' },
+  // 1 Jan 2027 (client) — only these four reasons.
+  { v: 'budget', label: 'Budget too high' }, { v: 'already_bought', label: 'Bought elsewhere' },
+  { v: 'possession', label: 'Want ready possession' }, { v: 'other', label: 'Other reason' },
 ];
 const TIMELINES: { v: BuyingTimeline; label: string }[] = [
   { v: 'immediate', label: 'Immediately' }, { v: '1_3_months', label: '1–3 months' },
