@@ -830,9 +830,10 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const full = (dd: string) => `${Number(dd.slice(8))} ${MON[Number(dd.slice(5, 7)) - 1]} ${dd.slice(0, 4)}`;
         const dk = isDarkTheme;
-        const line = (icon: React.ReactNode, label: string, n: number, bg: string, fg: string, bd: string) => (
-          <span style={{ display: 'flex', alignItems: 'center', gap: 3, borderRadius: 6, padding: '2px 5px', fontSize: 10, fontWeight: 800, background: bg, color: fg, border: `1px solid ${bd}`, whiteSpace: 'nowrap' }}>
-            {icon}<span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>{label}</span><b style={{ fontVariantNumeric: 'tabular-nums', fontSize: 11 }}>{n}</b>
+        // Plain text (no badge): "Calls Missed - 3", wraps inside the day box.
+        const line = (label: string, n: number, fg: string) => (
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: fg, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
+            {label} - <span style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</span>
           </span>
         );
         return (
@@ -861,13 +862,13 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   const isToday = day === today;
                   const bg = over || missed ? (dk ? 'rgba(251,191,36,0.08)' : '#fffbeb') : (weekend ? (dk ? 'rgba(244,63,94,0.06)' : '#fff5f7') : t.insetBg);
                   return (
-                    <div key={day} style={{ minHeight: 54, borderRadius: 9, padding: 4, display: 'grid', alignContent: 'start', gap: 3, minWidth: 0,
+                    <div key={day} style={{ minHeight: 54, borderRadius: 9, padding: '5px 6px', display: 'grid', alignContent: 'start', gap: 3, minWidth: 0, overflow: 'hidden',
                       border: `${isToday ? 2 : 1}px solid ${isToday ? '#2563eb' : over || missed ? (dk ? 'rgba(251,191,36,0.35)' : '#fde68a') : t.surfaceBorder}`, background: bg }}>
-                      <span style={{ justifySelf: 'start', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap',
+                      <span style={{ justifySelf: 'start', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 999, whiteSpace: 'nowrap',
                         background: isToday ? '#2563eb' : weekend ? (dk ? 'rgba(244,63,94,0.22)' : '#ffe4e6') : (dk ? 'rgba(99,102,241,0.22)' : '#e0e7ff'),
                         color: isToday ? '#fff' : weekend ? (dk ? '#fda4af' : '#be123c') : (dk ? '#c7d2fe' : '#3730a3') }}>{full(day)}</span>
-                      {missed > 0 && line(<MdCallMissed size={11} />, 'Calls Missed', missed, dk ? 'rgba(249,115,22,0.2)' : '#ffedd5', dk ? '#fdba74' : '#c2410c', dk ? 'rgba(249,115,22,0.4)' : '#fdba74')}
-                      {over > 0 && line(<MdWarning size={11} />, 'Overdue', over, dk ? 'rgba(239,68,68,0.2)' : '#fee2e2', dk ? '#fca5a5' : '#b91c1c', dk ? 'rgba(239,68,68,0.4)' : '#fca5a5')}
+                      {missed > 0 && line('Calls Missed', missed, dk ? '#fdba74' : '#c2410c')}
+                      {over > 0 && line('Overdue', over, dk ? '#fca5a5' : '#b91c1c')}
                     </div>
                   );
                 })}
