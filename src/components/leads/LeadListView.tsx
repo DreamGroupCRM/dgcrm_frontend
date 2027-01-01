@@ -30,7 +30,7 @@ import SortableTh, { SortDir } from '../../components/masters/SortableTh';
 import LeadStageSelect from './LeadStageSelect';
 import LeadFollowUpChat from './LeadFollowUpChat';
 import { leadCode } from '../../utils/leadCode';
-import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, LeadAgeBadge, SourceBadge, SourceFilter, StageTab } from './leadListBits';
+import { CategoryFilter, ContactBadges, LeadIdBadge, DateRangeFilter, FollowUpCell, LastCommentCell, SourceBadge, SourceFilter, StageTab } from './leadListBits';
 import { MAX_FOLLOW_UPS } from './LeadStageSelect';
 import LeadEditModal from './LeadEditModal';
 import { usePendingRequests, usePendingDeletes, RequestReviewModal, RequestTag, PendingRequestsList, reviewFormPath } from '../approvals/RequestReview';
@@ -238,7 +238,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [page, setPage] = useListPageState('page', 1);
   const [limit, setLimit] = useListPageState('limit', 20);
   // 26 Dec (client) — latest activity first: an older lead that calls again comes to the top.
-  const [sortKey, setSortKey] = useState<SortKey>('recent');
+  const [sortKey, setSortKey] = useState<SortKey>('created_at');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [importing, setImporting] = useState(false);
   // V_32.0 (client review) — Missed calls, Duplicates and Today's work are
@@ -725,7 +725,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     {/* 28 Dec (client) — a lead to complete shows only Complete; its category is set there. */}
                     {needsCompleting(l) ? <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} complete />
                       : <LeadStageSelect t={t} lead={l} isAdmin={isAdmin} onChanged={onStageChanged} />}
-                    <LeadAgeBadge createdAt={l.created_at} />
                   </div>
                 </div>
                 <div className="lv-card-meta">
@@ -739,7 +738,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                   </div>
                   <div style={{ background: t.insetBg, borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
                     <div className="lv-card-label" style={{ color: t.textSecondary }}>Follow-up</div>
-                    <FollowUpCell t={t} status={l.status} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} />
+                    <FollowUpCell t={t} status={l.status} createdAt={l.created_at} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} />
                   </div>
                 </div>
                 <div className="lv-card-foot">
@@ -793,7 +792,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                         {renderActions(l)}
                       </div>
                     </td>
-                    <td style={{ minWidth: 300 }}>
+                    <td style={{ minWidth: 240 }}>
                       <div className="flex items-center gap-2">
                         {/* V_32.0 (client review) — no photo/initials circle. Line 1: name, Lead ID,
                             then the missed-call / no-call markers; line 2: mobile and address. */}
@@ -805,8 +804,6 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                           </span>
                           <ContactBadges t={t} isDark={isDark} mobile={l.mobile_number} place={placeOf(l)} />
                         </span>
-                        {/* The lead's age, right-aligned in the Name column. */}
-                        <span style={{ marginLeft: 'auto', paddingLeft: 8 }}><LeadAgeBadge createdAt={l.created_at} /></span>
                       </div>
                     </td>
                     <td>
@@ -819,7 +816,7 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
                     <td style={{ minWidth: 220, maxWidth: 290 }}>
                       <div className="flex items-start gap-2">{renderChat(l)}<div style={{ minWidth: 0 }}><LastCommentCell t={t} remark={l.last_remark} /></div></div>
                     </td>
-                    <td style={{ minWidth: 190 }}><FollowUpCell t={t} status={l.status} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} /></td>
+                    <td style={{ minWidth: 300 }}><FollowUpCell t={t} status={l.status} createdAt={l.created_at} nextAt={l.next_call_scheduled_at} lastRemark={l.last_remark} lastCall={l.last_call} /></td>
                     <td>{l.assigned_to || '—'}</td>
                   </tr>
                 ))

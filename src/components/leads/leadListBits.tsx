@@ -356,26 +356,61 @@ export const LastCommentCell: React.FC<{ t: AppTheme; remark: { text: string; at
   );
 };
 
-/** When the last follow-up happened (remark or call, whoever), and the next one as a badge. */
-export const FollowUpCell: React.FC<{ t: AppTheme; status: string; nextAt: string | null | undefined; lastRemark: { at: string; employee: string | null } | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, nextAt, lastRemark, lastCall }) => {
+/** The date only, with the year ("25 Dec 2026"). */
+const dayLabelOf = (iso: string | null | undefined): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+/** "3:05 PM" */
+const timeLabelOf = (iso: string): string => {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${((h + 11) % 12) + 1}:${pad(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+/**
+ * 1 Jan 2027 (client) — the Follow-up column in two lines:
+ *   line 1: how many days the lead is pending (badge, left) · last talk "date | time | employee" (right)
+ *   line 2: the day the lead came in (badge, left) · the next follow-up (right)
+ * The age badge and its date moved here from the Name column.
+ */
+export const FollowUpCell: React.FC<{ t: AppTheme; status: string; createdAt?: string | null; nextAt: string | null | undefined; lastRemark: { at: string; employee: string | null } | null | undefined; lastCall: LastCallInfo | null | undefined }> = ({ t, status, createdAt, nextAt, lastRemark, lastCall }) => {
   const next = nextAt && !Number.isNaN(new Date(nextAt).getTime()) ? nextAt : null;
   const overdue = !!next && new Date(next).getTime() < Date.now() && !CLOSED.includes(status);
-  const last = [lastRemark ? { at: lastRemark.at, who: lastRemark.employee, call: false } : null, lastCall ? { at: lastCall.at, who: lastCall.employee, call: true } : null]
-    .filter((x): x is { at: string; who: string | null; call: boolean } => !!x)
+  const last = [lastRemark ? { at: lastRemark.at, who: lastRemark.employee } : null, lastCall ? { at: lastCall.at, who: lastCall.employee } : null]
+    .filter((x): x is { at: string; who: string | null } => !!x && !Number.isNaN(new Date(x.at).getTime()))
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0];
+  const age = leadAgeDays(createdAt);
+  const [ageBg, ageFg] = age == null ? ['', ''] : age <= 3 ? ['#dcfce7', '#166534'] : age <= 10 ? ['#fef9c3', '#854d0e'] : age <= 30 ? ['#ffedd5', '#9a3412'] : ['#fee2e2', '#991b1b'];
+  const cameIn = dayLabelOf(createdAt);
+  const badge: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' };
+  const sep = <span style={{ color: t.textSecondary, opacity: 0.6, fontWeight: 400 }}>|</span>;
   return (
-    <div style={{ display: 'grid', gap: 5, minWidth: 0 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 10, rowGap: 6, alignItems: 'center', minWidth: 0 }}>
+      {/* Line 1 */}
+      <span style={{ justifySelf: 'start' }}>
+        {age != null && (
+          <span title={`Pending since ${age === 0 ? 'today' : `${age} day${age === 1 ? '' : 's'}`}`} style={{ ...badge, background: ageBg, color: ageFg }}>
+            {`${age} day${age === 1 ? '' : 's'}`}
+          </span>
+        )}
+      </span>
       {last ? (
-        <div style={{ fontSize: 11.5, color: t.textSecondary, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: 700, color: t.textPrimary }}>Last:</span> {whenLabel(last.at)}{last.who ? ` · ${last.who}` : ''}
-        </div>
-      ) : <div style={{ fontSize: 11.5, color: t.textSecondary }}>No follow-up yet</div>}
-      {next ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, justifySelf: 'start', padding: '3px 8px', borderRadius: 7, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
-          background: overdue ? '#fee2e2' : '#e0f2fe', color: overdue ? '#b91c1c' : '#075985', border: `1px solid ${overdue ? '#fecaca' : '#bae6fd'}` }}>
-          <MdEvent size={14} /> {whenLabel(next)}{overdue && <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
+        <span title="Last talk: date | time | employee" style={{ justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: t.textPrimary, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {dayLabelOf(last.at)} {sep} {timeLabelOf(last.at)}{last.who ? <>{' '}{sep} <span style={{ color: t.textSecondary }}>{last.who}</span></> : null}
         </span>
-      ) : null}
+      ) : <span style={{ justifySelf: 'end', fontSize: 11.5, color: t.textSecondary, whiteSpace: 'nowrap' }}>No follow-up yet</span>}
+      {/* Line 2 */}
+      <span style={{ justifySelf: 'start' }}>
+        {cameIn && <span title="Lead came in" style={{ ...badge, background: t.insetBg, color: t.textSecondary, border: `1px solid ${t.surfaceBorder}` }}>{cameIn}</span>}
+      </span>
+      {next ? (
+        <span title="Next follow-up" style={{ justifySelf: 'end', display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap',
+          background: overdue ? '#fee2e2' : '#e0f2fe', color: overdue ? '#b91c1c' : '#075985', border: `1px solid ${overdue ? '#fecaca' : '#bae6fd'}` }}>
+          <MdEvent size={13} /> {whenLabel(next)}{overdue && <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.3 }}>· Overdue</span>}
+        </span>
+      ) : <span />}
     </div>
   );
 };
