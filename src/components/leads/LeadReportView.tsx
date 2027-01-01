@@ -66,7 +66,7 @@ interface LeadReport {
   follow_up_board?: { from: string | null; to: string | null; overdue: number; today: number; upcoming: number; by_employee: { employee_id: number; employee: string | null; overdue: number; today: number; upcoming: number }[] };
   manual_leads?: number;
   /** 1 Jan 2027 (client) — per employee and day: pending follow-ups, follow-ups done, missed calls. */
-  follow_up_days?: { employee_id: number; day: string; pending: number; done: number; missed_office: number; missed_after: number }[];
+  follow_up_days?: { employee_id: number; day: string; pending: number; done: number; missed_office: number; missed_after: number; overdue?: number }[];
   /** 1 Jan 2027 (client) — who missed how many calls on which day. */
   missed_by_employee_day?: { employee_id: number; employee: string | null; day: string; office: number; after: number }[];
   team_options: { id: number; name: string }[];
@@ -301,7 +301,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const sourceTotal = d ? Math.max(1, d.added.total) : 1;
   // 1 Jan 2027 (client) — Not Interested vs Not Booked in the ring; their reasons below.
   const closureData = d ? [{ name: 'Not Interested', value: d.closure.not_interested?.total ?? 0, color: '#ef4444' }, { name: 'Not Booked', value: d.closure.not_booked?.total ?? 0, color: '#f59e0b' }].filter((c) => c.value > 0) : [];
-  const leadsLink = (due?: string) => `${basePath}${due ? `?due=${due}` : ''}`;
+  const leadsLink = (due?: string, empId?: number) => `${basePath}${due ? `?due=${due}${empId ? `&emp=${empId}` : ''}` : ''}`;
 
   return (
     <div className="master-page" style={cssVars}>
@@ -667,6 +667,19 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                   <button type="button" aria-pressed={fuView === k} onClick={() => setFuView(k)}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${fuView === k ? '#b45309' : t.inputBorder}`, background: fuView === k ? '#b45309' : t.surfaceBg, color: fuView === k ? '#fff' : t.textPrimary, borderRadius: k === 'grid' ? '8px 0 0 8px' : '0 8px 8px 0', marginLeft: k === 'list' ? -1 : 0 }}>{icon}{label}</button>
                 );
+                // 1 Jan 2027 (client) — the employee chosen in this section (or the page) limits the rows.
+                const fuSel = fuEmp ?? emp;
+                // Every employee is listed (zero when they have no follow-ups); "Not assigned" only under All Employees.
+                const fuAll = !f ? [] : [
+                  ...d.employee_options.map((x) => f.by_employee.find((r) => r.employee_id === Number(x.id)) ?? { employee_id: Number(x.id), employee: x.name, overdue: 0, today: 0, upcoming: 0 })
+                    .map((r) => ({ ...r, employee: r.employee ?? d.employee_options.find((x) => Number(x.id) === r.employee_id)?.name ?? null })),
+                  ...f.by_employee.filter((r) => !d.employee_options.some((x) => Number(x.id) === r.employee_id) && (r.overdue + r.today + r.upcoming) > 0),
+                ];
+                const fuRows = fuSel ? fuAll.filter((r) => String(r.employee_id) === String(fuSel)) : fuAll;
+                const calBtn = (r: { employee_id: number; employee: string | null }) => r.employee_id > 0 && (
+                  <button type="button" onClick={() => setFuCal({ id: r.employee_id, name: r.employee ?? '' })} title="Day by day" aria-label={`Day by day for ${r.employee ?? 'this employee'}`}
+                    style={{ display: 'inline-flex', padding: 3, borderRadius: 6, border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: '#b45309', cursor: 'pointer' }}><MdCalendarMonth size={16} /></button>
+                );
                 return (
                   <>
                     {banner(<MdEventAvailable size={19} />, 'Follow-up Control Center', '#b45309', '#fef3c7')}
@@ -684,42 +697,48 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {fuLoading && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 6 }}>Loading…</div>}
                     {fuRange && <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>Follow-ups dated {fuRange.from === fuRange.to ? dayYear(fuRange.from) : `${dayYear(fuRange.from)} – ${dayYear(fuRange.to)}`}</div>}
                     {!f ? <div style={{ fontSize: 13, color: t.textSecondary }}>No data.</div> : fuView === 'grid' ? (
-                      <>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
-                          {BOX.map((b) => (
-                            <button key={b.key} type="button" onClick={() => navigate(leadsLink(b.key))} title="Open these leads"
-                              style={{ background: isDarkTheme ? `${b.color}22` : b.bg, border: `1px solid ${b.color}55`, borderRadius: 12, padding: '10px 8px', display: 'grid', justifyItems: 'center', gap: 6, cursor: 'pointer', minWidth: 0 }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: b.color, fontSize: 13.5, fontWeight: 800 }}>{b.icon}{b.label}</span>
-                              <span style={{ fontSize: 28, fontWeight: 900, lineHeight: 1, color: b.color, fontVariantNumeric: 'tabular-nums' }}>{f[b.key]}</span>
-                              <span style={{ justifySelf: 'end', fontSize: 10.5, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{pc(f[b.key])}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </>
+                      /* 1 Jan 2027 (client) — one card per employee (the chosen one, or all), each with the three boxes. */
+                      <div style={{ display: 'grid', gap: 10, maxHeight: 420, overflowY: 'auto', paddingRight: 2 }}>
+                        {fuRows.length === 0 ? <div style={{ fontSize: 13, color: t.textSecondary }}>No follow-ups.</div> : fuRows.map((r) => {
+                          const rs = r.overdue + r.today + r.upcoming;
+                          const rp = (n: number) => `${rs ? Math.round((n / rs) * 1000) / 10 : 0}%`;
+                          return (
+                            <div key={r.employee_id} style={{ border: `1px solid ${t.surfaceBorder}`, borderRadius: 12, padding: 8, display: 'grid', gap: 6 }}>
+                              <span className="flex items-center gap-2" style={{ fontSize: 13.5, fontWeight: 800 }}>{r.employee ?? 'Not assigned'}{calBtn(r)}</span>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+                                {BOX.map((b) => (
+                                  <button key={b.key} type="button" onClick={() => navigate(leadsLink(b.key, r.employee_id || undefined))} title="Open these leads"
+                                    style={{ background: isDarkTheme ? `${b.color}22` : b.bg, border: `1px solid ${b.color}55`, borderRadius: 10, padding: '7px 6px', display: 'grid', justifyItems: 'center', gap: 4, cursor: 'pointer', minWidth: 0 }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: b.color, fontSize: 12.5, fontWeight: 800 }}>{b.icon}{b.label}</span>
+                                    <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1, color: b.color, fontVariantNumeric: 'tabular-nums' }}>{r[b.key]}</span>
+                                    <span style={{ justifySelf: 'end', fontSize: 10.5, fontWeight: 800, color: '#dc2626', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{rp(r[b.key])}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <div style={{ overflowX: 'auto', maxHeight: 320 }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                           <thead><tr><th style={th}>Employee</th>{BOX.map((b) => <th key={b.key} style={{ ...th, color: b.color }}>{b.label}</th>)}</tr></thead>
                           <tbody>
-                            {f.by_employee.length === 0 ? <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No follow-ups.</td></tr>
-                              : f.by_employee.map((r) => (
+                            {fuRows.length === 0 ? <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No follow-ups.</td></tr>
+                              : fuRows.map((r) => (
                                 <tr key={r.employee_id}>
                                   <td style={{ ...td, fontWeight: 700 }}>
-                                    <span className="flex items-center gap-2">
-                                      {r.employee_id > 0 && (
-                                        <button type="button" onClick={() => setFuCal({ id: r.employee_id, name: r.employee ?? '' })} title="Day by day" aria-label={`Day by day for ${r.employee ?? 'this employee'}`}
-                                          style={{ display: 'inline-flex', padding: 3, borderRadius: 6, border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: '#b45309', cursor: 'pointer' }}><MdCalendarMonth size={16} /></button>
-                                      )}
-                                      {r.employee ?? 'Not assigned'}
-                                    </span>
+                                    <span className="flex items-center gap-2">{r.employee ?? 'Not assigned'}{calBtn(r)}</span>
                                   </td>
                                   {BOX.map((b) => <td key={b.key} style={td}><span className="flex items-center gap-1">{cnt(r[b.key], b.color)}{pcr(pc(r[b.key]))}</span></td>)}
                                 </tr>
                               ))}
-                            <tr>
-                              <td style={{ ...td, fontWeight: 900 }}>Total</td>
-                              {BOX.map((b) => <td key={b.key} style={{ ...td, fontWeight: 900 }}><span className="flex items-center gap-1">{cnt(f[b.key], b.color)}{pcr(pc(f[b.key]))}</span></td>)}
-                            </tr>
+                            {fuRows.length > 1 && (
+                              <tr>
+                                <td style={{ ...td, fontWeight: 900 }}>Total</td>
+                                {BOX.map((b) => <td key={b.key} style={{ ...td, fontWeight: 900 }}><span className="flex items-center gap-1">{cnt(f[b.key], b.color)}{pcr(pc(f[b.key]))}</span></td>)}
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -798,8 +817,8 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         </div>
       )}
       {/* 1 Jan 2027 (client) — Follow-up Control Center: one employee, day by day,
-          for the section's dates: follow-ups still pending for that day, follow-ups
-          written that day, and missed calls (office hours / outside). */}
+          for the section's dates: calls missed that day and follow-ups left
+          overdue at the end of that day. Calendar only — no totals, no filters. */}
       {fuCal && (() => {
         const range = fuRange ?? { from, to };
         const rows = ((fuData ?? d)?.follow_up_days ?? []).filter((x) => x.employee_id === fuCal.id);
@@ -807,46 +826,41 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
         const start = new Date(`${range.from}T00:00:00`); const endD = new Date(`${range.to}T00:00:00`);
         const days: string[] = [];
         for (let dt = new Date(start); dt <= endD && days.length < 93; dt.setDate(dt.getDate() + 1)) days.push(ymd(dt));
-        const lead = (new Date(`${range.from}T00:00:00`).getDay() + 6) % 7; // Monday first
-        const sum = (k: 'pending' | 'done' | 'missed_office' | 'missed_after') => rows.reduce((n, x) => n + (days.includes(x.day) ? x[k] : 0), 0);
-        const chip = (txt: string, bg: string, fg: string) => <span style={{ display: 'block', borderRadius: 5, padding: '1px 4px', fontSize: 10.5, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{txt}</span>;
+        const lead = (start.getDay() + 6) % 7; // Monday first
+        const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const line = (label: string, n: number, bg: string, fg: string, title?: string) => (
+          <span title={title} style={{ display: 'flex', justifyContent: 'space-between', gap: 3, borderRadius: 5, padding: '1px 4px', fontSize: 10, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap' }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span><b style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</b>
+          </span>
+        );
         return (
           <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setFuCal(null); }}>
             <div role="dialog" aria-modal="true" aria-label={`Day by day: ${fuCal.name}`}
-              style={{ width: 'min(760px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 14, padding: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid', gap: 10 }}>
+              style={{ width: 'min(720px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 14, padding: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid', gap: 10 }}>
               <div className="flex items-center gap-2 flex-wrap">
                 <MdCalendarMonth size={20} color="#b45309" />
                 <b style={{ fontSize: 15 }}>{fuCal.name}</b>
-                <span style={{ fontSize: 12.5, color: t.textSecondary }}>{range.from === range.to ? dayYear(range.from) : `${dayYear(range.from)} – ${dayYear(range.to)}`}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: isDarkTheme ? 'rgba(56,189,248,0.16)' : '#e0f2fe', color: isDarkTheme ? '#7dd3fc' : '#0369a1' }}>
+                  {range.from === range.to ? dayYear(range.from) : `${dayYear(range.from)} – ${dayYear(range.to)}`}
+                </span>
                 <button type="button" onClick={() => setFuCal(null)} aria-label="Close" className="master-btn-icon" style={{ marginLeft: 'auto', width: 30, height: 30, minWidth: 30, background: t.insetBg, border: `1px solid ${t.inputBorder}`, color: t.textPrimary }}><MdClose size={16} /></button>
-              </div>
-              <div className="flex gap-2 flex-wrap" style={{ fontSize: 11.5, fontWeight: 700 }}>
-                <span>{chip(`Pending ${sum('pending')}`, '#fee2e2', '#b91c1c')}</span>
-                <span>{chip(`Done ${sum('done')}`, '#dcfce7', '#166534')}</span>
-                <span>{chip(`Missed in office hours ${sum('missed_office')}`, '#ffedd5', '#9a3412')}</span>
-                <span>{chip(`Missed outside ${sum('missed_after')}`, '#ede9fe', '#6d28d9')}</span>
-              </div>
-              <div style={{ fontSize: 11.5, color: t.textSecondary }}>
-                Pending: follow-ups dated that day and still not done (past days are overdue). Done: follow-ups written that day. Missed: calls missed that day (office hours {hourLabel(d?.office_hours.from ?? 10)}–{hourLabel(d?.office_hours.to ?? 20)}).
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <div key={w} style={{ textAlign: 'center', fontSize: 11, fontWeight: 800, color: t.textSecondary }}>{w}</div>)}
                 {Array.from({ length: lead }, (_, i) => <div key={`pad${i}`} />)}
                 {days.map((day) => {
                   const x = by.get(day);
-                  const past = day < today;
+                  const missed = (x?.missed_office ?? 0) + (x?.missed_after ?? 0);
+                  const over = x?.overdue ?? 0;
                   return (
-                    <div key={day} title={day} style={{ minHeight: 74, borderRadius: 8, padding: 4, display: 'grid', alignContent: 'start', gap: 2, border: `1px solid ${day === today ? '#2563eb' : t.surfaceBorder}`, background: t.insetBg }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, color: day === today ? '#2563eb' : t.textPrimary }}>{Number(day.slice(8))}</span>
-                      {x && x.pending > 0 && chip(`${past ? 'Overdue' : 'Pending'} ${x.pending}`, past ? '#fee2e2' : '#dbeafe', past ? '#b91c1c' : '#1d4ed8')}
-                      {x && x.done > 0 && chip(`Done ${x.done}`, '#dcfce7', '#166534')}
-                      {x && x.missed_office > 0 && chip(`Missed ${x.missed_office}`, '#ffedd5', '#9a3412')}
-                      {x && x.missed_after > 0 && chip(`After hrs ${x.missed_after}`, '#ede9fe', '#6d28d9')}
+                    <div key={day} title={dayYear(day)} style={{ minHeight: 50, borderRadius: 8, padding: 4, display: 'grid', alignContent: 'start', gap: 3, border: `1px solid ${day === today ? '#2563eb' : t.surfaceBorder}`, background: t.insetBg, minWidth: 0 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: day === today ? '#2563eb' : t.textPrimary }}>{Number(day.slice(8))} {MON[Number(day.slice(5, 7)) - 1]}</span>
+                      {missed > 0 && line('Calls Missed', missed, '#ffedd5', '#9a3412', `In office hours ${x?.missed_office ?? 0} · After office hours ${x?.missed_after ?? 0}`)}
+                      {over > 0 && line('Overdue', over, '#fee2e2', '#b91c1c')}
                     </div>
                   );
                 })}
               </div>
-              {days.length >= 93 && <div style={{ fontSize: 11.5, color: t.textSecondary }}>Showing the first 3 months of the range.</div>}
             </div>
           </div>
         );

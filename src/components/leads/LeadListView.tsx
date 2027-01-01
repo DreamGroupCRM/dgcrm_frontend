@@ -198,7 +198,10 @@ const LeadListView: React.FC<LeadListViewProps> = ({ portal, basePath }) => {
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all' | 'duplicate' | 'no_recent_call'>('all');
   // 26 Dec — the Leads Report opens New → Missed calls / Incomplete with ?sub=.
   const [stage, setStage] = useState<StageKey>(() => ((() => { try { const v = new URLSearchParams(window.location.search).get('sub'); return v === 'missed' || v === 'incomplete' ? v : null; } catch { return null; } })() ? 'new' : 'all'));
-  const [employeeFilter, setEmployeeFilter] = useState('');
+  // 1 Jan 2027 — the Leads Report's Follow-up Control Center opens one employee's leads (?emp=<id>).
+  const [employeeFilter, setEmployeeFilter] = useState(() => {
+    try { const v = new URLSearchParams(window.location.search).get('emp'); return v && /^\d+$/.test(v) ? v : ''; } catch { return ''; }
+  });
   const [employeeOptions, setEmployeeOptions] = useState<{ id: string; name: string }[]>([]);
   // V_31.0 (client review) — created-date filters, as on the old Leads screen.
   // V_32.0 (client review) — the Source and Temperature filters are gone.
