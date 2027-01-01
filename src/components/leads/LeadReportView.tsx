@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch } from '../../hooks';
 import { setPageTitle } from '../../redux/slices/uiSlice';
 import {
-  MdGridView, MdViewList, MdClose, MdCallMade, MdCallReceived, MdFiberNew, MdHistory, MdLock, MdPhoneCallback, MdTimer,
+  MdCalendarMonth, MdGridView, MdViewList, MdClose, MdCallMade, MdCallReceived, MdFiberNew, MdHistory, MdLock, MdPhoneCallback, MdTimer,
   MdArrowBack, MdArrowDownward, MdArrowForward, MdArrowUpward, MdCall, MdCallMissed, MdCheckCircle, MdDownload,
   MdEventAvailable, MdEventBusy, MdEventNote, MdFilterAlt, MdGroups, MdInfo, MdNotificationsActive, MdPhoneInTalk,
   MdRefresh, MdSchedule, MdShoppingBag, MdTimeline, MdWarning, MdCampaign, MdBolt, MdPieChart, MdBarChart,
@@ -65,6 +65,8 @@ interface LeadReport {
   /** 1 Jan 2027 (client) — Follow-up Control Center and leads added by hand. */
   follow_up_board?: { from: string | null; to: string | null; overdue: number; today: number; upcoming: number; by_employee: { employee_id: number; employee: string | null; overdue: number; today: number; upcoming: number }[] };
   manual_leads?: number;
+  /** 1 Jan 2027 (client) — per employee and day: pending follow-ups, follow-ups done, missed calls. */
+  follow_up_days?: { employee_id: number; day: string; pending: number; done: number; missed_office: number; missed_after: number }[];
   /** 1 Jan 2027 (client) — who missed how many calls on which day. */
   missed_by_employee_day?: { employee_id: number; employee: string | null; day: string; office: number; after: number }[];
   team_options: { id: number; name: string }[];
@@ -78,7 +80,7 @@ interface LeadReport {
   /** 1 Jan 2027 (client) — the Incoming / Outgoing Calls sections. */
   call_sections?: {
     incoming: { total: number; existing: number; new: number; new_incomplete: number; missed: number; missed_office: number; missed_after: number; personal: number; talk_sec: number };
-    outgoing: { total: number; follow_up: number; missed: number; not_called_back: number; talk_sec: number };
+    outgoing: { total: number; follow_up: number; missed: number; called_back?: number; not_called_back: number; talk_sec: number };
   };
   employee_audit?: { id: number; name: string; talked: number; incoming: number; outgoing: number; talk_sec: number; left_incomplete: number; missed: number; missed_open: number; remarks: number }[];
 }
@@ -117,7 +119,9 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   useEffect(() => { dispatch(setPageTitle('Leads Report')); }, [dispatch]);
   const today = serverTodayYmd();
   // 26 Dec (client) — today's report by default.
-  const [from, setFrom] = useState(today);
+  // 1 Jan 2027 (client) — by default the 1st of this month to today.
+  const monthStart = `${today.slice(0, 8)}01`;
+  const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
   const [actEmp, setActEmp] = useState('');
   const [callMode, setCallMode] = useState<CallMode | null>(null);
@@ -136,6 +140,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
   const [fuEmp, setFuEmp] = useState<string | null>(null);
   const [fuData, setFuData] = useState<LeadReport | null>(null);
   const [fuLoading, setFuLoading] = useState(false);
+  const [fuCal, setFuCal] = useState<{ id: number; name: string } | null>(null);
   // 1 Jan 2027 (client) — Recent Activity's own dates and employee.
   const [actRange, setActRange] = useState<{ from: string; to: string } | null>(null);
   const [actData, setActData] = useState<LeadReport | null>(null);
@@ -177,7 +182,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
     let live = true;
     setFuLoading(true);
     const e = fuEmp ?? emp;
-    axiosInstance.get('/leads/report', { params: { from, to, team_id: team || undefined, employee_id: e || undefined, fu_from: fuRange?.from, fu_to: fuRange?.to } })
+    axiosInstance.get('/leads/report', { params: { from: fuRange?.from ?? from, to: fuRange?.to ?? to, team_id: team || undefined, employee_id: e || undefined, fu_from: fuRange?.from, fu_to: fuRange?.to } })
       .then((res) => { if (live) setFuData((res.data?.data as LeadReport | undefined) ?? null); })
       .catch(() => { if (live) setFuData(null); })
       .finally(() => { if (live) setFuLoading(false); });
@@ -350,6 +355,12 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
           <option value="">All Employees</option>
           {d?.employee_options.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
+        {(from !== monthStart || to !== today || emp || team) && (
+          <button type="button" onClick={() => { setFrom(monthStart); setTo(today); setEmp(''); setTeam(''); }} title="Clear filters" aria-label="Clear filters" className="master-btn-icon"
+            style={{ background: '#6b7280', border: '1px solid #6b7280', color: '#fff' }}>
+            <MdClose size={18} />
+          </button>
+        )}
         <span style={{ marginLeft: 'auto' }} aria-hidden="true" />
         <button type="button" onClick={exportCsv} disabled={!d} className="master-btn-primary"><MdDownload size={17} /> Export Report</button>
         <button type="button" onClick={() => void load()} className="master-btn-icon" title="Refresh" aria-label="Refresh"
@@ -422,7 +433,7 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     {box({ icon: <MdCallMade size={16} />, label: 'Total Outgoing Calls', value: out.total, pct: pct(out.total, out.total), color: '#ea580c', bg: 'out' })}
                     {box({ icon: <MdPhoneCallback size={16} />, label: 'Follow-up Calls', value: out.follow_up, pct: pct(out.follow_up, out.total), color: '#7c3aed', bg: 'out' })}
                     {box({ icon: <MdCallMissed size={16} />, label: 'Missed Call', value: out.missed, pct: pct(out.not_called_back, out.missed), pctTitle: 'Share of missed calls not called back yet', color: '#dc2626', bg: 'out',
-                      lines: sub('Not called back', out.not_called_back, '#b91c1c') })}
+                      lines: <>{sub('Called back', out.called_back ?? Math.max(0, out.missed - out.not_called_back), '#15803d')}{sub('Not called back', out.not_called_back, '#b91c1c')}</> })}
                     {box({ icon: <MdTimer size={16} />, label: 'Outgoing Call Talk Time', value: talkFull(out.talk_sec), color: '#0f766e', bg: 'out', time: true })}
                   </div>
                 </section>
@@ -517,11 +528,6 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                     <span style={{ width: 9, height: 9, borderRadius: '50%', border: `2px solid ${t.textPrimary}`, boxSizing: 'border-box' }} />
                     <span style={{ color: t.textPrimary, flex: 1, fontWeight: 800 }}>All Leads</span>
                     {cnt(stageTotal, '#4338ca')}{pcr('100%')}
-                  </div>
-                  <div className="flex items-center gap-2" style={{ fontSize: 12.5, paddingBottom: 4, borderBottom: `1px dashed ${t.surfaceBorder}` }}>
-                    <span style={{ width: 9, height: 9, borderRadius: 2, background: '#0ea5e9' }} />
-                    <span style={{ color: t.textPrimary, flex: 1, fontWeight: 700 }} title="Added by hand (Add Lead / CSV), not made by the Calls app">Manual Leads</span>
-                    {cnt(d.manual_leads ?? 0, '#0ea5e9')}{pcr(`${stageTotal ? (((d.manual_leads ?? 0) / stageTotal) * 100).toFixed(1) : '0.0'}%`)}
                   </div>
                   {STAGES.map((s) => {
                     const v = d.stages[s.key] ?? 0;
@@ -698,7 +704,15 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
                             {f.by_employee.length === 0 ? <tr><td colSpan={4} style={{ ...td, textAlign: 'center', color: t.textSecondary }}>No follow-ups.</td></tr>
                               : f.by_employee.map((r) => (
                                 <tr key={r.employee_id}>
-                                  <td style={{ ...td, fontWeight: 700 }}>{r.employee ?? 'Not assigned'}</td>
+                                  <td style={{ ...td, fontWeight: 700 }}>
+                                    <span className="flex items-center gap-2">
+                                      {r.employee_id > 0 && (
+                                        <button type="button" onClick={() => setFuCal({ id: r.employee_id, name: r.employee ?? '' })} title="Day by day" aria-label={`Day by day for ${r.employee ?? 'this employee'}`}
+                                          style={{ display: 'inline-flex', padding: 3, borderRadius: 6, border: `1px solid ${t.inputBorder}`, background: t.surfaceBg, color: '#b45309', cursor: 'pointer' }}><MdCalendarMonth size={16} /></button>
+                                      )}
+                                      {r.employee ?? 'Not assigned'}
+                                    </span>
+                                  </td>
                                   {BOX.map((b) => <td key={b.key} style={td}><span className="flex items-center gap-1">{cnt(r[b.key], b.color)}{pcr(pc(r[b.key]))}</span></td>)}
                                 </tr>
                               ))}
@@ -718,11 +732,11 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
               {banner(<MdCampaign size={19} />, 'Top Lead Sources', '#7c3aed', '#ede9fe', <span style={{ fontSize: 12, color: t.textSecondary }}>{d.added.manual} manual · {d.added.from_calls} from calls</span>)}
               <div style={{ display: 'grid', gap: 10 }}>
                 {d.added.by_source.length === 0 ? <span style={{ color: t.textSecondary, fontSize: 13 }}>No leads added.</span>
-                  : d.added.by_source.slice(0, 7).map((s) => {
+                  : [...d.added.by_source.slice(0, 7), { source: '__manual', count: d.added.manual }].map((s) => {
                     const pct = Math.round((s.count / sourceTotal) * 100);
                     return (
                       <div key={s.source} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 56px', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                        <span style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sourceLabel(s.source) || s.source}</span>
+                        <span title={s.source === '__manual' ? 'Added by hand (Add Lead / CSV), not made by the Calls app' : undefined} style={{ color: t.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: s.source === '__manual' ? 800 : 400 }}>{s.source === '__manual' ? 'Manual Leads' : sourceLabel(s.source) || s.source}</span>
                         <span style={{ height: 12, borderRadius: 6, background: t.insetBg, overflow: 'hidden' }}>
                           <span style={{ display: 'block', height: '100%', width: `${Math.max(3, pct)}%`, background: '#3b82f6', borderRadius: 6 }} />
                         </span>
@@ -783,6 +797,60 @@ const LeadReportView: React.FC<{ basePath: string }> = ({ basePath }) => {
             </section>
         </div>
       )}
+      {/* 1 Jan 2027 (client) — Follow-up Control Center: one employee, day by day,
+          for the section's dates: follow-ups still pending for that day, follow-ups
+          written that day, and missed calls (office hours / outside). */}
+      {fuCal && (() => {
+        const range = fuRange ?? { from, to };
+        const rows = ((fuData ?? d)?.follow_up_days ?? []).filter((x) => x.employee_id === fuCal.id);
+        const by = new Map(rows.map((x) => [x.day, x]));
+        const start = new Date(`${range.from}T00:00:00`); const endD = new Date(`${range.to}T00:00:00`);
+        const days: string[] = [];
+        for (let dt = new Date(start); dt <= endD && days.length < 93; dt.setDate(dt.getDate() + 1)) days.push(ymd(dt));
+        const lead = (new Date(`${range.from}T00:00:00`).getDay() + 6) % 7; // Monday first
+        const sum = (k: 'pending' | 'done' | 'missed_office' | 'missed_after') => rows.reduce((n, x) => n + (days.includes(x.day) ? x[k] : 0), 0);
+        const chip = (txt: string, bg: string, fg: string) => <span style={{ display: 'block', borderRadius: 5, padding: '1px 4px', fontSize: 10.5, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{txt}</span>;
+        return (
+          <div className="fixed inset-0 flex items-center justify-center" style={{ zIndex: 1300, background: 'rgba(15,23,42,0.45)', padding: 12 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setFuCal(null); }}>
+            <div role="dialog" aria-modal="true" aria-label={`Day by day: ${fuCal.name}`}
+              style={{ width: 'min(760px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto', background: t.surfaceBg, color: t.textPrimary, borderRadius: 14, padding: 14, boxShadow: '0 24px 64px rgba(15,23,42,0.3)', display: 'grid', gap: 10 }}>
+              <div className="flex items-center gap-2 flex-wrap">
+                <MdCalendarMonth size={20} color="#b45309" />
+                <b style={{ fontSize: 15 }}>{fuCal.name}</b>
+                <span style={{ fontSize: 12.5, color: t.textSecondary }}>{range.from === range.to ? dayYear(range.from) : `${dayYear(range.from)} – ${dayYear(range.to)}`}</span>
+                <button type="button" onClick={() => setFuCal(null)} aria-label="Close" className="master-btn-icon" style={{ marginLeft: 'auto', width: 30, height: 30, minWidth: 30, background: t.insetBg, border: `1px solid ${t.inputBorder}`, color: t.textPrimary }}><MdClose size={16} /></button>
+              </div>
+              <div className="flex gap-2 flex-wrap" style={{ fontSize: 11.5, fontWeight: 700 }}>
+                <span>{chip(`Pending ${sum('pending')}`, '#fee2e2', '#b91c1c')}</span>
+                <span>{chip(`Done ${sum('done')}`, '#dcfce7', '#166534')}</span>
+                <span>{chip(`Missed in office hours ${sum('missed_office')}`, '#ffedd5', '#9a3412')}</span>
+                <span>{chip(`Missed outside ${sum('missed_after')}`, '#ede9fe', '#6d28d9')}</span>
+              </div>
+              <div style={{ fontSize: 11.5, color: t.textSecondary }}>
+                Pending: follow-ups dated that day and still not done (past days are overdue). Done: follow-ups written that day. Missed: calls missed that day (office hours {hourLabel(d?.office_hours.from ?? 10)}–{hourLabel(d?.office_hours.to ?? 20)}).
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <div key={w} style={{ textAlign: 'center', fontSize: 11, fontWeight: 800, color: t.textSecondary }}>{w}</div>)}
+                {Array.from({ length: lead }, (_, i) => <div key={`pad${i}`} />)}
+                {days.map((day) => {
+                  const x = by.get(day);
+                  const past = day < today;
+                  return (
+                    <div key={day} title={day} style={{ minHeight: 74, borderRadius: 8, padding: 4, display: 'grid', alignContent: 'start', gap: 2, border: `1px solid ${day === today ? '#2563eb' : t.surfaceBorder}`, background: t.insetBg }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, color: day === today ? '#2563eb' : t.textPrimary }}>{Number(day.slice(8))}</span>
+                      {x && x.pending > 0 && chip(`${past ? 'Overdue' : 'Pending'} ${x.pending}`, past ? '#fee2e2' : '#dbeafe', past ? '#b91c1c' : '#1d4ed8')}
+                      {x && x.done > 0 && chip(`Done ${x.done}`, '#dcfce7', '#166534')}
+                      {x && x.missed_office > 0 && chip(`Missed ${x.missed_office}`, '#ffedd5', '#9a3412')}
+                      {x && x.missed_after > 0 && chip(`After hrs ${x.missed_after}`, '#ede9fe', '#6d28d9')}
+                    </div>
+                  );
+                })}
+              </div>
+              {days.length >= 93 && <div style={{ fontSize: 11.5, color: t.textSecondary }}>Showing the first 3 months of the range.</div>}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
